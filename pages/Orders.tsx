@@ -270,6 +270,7 @@ export const Orders: React.FC = () => {
                       </div>
                   </div>
               </div>
+              );
           })}
       </div>
       {hasMoreOrders && !searchTerm && activeTab === 'completed' && <div className="flex justify-center pb-8"><button onClick={handleLoadMore} disabled={isLoadingMore} className="px-6 py-3 bg-white border border-gray-200 text-gray-600 font-bold rounded-full shadow-sm hover:bg-gray-50 flex items-center gap-2">{isLoadingMore ? <Loader2 size={18} className="animate-spin" /> : <ArrowDown size={18} />} Load Older Orders</button></div>}

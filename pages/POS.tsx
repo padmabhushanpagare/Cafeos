@@ -266,6 +266,24 @@ export const POS: React.FC = () => {
           </div>
       </div>
 
+      {/* MOBILE FLOATING CART BAR */}
+      {!isMobileCartOpen && cart.length > 0 && (
+        <div className="md:hidden fixed bottom-6 left-6 right-6 z-30">
+            <button 
+                onClick={() => setIsMobileCartOpen(true)}
+                className="w-full bg-gray-900 text-white p-4 rounded-2xl shadow-xl flex justify-between items-center animate-slide-up"
+            >
+                <div className="flex flex-col items-start">
+                    <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">{cart.reduce((acc, item: any) => acc + (item.quantity || 1), 0)} Items</span>
+                    <span className="text-xl font-black">₹{finalTotal}</span>
+                </div>
+                <div className="flex items-center gap-2 font-bold text-sm bg-white/10 px-4 py-2 rounded-xl">
+                    View Cart <ChevronRight size={16} />
+                </div>
+            </button>
+        </div>
+      )}
+
       {/* ITEM CUSTOMIZATION MODAL */}
       {customizingItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">

@@ -91,13 +91,8 @@
     </script>
 
     <script>
-      // Global Shim for environment variables
-      window.process = { 
-        env: { 
-          NODE_ENV: 'production',
-          API_KEY: '' // Populated by Vite define at build time
-        } 
-      };
+      // Global Shim for process.env in production
+      window.process = window.process || { env: { NODE_ENV: 'production' } };
     </script>
 
     <script type="importmap">

@@ -304,7 +304,19 @@ function createMockClient() {
           }
           return Promise.resolve({ data: null, error: null });
       },
-      channel: () => ({ on: (type: string, config: any, cb: any) => { if (type === 'postgres_changes') subscribers.push({ table: config.table || '*', callback: cb }); return { subscribe: (cb: any) => { if(cb) cb('SUBSCRIBED'); return { unsubscribe: () => {} }; } }; } }),
+      channel: () => {
+        const ch = {
+          on: (type: string, config: any, cb: any) => {
+            if (type === 'postgres_changes') subscribers.push({ table: config.table || '*', callback: cb });
+            return ch;
+          },
+          subscribe: (cb: any) => {
+            if (cb) cb('SUBSCRIBED');
+            return { unsubscribe: () => {} };
+          }
+        };
+        return ch;
+      },
       removeChannel: () => {},
       storage: { from: () => ({ upload: () => Promise.resolve({ data: { path: 'mock' }, error: null }), getPublicUrl: () => ({ data: { publicUrl: 'https://placehold.co/400' } }) }) },
       auth: { getSession: () => Promise.resolve({ data: { session: getSession() ? { user: getSession() } : null }, error: null }), signInWithPassword: ({ email }: any) => { const user = { id: 'mock', email, user_metadata: { name: 'Demo', role: 'owner', tenantId: 'buzz' } }; saveSession(user); return Promise.resolve({ data: { user }, error: null }); }, signUp: ({ email, options }: any) => { const user = { id: 'mock', email, user_metadata: options.data }; saveSession(user); return Promise.resolve({ data: { user }, error: null }); }, signOut: () => { clearSession(); return Promise.resolve({ error: null }); }, onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }) }

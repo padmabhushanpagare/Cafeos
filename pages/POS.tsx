@@ -161,11 +161,9 @@ export const POS: React.FC = () => {
   };
 
   const themeKey = isHnt ? (activeBrand === 'hnt' ? 'emerald' : 'rose') : 'orange';
-  // Fix: Explicitly cast themeKey as key of THEME_STYLES to avoid unknown index type error
   const theme = THEME_STYLES[themeKey as keyof typeof THEME_STYLES];
   const modifierGroups = customizingItem?.modifierGroups && customizingItem.modifierGroups.length > 0 
       ? customizingItem.modifierGroups 
-      // Fix: Cast customizingItem.category as string for LEGACY_MODIFIERS index access
       : (customizingItem ? (LEGACY_MODIFIERS[customizingItem.category as string] ? [{ id: 'legacy', name: 'Options', selectionType: 'multiple', options: LEGACY_MODIFIERS[customizingItem.category as string] }] : []) : []);
 
   const totalWithDiscount = discount ? (discount.type === 'percent' ? currentTotal * (1 - discount.value / 100) : Math.max(0, currentTotal - discount.value)) : currentTotal;
@@ -250,7 +248,6 @@ export const POS: React.FC = () => {
               </div>
               <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide">
                   <button onClick={() => setSelectedCategory('all')} className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all border flex items-center gap-2 ${selectedCategory === 'all' ? `bg-gray-900 text-white` : 'bg-white text-gray-600'}`}>All Items</button>
-                  {/* Fix: Cast cat as string for CATEGORY_ICONS index access to avoid unknown index type error */}
                   {categories.map(cat => (<button key={cat} onClick={() => setSelectedCategory(cat)} className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all border capitalize flex items-center gap-2 ${selectedCategory === cat ? `${theme.bg} text-white` : 'bg-white text-gray-600'}`}>{CATEGORY_ICONS[cat as string] || null} {cat}</button>))}
               </div>
           </div>
@@ -268,6 +265,213 @@ export const POS: React.FC = () => {
               )})}
           </div>
       </div>
+
+      {/* ITEM CUSTOMIZATION MODAL */}
+      {customizingItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 flex flex-col max-h-[90vh]">
+                <div className="relative h-48 bg-gray-100">
+                    <img src={customizingItem.image} className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/400'; }} />
+                    <button onClick={() => setCustomizingItem(null)} className="absolute top-4 right-4 p-2 bg-black/50 text-white rounded-full hover:bg-black/70 backdrop-blur-md"><X size={20} /></button>
+                    <div className="absolute bottom-0 left-0 w-full p-4 bg-gradient-to-t from-black/80 to-transparent">
+                        <h3 className="text-2xl font-bold text-white">{customizingItem.name}</h3>
+                        <p className="text-white/80 text-sm">{customizingItem.description}</p>
+                    </div>
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-6 space-y-6">
+                    {modifierGroups.map((group: any) => (
+                        <div key={group.id} className="space-y-3">
+                            <h4 className="font-bold text-gray-900 text-sm uppercase tracking-wider">{group.name} <span className="text-gray-400 font-normal text-xs">({group.selectionType})</span></h4>
+                            <div className="grid grid-cols-2 gap-3">
+                                {group.options.map((opt: any) => {
+                                    const isSelected = selectedModifiers.some(m => m.name === opt.name && m.category === group.name);
+                                    return (
+                                        <button 
+                                            key={opt.name} 
+                                            onClick={() => toggleModifier(opt, group.name, group.selectionType)}
+                                            className={`p-3 rounded-xl border text-left transition-all ${isSelected ? 'border-indigo-600 bg-indigo-50 text-indigo-700 ring-1 ring-indigo-600' : 'border-gray-200 hover:border-gray-300'}`}
+                                        >
+                                            <div className="font-bold text-sm">{opt.name}</div>
+                                            <div className="text-xs opacity-70">+{opt.price}</div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    ))}
+
+                    <div className="flex items-center justify-between bg-gray-50 p-4 rounded-2xl border border-gray-100">
+                        <span className="font-bold text-gray-700">Quantity</span>
+                        <div className="flex items-center gap-4 bg-white rounded-xl shadow-sm border border-gray-200 p-1">
+                            <button onClick={() => setCustomQuantity(Math.max(1, customQuantity - 1))} className="w-10 h-10 flex items-center justify-center text-gray-500 hover:bg-gray-100 rounded-lg transition-colors"><Minus size={20} /></button>
+                            <span className="text-xl font-black text-gray-900 w-8 text-center">{customQuantity}</span>
+                            <button onClick={() => setCustomQuantity(customQuantity + 1)} className="w-10 h-10 flex items-center justify-center text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"><Plus size={20} /></button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label className="font-bold text-gray-900 text-sm mb-2 block">Special Instructions</label>
+                        <div className="relative">
+                            <textarea 
+                                value={itemNote} 
+                                onChange={e => setItemNote(e.target.value)} 
+                                placeholder="Allergies, extra spicy, etc..." 
+                                className="w-full p-4 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 min-h-[100px] resize-none text-sm"
+                            ></textarea>
+                            <button onClick={handleVoiceNote} className={`absolute right-3 bottom-3 p-2 rounded-full transition-all ${isListeningNote ? 'bg-red-500 text-white animate-pulse' : 'bg-gray-200 text-gray-500 hover:bg-gray-300'}`}>
+                                {isListeningNote ? <MicOff size={16} /> : <Mic size={16} />}
+                            </button>
+                        </div>
+                    </div>
+
+                    {loadingUpsell ? (
+                        <div className="flex items-center justify-center gap-2 text-purple-600 text-xs font-bold py-2"><Sparkles size={14} className="animate-spin" /> Finding pairings...</div>
+                    ) : upsellRecommendations.length > 0 && (
+                        <div className="bg-purple-50 p-4 rounded-xl border border-purple-100">
+                            <h4 className="text-xs font-bold text-purple-800 uppercase tracking-wider mb-2 flex items-center gap-1"><Sparkles size={12} /> AI Recommends</h4>
+                            <div className="flex gap-2 overflow-x-auto scrollbar-hide">
+                                {upsellRecommendations.map(recName => {
+                                    const recItem = menu.find(m => m.name === recName);
+                                    if (!recItem) return null;
+                                    return (
+                                        <button key={recName} onClick={() => addToCartDirect(recItem, 1)} className="flex items-center gap-2 bg-white px-3 py-2 rounded-lg border border-purple-200 shadow-sm text-xs font-bold text-purple-700 whitespace-nowrap hover:bg-purple-100 transition-colors">
+                                            <Plus size={12} /> {recItem.name}
+                                        </button>
+                                    )
+                                })}
+                            </div>
+                        </div>
+                    )}
+                </div>
+
+                <div className="p-6 border-t border-gray-100 bg-white">
+                    <button onClick={confirmAddToCart} className="w-full py-4 bg-gray-900 text-white font-bold rounded-2xl text-lg hover:bg-black shadow-xl flex items-center justify-center gap-2 transition-all">
+                        <span>{editingCartIndex !== null ? 'Update Item' : 'Add to Order'}</span>
+                        <span className="bg-white/20 px-2 py-0.5 rounded text-sm">₹{((customizingItem.price + selectedModifiers.reduce((s,m)=>s+m.price, 0)) * customQuantity).toFixed(0)}</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+      )}
+
+      {/* PAYMENT MODAL */}
+      {showPaymentModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95">
+                <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                    <h3 className="text-xl font-bold text-gray-900">Payment</h3>
+                    <button onClick={() => setShowPaymentModal(false)} className="p-2 hover:bg-gray-200 rounded-full"><X size={20} /></button>
+                </div>
+                <div className="p-8">
+                    <div className="text-center mb-8">
+                        <p className="text-gray-500 font-bold uppercase text-xs tracking-widest mb-1">Total Payable</p>
+                        <h2 className="text-5xl font-black text-gray-900">₹{finalTotal}</h2>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-3 mb-6">
+                        {(['cash', 'upi', 'card'] as const).map(method => (
+                            <button 
+                                key={method}
+                                onClick={() => setPaymentMethod(method)}
+                                className={`py-3 rounded-xl border-2 font-bold uppercase text-sm flex flex-col items-center gap-1 transition-all ${paymentMethod === method ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-200 text-gray-500 hover:border-gray-300'}`}
+                            >
+                                {method === 'cash' && <Banknote size={20} />}
+                                {method === 'upi' && <Smartphone size={20} />}
+                                {method === 'card' && <CreditCard size={20} />}
+                                {method}
+                            </button>
+                        ))}
+                    </div>
+
+                    {paymentMethod === 'cash' && (
+                        <div className="space-y-4 mb-6">
+                            <div className="relative">
+                                <span className="absolute left-4 top-3.5 text-gray-400 font-bold">₹</span>
+                                <input 
+                                    type="number" 
+                                    autoFocus
+                                    className="w-full pl-10 pr-4 py-3 bg-gray-50 border-2 border-gray-200 rounded-xl focus:border-indigo-500 outline-none font-bold text-lg"
+                                    placeholder="Tendered Amount"
+                                    value={tenderedAmount || ''}
+                                    onChange={e => {
+                                        const val = parseFloat(e.target.value);
+                                        setTenderedAmount(isNaN(val) ? 0 : val);
+                                        setChangeDue((isNaN(val) ? 0 : val) - finalTotal);
+                                    }}
+                                />
+                            </div>
+                            <div className="flex gap-2">
+                                {[100, 200, 500, 2000].map(amt => (
+                                    <button 
+                                        key={amt} 
+                                        onClick={() => { setTenderedAmount(amt); setChangeDue(amt - finalTotal); }}
+                                        className="flex-1 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-xs font-bold text-gray-600"
+                                    >
+                                        ₹{amt}
+                                    </button>
+                                ))}
+                                <button 
+                                    onClick={() => { setTenderedAmount(finalTotal); setChangeDue(0); }}
+                                    className="flex-1 py-2 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg text-xs font-bold"
+                                >
+                                    Exact
+                                </button>
+                            </div>
+                            {changeDue !== 0 && (
+                                <div className={`p-4 rounded-xl flex justify-between items-center ${changeDue < 0 ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}>
+                                    <span className="font-bold text-sm">{changeDue < 0 ? 'Short' : 'Change Due'}</span>
+                                    <span className="font-black text-xl">₹{Math.abs(changeDue)}</span>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    <div className="flex justify-between items-center mb-6 pt-6 border-t border-gray-100">
+                        <button onClick={() => setShowDiscountInput(!showDiscountInput)} className="text-sm font-bold text-indigo-600 hover:underline flex items-center gap-1">
+                            <Percent size={14} /> {discount ? `Remove Discount (${discount.value}%)` : 'Add Discount'}
+                        </button>
+                        {showDiscountInput && (
+                            <div className="flex gap-2 animate-fade-in">
+                                <input className="w-20 p-2 border border-gray-200 rounded-lg text-sm" placeholder="%" value={discountInput} onChange={e => setDiscountInput(e.target.value)} />
+                                <button onClick={applyDiscount} className="bg-indigo-600 text-white px-3 py-2 rounded-lg text-xs font-bold">Apply</button>
+                            </div>
+                        )}
+                    </div>
+
+                    <button 
+                        onClick={finalizeCheckout} 
+                        disabled={isPayDisabled} 
+                        className="w-full py-4 bg-gray-900 text-white font-black text-xl rounded-2xl hover:bg-black disabled:opacity-50 disabled:cursor-not-allowed shadow-xl transition-all flex items-center justify-center gap-2"
+                    >
+                        {payButtonLabel}
+                    </button>
+                </div>
+            </div>
+        </div>
+      )}
+
+      {/* SUCCESS MODAL */}
+      {showSuccessModal && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+              <div className="bg-white rounded-3xl shadow-2xl p-8 text-center max-w-sm w-full animate-in zoom-in-95">
+                  <div className="w-20 h-20 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-6 shadow-inner">
+                      <CheckCircle2 size={40} />
+                  </div>
+                  <h3 className="text-2xl font-black text-gray-900 mb-2">Order Placed!</h3>
+                  <p className="text-gray-500 font-medium mb-6">Order #{lastPlacedOrder?.id.slice(0,4).toUpperCase()} has been sent to the kitchen.</p>
+                  
+                  <div className="space-y-3">
+                      <button onClick={() => printReceipt(lastPlacedOrder, 'bill', currentTenant)} className="w-full py-3 bg-gray-900 text-white font-bold rounded-xl hover:bg-black flex items-center justify-center gap-2">
+                          <Printer size={18} /> Print Receipt
+                      </button>
+                      <button onClick={() => setShowSuccessModal(false)} className="w-full py-3 bg-gray-100 text-gray-700 font-bold rounded-xl hover:bg-gray-200">
+                          Start New Order
+                      </button>
+                  </div>
+              </div>
+          </div>
+      )}
     </div>
   );
 };

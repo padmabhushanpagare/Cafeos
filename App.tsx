@@ -73,13 +73,11 @@ const MainContent: React.FC = () => {
       <Sidebar />
       {/* 
           Margin Logic: 
-          - ml-0 on mobile (no sidebar)
-          - md:ml-20 (tablet sidebar)
-          - lg:ml-72 (desktop sidebar)
-          - pb-24 on mobile (bottom nav space)
-          - md:pb-0 on desktop
+          - ml-0 on mobile (Sidebar is overlay/off-screen)
+          - md:ml-20 (Tablet: compact sidebar)
+          - lg:ml-72 (Desktop: full sidebar)
       */}
-      <main className="flex-1 ml-0 md:ml-20 lg:ml-72 h-full relative overflow-hidden pb-20 md:pb-0 transition-all duration-300">
+      <main className="flex-1 ml-0 md:ml-20 lg:ml-72 h-full relative overflow-hidden transition-all duration-300">
         {renderView()}
       </main>
     </div>

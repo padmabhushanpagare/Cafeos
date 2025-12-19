@@ -1,0 +1,8 @@
+{
+  "name": "Verve SaaS - Cafe Operating System",
+  "description": "Enterprise-grade multi-tenant cafe management system (SaaS). PWA Ready. Features support for multiple outlets, role-based access, recipe-based inventory management, and AI analytics.",
+  "requestFramePermissions": [
+    "microphone",
+    "camera"
+  ]
+}

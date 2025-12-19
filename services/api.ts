@@ -1,0 +1,79 @@
+
+import { MenuItem, Order, InventoryItem, Customer, TenantId, PaymentMethod, OrderType, OrderSource, OrderItem, InventoryLog, User, Shift, Reservation, Employee } from '../types';
+import * as OrderService from './modules/orderService';
+import * as InventoryService from './modules/inventoryService';
+import * as MenuService from './modules/menuService';
+import * as CustomerService from './modules/customerService';
+import * as TenantService from './modules/tenantService';
+import * as AnalyticsService from './modules/analyticsService';
+import * as ShiftService from './modules/shiftService';
+import * as ReservationService from './modules/reservationService';
+import * as StaffService from './modules/staffService';
+
+/**
+ * MAIN API FACADE
+ */
+
+export const api = {
+  // Menu
+  getMenu: MenuService.getMenu,
+  addMenuItem: MenuService.addMenuItem,
+  updateMenuItem: MenuService.updateMenuItem,
+  deleteMenuItem: MenuService.deleteMenuItem,
+
+  // Orders
+  getOrders: OrderService.getOrders,
+  searchOrders: OrderService.searchOrders,
+  getCustomerOrders: OrderService.getCustomerOrders,
+  createOrder: async (tenantId: TenantId, items: MenuItem[], customerName: string, paymentMethod: PaymentMethod, orderType: OrderType, tableId?: string, customerId?: string, orderSource?: OrderSource, tendered?: number, change?: number, discount?: any, overrides?: any): Promise<Order> => {
+      return OrderService.createOrder(tenantId, items, customerName, paymentMethod, orderType, tableId, customerId, orderSource, tendered, change, discount, overrides);
+  },
+  updateOrderStatus: OrderService.updateOrderStatus,
+  refundOrder: OrderService.refundOrder,
+  deleteOrder: OrderService.deleteOrder,
+  cancelOrder: async (orderId: string, items: OrderItem[], tenantId: TenantId): Promise<void> => {
+      await OrderService.cancelOrder(orderId, items, tenantId);
+  },
+  settleTableOrders: OrderService.settleTableOrders,
+  
+  // Inventory
+  getInventory: InventoryService.getInventory,
+  updateInventoryItem: InventoryService.updateInventoryItem,
+  restoreInventory: InventoryService.restoreInventory,
+  getInventoryLogs: InventoryService.getInventoryLogs,
+  addInventoryLog: InventoryService.addInventoryLog,
+
+  // Customers
+  getCustomers: CustomerService.getCustomers,
+  addCustomer: CustomerService.addCustomer,
+  deleteAllCustomers: CustomerService.deleteAllCustomers,
+
+  // Analytics
+  getDashboardMetrics: AnalyticsService.getDashboardMetrics,
+
+  // Shifts
+  getActiveShift: ShiftService.getActiveShift,
+  startShift: ShiftService.startShift,
+  endShift: ShiftService.endShift,
+  getShiftStats: ShiftService.getShiftStats,
+  addExpense: ShiftService.addExpense,
+
+  // Reservations
+  getReservations: ReservationService.getReservations,
+  addReservation: ReservationService.addReservation,
+  updateReservationStatus: ReservationService.updateReservationStatus,
+
+  // Staff
+  getEmployees: StaffService.getEmployees,
+  addEmployee: StaffService.addEmployee,
+  updateEmployee: StaffService.updateEmployee,
+  deleteEmployee: StaffService.deleteEmployee,
+  clockIn: StaffService.clockIn,
+  clockOut: StaffService.clockOut,
+  getTimeEntries: StaffService.getTimeEntries,
+
+  // System
+  wipeTenantData: TenantService.wipeTenantData,
+  seedDatabase: TenantService.seedDatabase,
+  factoryReset: TenantService.factoryReset
+};

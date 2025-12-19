@@ -1,0 +1,495 @@
+
+import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
+import { MenuItem, Order, AppView, Tenant, User, UserRole, InventoryItem, Customer, TenantId, PaymentMethod, OrderType, OrderSource, InventoryLog, SignupCredentials, Shift, Reservation, Employee, TimeEntry } from '../types';
+import { authService, TENANTS } from '../services/auth';
+import { api } from '../services/api';
+import { supabase } from '../services/supabase';
+import { logger } from '../utils/logger';
+import * as OrderService from '../services/modules/orderService';
+import { RealtimeChannel } from '@supabase/supabase-js';
+
+interface CafeContextType {
+  // Auth
+  currentUser: User | null;
+  currentTenant: Tenant | null;
+  isLoading: boolean;
+  login: (email: string, password: string) => Promise<void>;
+  signup: (creds: SignupCredentials) => Promise<void>;
+  logout: () => void;
+
+  // Data
+  menu: MenuItem[];
+  orders: Order[];
+  inventory: InventoryItem[];
+  customers: Customer[];
+  inventoryLogs: InventoryLog[];
+  salesData: { time: string; amount: number }[];
+  activeShift: Shift | null;
+  reservations: Reservation[];
+  employees: Employee[];
+  timeEntries: TimeEntry[];
+  
+  // Settings
+  taxEnabled: boolean;
+  setTaxEnabled: (enabled: boolean) => void;
+  
+  // Pagination
+  loadMoreOrders: () => Promise<void>;
+  hasMoreOrders: boolean;
+  
+  // States
+  currentView: AppView;
+  isDataLoading: boolean;
+  dbConnectionStatus: 'connected' | 'disconnected' | 'checking';
+
+  // Actions
+  setView: (view: AppView) => void;
+  addOrder: (items: MenuItem[], customerName: string, paymentMethod: PaymentMethod, orderType: OrderType, tableId?: string, customerId?: string, tendered?: number, change?: number, orderSource?: OrderSource, discount?: { type: 'percent' | 'fixed', value: number }) => Promise<Order | null>;
+  updateOrderStatus: (orderId: string, status: Order['status']) => void;
+  recallOrder: (orderId: string) => void;
+  cancelOrder: (orderId: string) => Promise<void>;
+  refundOrder: (orderId: string) => Promise<void>;
+  deleteOrder: (orderId: string) => Promise<void>;
+  remakeOrder: (orderId: string) => Promise<void>;
+  addMenuItem: (item: Omit<MenuItem, 'tenantId'>) => void;
+  editMenuItem: (item: MenuItem) => void;
+  removeMenuItem: (id: string) => void;
+  updateInventory: (id: string, quantity: number) => void;
+  addInventoryLog: (log: Omit<InventoryLog, 'id' | 'timestamp'> & { supplier?: string }) => Promise<void>;
+  addCustomer: (customer: Customer) => void;
+  clearAllCustomers: () => Promise<void>;
+  wipeData: () => Promise<void>;
+  factoryReset: () => void;
+  seedDatabase: () => Promise<void>;
+  startShift: (float: number) => Promise<void>;
+  endShift: (actualCash: number, notes: string) => Promise<Shift>;
+  
+  // Reservation Actions
+  addReservation: (res: Omit<Reservation, 'id' | 'tenantId' | 'status'>) => Promise<void>;
+  updateReservationStatus: (id: string, status: Reservation['status']) => Promise<void>;
+  selectPosTable: (tableId: string) => void;
+  
+  // Staff Actions
+  addEmployee: (emp: Omit<Employee, 'id'>) => Promise<void>;
+  updateEmployee: (emp: Employee) => Promise<void>;
+  deleteEmployee: (id: string) => Promise<void>;
+  performClockAction: (pin: string) => Promise<{ success: boolean; message: string; employee?: Employee }>;
+}
+
+const CafeContext = createContext<CafeContextType | undefined>(undefined);
+
+export { TENANTS };
+
+export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
+  // Auth State
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [currentTenant, setCurrentTenant] = useState<Tenant | null>(null);
+  const [isLoading, setIsLoading] = useState<boolean>(true); 
+  
+  // Data State
+  const [menu, setMenu] = useState<MenuItem[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [inventoryLogs, setInventoryLogs] = useState<InventoryLog[]>([]);
+  const [activeShift, setActiveShift] = useState<Shift | null>(null);
+  const [reservations, setReservations] = useState<Reservation[]>([]);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
+  
+  // Global Settings
+  const [taxEnabled, setTaxEnabled] = useState<boolean>(() => {
+      const saved = localStorage.getItem('verve_tax_enabled');
+      return saved === null ? true : saved === 'true';
+  });
+
+  useEffect(() => {
+      localStorage.setItem('verve_tax_enabled', String(taxEnabled));
+  }, [taxEnabled]);
+  
+  // Pagination State
+  const [ordersPage, setOrdersPage] = useState(0);
+  const [hasMoreOrders, setHasMoreOrders] = useState(true);
+  
+  const [isDataLoading, setIsDataLoading] = useState(false);
+  const [dbConnectionStatus, setDbConnectionStatus] = useState<'connected' | 'disconnected' | 'checking'>('checking');
+  
+  // Subscription Ref
+  const realtimeChannel = useRef<RealtimeChannel | null>(null);
+
+  // Initialize View
+  const [currentView, setView] = useState<AppView>(() => {
+      const storedView = localStorage.getItem('verve_last_view');
+      return (storedView as AppView) || AppView.LOGIN;
+  });
+
+  useEffect(() => {
+    if (currentView !== AppView.LOGIN) {
+        localStorage.setItem('verve_last_view', currentView);
+    }
+  }, [currentView]);
+
+  // --- AUTH INITIALIZATION ---
+  useEffect(() => {
+    const initAuth = async () => {
+        const user = await authService.getCurrentSession();
+        handleUserSession(user);
+        setIsLoading(false);
+    };
+    initAuth();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
+        if (session?.user) {
+            const user = await authService.getCurrentSession();
+            handleUserSession(user);
+        } else {
+            const localUser = await authService.getCurrentSession();
+            if (!localUser) handleUserSession(null);
+        }
+    });
+
+    supabase.from('menu_items').select('count', { count: 'exact', head: true })
+      .then(({ error }) => setDbConnectionStatus(error && error.message !== 'JSON object requested, multiple (or no) rows returned' ? 'disconnected' : 'connected'))
+      .catch(() => setDbConnectionStatus('disconnected'));
+
+    return () => { subscription.unsubscribe(); };
+  }, []);
+
+  const handleUserSession = (user: User | null) => {
+      if (user) {
+          const tenant = authService.getTenantDetails(user.tenantId);
+          if (tenant) {
+              setCurrentUser(user);
+              setCurrentTenant(tenant);
+              if (currentView === AppView.LOGIN) {
+                   const storedView = localStorage.getItem('verve_last_view') as AppView;
+                   setView(storedView || (user.role === 'kitchen' ? AppView.KITCHEN : AppView.POS));
+              }
+          } else {
+              setCurrentUser(null);
+              setCurrentTenant(null);
+              setView(AppView.LOGIN);
+          }
+      } else {
+          setCurrentUser(null);
+          setCurrentTenant(null);
+          setView(AppView.LOGIN);
+      }
+      setIsLoading(false);
+  };
+
+  // --- DATA FETCHING & REALTIME ---
+  useEffect(() => {
+    if (!currentUser || !currentTenant) return;
+
+    const fetchData = async () => {
+        setIsDataLoading(true);
+        try {
+            setOrdersPage(0);
+            setHasMoreOrders(true);
+
+            const [fetchedMenu, fetchedOrders, fetchedInventory, fetchedCustomers, fetchedLogs, fetchedShift, fetchedReservations, fetchedEmployees, fetchedTimeEntries] = await Promise.all([
+                api.getMenu(currentTenant.id),
+                api.getOrders(currentTenant.id, 0, 50),
+                api.getInventory(currentTenant.id),
+                api.getCustomers(currentTenant.id),
+                api.getInventoryLogs(currentTenant.id, 0, 50),
+                api.getActiveShift(currentTenant.id),
+                api.getReservations(currentTenant.id),
+                api.getEmployees(currentTenant.id),
+                api.getTimeEntries(currentTenant.id)
+            ]);
+            
+            setMenu(fetchedMenu);
+            setOrders(fetchedOrders);
+            setInventory(fetchedInventory);
+            setCustomers(fetchedCustomers);
+            setInventoryLogs(fetchedLogs);
+            setActiveShift(fetchedShift);
+            setReservations(fetchedReservations);
+            setEmployees(fetchedEmployees);
+            setTimeEntries(fetchedTimeEntries);
+        } catch (e) {
+            console.error("Failed to fetch tenant data", e);
+        } finally {
+            setIsDataLoading(false);
+        }
+    };
+
+    fetchData();
+
+    if (realtimeChannel.current) {
+        supabase.removeChannel(realtimeChannel.current);
+    }
+
+    const channel = supabase.channel(`room-${currentTenant.id}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `tenant_id=eq.${currentTenant.id}` }, (payload) => {
+            const { eventType, new: newOrder, old: oldOrder } = payload;
+            
+            if (eventType === 'INSERT') {
+                const appOrder = mapRealtimeOrder(newOrder);
+                setOrders(prev => {
+                    if (prev.some(o => o.id === appOrder.id)) return prev;
+                    return [appOrder, ...prev];
+                });
+                logger.info("REALTIME", "New Order Received", appOrder.id);
+            } else if (eventType === 'UPDATE') {
+                const appOrder = mapRealtimeOrder(newOrder);
+                setOrders(prev => prev.map(o => o.id === appOrder.id ? appOrder : o));
+            } else if (eventType === 'DELETE') {
+                setOrders(prev => prev.filter(o => o.id !== oldOrder.id));
+            }
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory', filter: `tenant_id=eq.${currentTenant.id}` }, (payload) => {
+            const { eventType, new: newItem } = payload;
+            if (eventType === 'UPDATE' || eventType === 'INSERT') {
+                setInventory(prev => {
+                    const exists = prev.some(i => i.id === newItem.id);
+                    if (exists) {
+                        return prev.map(i => i.id === newItem.id ? { ...i, quantity: newItem.quantity, threshold: newItem.threshold, costPerUnit: newItem.cost_per_unit } : i);
+                    } else {
+                        return [...prev, {
+                            id: newItem.id,
+                            tenantId: newItem.tenant_id,
+                            name: newItem.name,
+                            quantity: newItem.quantity,
+                            unit: newItem.unit,
+                            threshold: newItem.threshold,
+                            cost_per_unit: newItem.cost_per_unit
+                        }];
+                    }
+                });
+            }
+        })
+        .subscribe((status) => {
+            if (status === 'SUBSCRIBED') {
+                logger.success("REALTIME", "Connected to Live Engine");
+            }
+        });
+
+    realtimeChannel.current = channel;
+
+    return () => {
+        if (realtimeChannel.current) supabase.removeChannel(realtimeChannel.current);
+    };
+
+  }, [currentUser?.id, currentTenant?.id]);
+
+
+  // --- ACTIONS ---
+  
+  const loadMoreOrders = async () => {
+      if (!currentTenant) return;
+      const nextPage = ordersPage + 1;
+      const moreOrders = await api.getOrders(currentTenant.id, nextPage, 50);
+      
+      if (moreOrders.length > 0) {
+          setOrders(prev => {
+              const combined = [...prev, ...moreOrders];
+              const unique = Array.from(new Map(combined.map(item => [item.id, item])).values());
+              return unique.sort((a,b) => b.timestamp - a.timestamp);
+          });
+          setOrdersPage(nextPage);
+      } else {
+          setHasMoreOrders(false);
+      }
+  };
+
+  const login = async (email: string, password: string) => {
+    setIsLoading(true);
+    try { const user = await authService.login({ email, password }); handleUserSession(user); } catch (e) { setIsLoading(false); throw e; }
+  };
+  const signup = async (creds: SignupCredentials) => {
+      setIsLoading(true);
+      try { const user = await authService.signup(creds); handleUserSession(user); } catch (e) { setIsLoading(false); throw e; }
+  }
+  const logout = async () => { setIsLoading(true); await authService.logout(); handleUserSession(null); };
+
+  const addOrder = async (items: MenuItem[], customerName: string, paymentMethod: PaymentMethod, orderType: OrderType, tableId?: string, customerId?: string, tendered?: number, change?: number, orderSource?: OrderSource, discount?: { type: 'percent' | 'fixed', value: number }): Promise<Order | null> => {
+    if (!currentTenant) return null;
+    const tempId = "temp-" + Math.random().toString(36).substr(2, 9);
+    const tempOrder: Order = { 
+        id: tempId, 
+        tenantId: currentTenant.id, 
+        items: items.map(i => ({...i, quantity: (i as any).quantity || 1})), 
+        total: items.reduce((sum, i) => sum + i.price * ((i as any).quantity || 1), 0), 
+        status: 'pending', 
+        timestamp: Date.now(), 
+        customerName, 
+        customerId,
+        paymentMethod, 
+        orderType, 
+        orderSource: orderSource || 'direct', 
+        tableId, 
+        discount 
+    };
+    setOrders(prev => [tempOrder, ...prev]);
+    
+    try {
+        const createdOrder = await api.createOrder(currentTenant.id, items, customerName, paymentMethod, orderType, tableId, customerId, orderSource, tendered, change, discount);
+        setOrders(prev => { 
+            const exists = prev.some(o => o.id === createdOrder.id); 
+            if (exists) return prev.filter(o => o.id !== tempId); 
+            return prev.map(o => o.id === tempId ? createdOrder : o); 
+        });
+        return createdOrder;
+    } catch (e) { 
+        setOrders(prev => prev.filter(o => o.id !== tempId)); 
+        alert("Failed to place order. Please try again."); 
+        return null;
+    }
+  };
+
+  const updateOrderStatus = async (orderId: string, status: Order['status']) => { 
+      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status } : o)); 
+      try { await api.updateOrderStatus(orderId, status); } catch (e) { console.error(e); } 
+  };
+  const recallOrder = async (orderId: string) => { setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'ready' } : o)); await api.updateOrderStatus(orderId, 'ready'); }
+  const remakeOrder = async (orderId: string) => { const order = orders.find(o => o.id === orderId); if(!order || !currentTenant) return; setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'preparing' } : o)); await OrderService.remakeOrder(orderId, order.items, currentTenant.id); }
+  const cancelOrder = async (orderId: string) => { const order = orders.find(o => o.id === orderId); setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'cancelled' } : o)); try { if (order && order.items && currentTenant) { await api.cancelOrder(orderId, order.items, currentTenant.id); } else { await api.updateOrderStatus(orderId, 'cancelled'); } } catch (e) { throw e; } };
+  const refundOrder = async (orderId: string) => { setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'refunded' } : o)); try { await api.refundOrder(orderId); } catch (e) { throw e; } };
+  const deleteOrder = async (orderId: string) => { setOrders(prev => prev.filter(o => o.id !== orderId)); try { await api.deleteOrder(orderId); } catch (e) { throw e; } }
+  const addMenuItem = async (item: Omit<MenuItem, 'tenantId'>) => { if (!currentTenant) return; try { const newItem = await api.addMenuItem({ ...item, tenantId: currentTenant.id }); setMenu(prev => [...prev, newItem]); } catch (e) { alert("Failed to add menu item"); } };
+  const editMenuItem = async (item: MenuItem) => { if (!currentTenant) return; const updatedItem = await api.updateMenuItem(item); setMenu(prev => prev.map(m => m.id === item.id ? updatedItem : m)); }
+  const removeMenuItem = async (id: string) => { setMenu(prev => prev.filter(item => item.id !== id)); await api.deleteMenuItem(id); };
+  const updateInventory = async (id: string, quantity: number) => { 
+      setInventory(prev => prev.map(item => item.id === id ? { ...item, quantity } : item)); 
+      await api.updateInventoryItem(id, quantity); 
+  };
+  const addInventoryLog = async (log: Omit<InventoryLog, 'id' | 'timestamp'> & { supplier?: string }) => { await api.addInventoryLog(log); }
+  
+  const addCustomer = async (customer: Customer) => { 
+      if (!currentTenant) return; 
+      try {
+          const newCustomer = await api.addCustomer({ ...customer, tenantId: currentTenant.id }); 
+          setCustomers(prev => [...prev, newCustomer]);
+      } catch(e) {
+          alert("Failed to add customer. Please check your connection.");
+      }
+  };
+  
+  const clearAllCustomers = async () => { if(!currentTenant) return; setCustomers([]); try { await api.deleteAllCustomers(currentTenant.id); } catch (e) { throw e; } }
+  
+  const wipeData = async () => { 
+      if(!currentTenant) return; 
+      setMenu([]); 
+      setInventory([]); 
+      setOrders([]); 
+      setCustomers([]); 
+      setInventoryLogs([]); 
+      
+      if (currentUser?.id === 'demo-owner-1') {
+          alert("Demo Workspace Cleared! (Note: Changes are local to this session and will reset upon reload)");
+          return;
+      }
+
+      try { 
+          await api.wipeTenantData(currentTenant.id); 
+          alert("Workspace successfully wiped from Cloud."); 
+          window.location.reload(); 
+      } catch (e: any) { 
+          alert(`Cloud Wipe failed: ${e.message}. Local state cleared.`); 
+          window.location.reload(); 
+      } 
+  }
+
+  const seedDatabase = async () => { if(!currentTenant) return; await api.seedDatabase(currentTenant.id); const [m, i, c] = await Promise.all([api.getMenu(currentTenant.id), api.getInventory(currentTenant.id), api.getCustomers(currentTenant.id)]); setMenu(m); setInventory(i); setCustomers(c); }
+  
+  const factoryReset = async () => { 
+      try { 
+          await authService.logout(); 
+          await api.factoryReset(); 
+          window.location.href = '/'; 
+      } catch (e) { 
+          localStorage.clear(); 
+          window.location.href = '/'; 
+      } 
+  }
+  
+  const startShift = async (float: number) => { if (!currentTenant || !currentUser) return; const shift = await api.startShift(currentTenant.id, currentUser, float); setActiveShift(shift); };
+  const endShift = async (actualCash: number, notes: string) => { if (!activeShift) throw new Error("No active shift"); const closedShift = await api.endShift(activeShift.id, actualCash, notes); setActiveShift(null); return closedShift; };
+  const addReservation = async (res: Omit<Reservation, 'id' | 'tenantId' | 'status'>) => { if (!currentTenant) return; const newRes = await api.addReservation({ ...res, tenantId: currentTenant.id, status: 'confirmed' }); setReservations(prev => [...prev, newRes].sort((a,b) => a.time - b.time)); };
+  const updateReservationStatus = async (id: string, status: Reservation['status']) => { setReservations(prev => prev.map(r => r.id === id ? { ...r, status } : r)); await api.updateReservationStatus(id, status); };
+  const selectPosTable = (tableId: string) => { localStorage.setItem('verve_pos_table', tableId); setView(AppView.POS); };
+
+  const addEmployee = async (emp: Omit<Employee, 'id'>) => {
+      if (!currentTenant) return;
+      const newEmp = await api.addEmployee({ ...emp, tenantId: currentTenant.id } as any);
+      setEmployees(prev => [...prev, newEmp]);
+  };
+
+  const updateEmployee = async (emp: Employee) => {
+      await api.updateEmployee(emp);
+      setEmployees(prev => prev.map(e => e.id === emp.id ? emp : e));
+  };
+
+  const deleteEmployee = async (id: string) => {
+      await api.deleteEmployee(id);
+      setEmployees(prev => prev.filter(e => e.id !== id));
+  };
+
+  const performClockAction = async (pin: string): Promise<{ success: boolean; message: string; employee?: Employee }> => {
+      const emp = employees.find(e => e.pin === pin);
+      if (!emp) return { success: false, message: 'Invalid PIN' };
+
+      if (emp.isClockedIn) {
+          await api.clockOut(emp);
+          setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, isClockedIn: false, lastClockIn: undefined } : e));
+          if (currentTenant) {
+              const entries = await api.getTimeEntries(currentTenant.id);
+              setTimeEntries(entries);
+          }
+          return { success: true, message: `Goodbye ${emp.name}. Shift Ended.`, employee: emp };
+      } else {
+          await api.clockIn(emp);
+          setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, isClockedIn: true, lastClockIn: Date.now() } : e));
+          return { success: true, message: `Welcome ${emp.name}. Shift Started.`, employee: emp };
+      }
+  };
+
+  const salesData = (() => {
+    const data: { [key: string]: number } = {};
+    orders.forEach(o => {
+      if (o.status === 'cancelled' || o.status === 'refunded') return;
+      const hour = new Date(o.timestamp).getHours() + ":00";
+      data[hour] = (data[hour] || 0) + o.total;
+    });
+    if (Object.keys(data).length === 0) { [9,12,15,18,21].forEach(h => data[`${h}:00`] = 0); }
+    return Object.entries(data).map(([time, amount]) => ({ time, amount })).sort((a,b) => parseInt(a.time) - parseInt(b.time));
+  })();
+
+  return (
+    <CafeContext.Provider value={{
+      currentUser, currentTenant, isLoading, login, signup, logout, menu, orders, inventory, customers, inventoryLogs, salesData, currentView, isDataLoading, dbConnectionStatus, activeShift, reservations, employees, timeEntries, taxEnabled, setTaxEnabled, setView, addOrder, updateOrderStatus, recallOrder, cancelOrder, refundOrder, deleteOrder, remakeOrder, addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog, addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase, loadMoreOrders, hasMoreOrders, startShift, endShift, addReservation, updateReservationStatus, selectPosTable, addEmployee, updateEmployee, deleteEmployee, performClockAction
+    }}>
+      {children}
+    </CafeContext.Provider>
+  );
+};
+
+export const useCafe = () => {
+  const context = useContext(CafeContext);
+  if (context === undefined) throw new Error('useCafe must be used within a CafeProvider');
+  return context;
+};
+
+// FIX: Updated to use camelCase properties required by the Order interface, fixing a property assignment error.
+const mapRealtimeOrder = (o: any): Order => ({
+    id: o.id,
+    tenantId: o.tenant_id,
+    items: Array.isArray(o.items) ? o.items : [], 
+    total: o.total,
+    status: o.status,
+    timestamp: typeof o.timestamp === 'string' ? parseInt(o.timestamp) : o.timestamp,
+    customerName: o.customer_name,
+    customerId: o.customer_id,
+    paymentMethod: o.payment_method,
+    tenderedAmount: o.tendered_amount,
+    change: o.change,
+    orderType: o.order_type || 'dine-in',
+    orderSource: o.order_source || 'direct',
+    tableId: o.table_id,
+    discount: o.discount,
+    pointsEarned: o.points_earned,
+    pointsRedeemed: o.points_redeemed
+});

@@ -1,0 +1,56 @@
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-gray-50 text-gray-900;
+    overscroll-behavior-y: none; /* Prevent pull-to-refresh on mobile */
+    min-height: 100dvh;
+  }
+  
+  /* Custom Scrollbar for sleek look */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-slate-300 rounded-full;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-400;
+  }
+}
+
+/* ROBUST PRINT STYLES */
+@media print {
+  @page { margin: 0; size: 80mm auto; }
+  
+  /* Hide everything by default */
+  body > * { display: none !important; }
+  
+  /* Show only the print areas */
+  #order-receipt-print-area, #receipt-print-area {
+    display: block !important;
+    position: fixed !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 80mm !important;
+    margin: 0 !important;
+    padding: 10px !important;
+    background: white !important;
+    color: black !important;
+    opacity: 1 !important;
+    z-index: 9999 !important;
+  }
+  
+  /* Reset visibility for children of print area */
+  #order-receipt-print-area *, #receipt-print-area * {
+    visibility: visible !important;
+    display: block;
+  }
+}

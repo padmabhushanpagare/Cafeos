@@ -2,30 +2,17 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { usePOS } from '../hooks/usePOS';
 import { Modifier, PaymentMethod, OrderSource, ModifierGroup, ModifierOption } from '../types';
-import { ShoppingCart, Plus, Minus, X, ChevronRight, Check, Printer, Search, Mic, MicOff, Edit3, AlertTriangle, Coffee, Utensils, CreditCard, Banknote, Smartphone, Sparkles, User, ArrowRight, ArrowUp, LayoutGrid, Bike, ShoppingBag, UtensilsCrossed, Wand2, UserPlus, History, ChevronUp, Command, Loader2, Crown, CheckCircle2, Ticket, Percent, ToggleLeft, ToggleRight, Pizza, Sandwich, IceCream, Cigarette, Beer, Flame, Snowflake, Ban, MapPin, Globe, Heart } from 'lucide-react';
+import { ShoppingCart, Plus, Minus, X, ChevronRight, Check, Printer, Search, Mic, MicOff, Edit3, AlertTriangle, Coffee, Utensils, CreditCard, Banknote, Smartphone, Sparkles, User, ArrowRight, ArrowUp, LayoutGrid, Bike, ShoppingBag, UtensilsCrossed, Wand2, UserPlus, History, ChevronUp, Command, Loader2, Crown, CheckCircle2, Ticket, Percent, ToggleLeft, ToggleRight, Pizza, Sandwich, IceCream, Cigarette, Beer, Flame, Snowflake, Ban, MapPin, Globe, Heart, Lock } from 'lucide-react';
 import { processNaturalLanguageOrder } from '../services/geminiService';
 import { printReceipt } from '../utils/printService';
 import { playSound } from '../utils/sound';
+import { ShiftManager } from '../components/ShiftManager';
+import { useCafe } from '../context/CafeContext';
 
 // Legacy Modifiers fallback
 const LEGACY_MODIFIERS: Record<string, Modifier[]> = {
     'coffee': [{ name: 'Oat Milk', price: 50, category: 'milk' }, { name: 'Less Sugar', price: 0, category: 'option' }],
     'food': [{ name: 'Extra Cheese', price: 30, category: 'option' }, { name: 'Spicy', price: 0, category: 'option' }]
-};
-
-// Dynamic Quick Notes by Category
-const CATEGORY_NOTES: Record<string, string[]> = {
-    'coffee': ["Less Sugar", "No Sugar", "Extra Hot", "Strong", "No Ice", "Less Ice", "Oat Milk"],
-    'tea': ["Less Sugar", "No Sugar", "Extra Hot", "Strong", "No Milk", "Ginger+"],
-    'beverage': ["No Ice", "Less Ice", "No Sugar", "Less Sugar", "Room Temp", "Salted"],
-    'food': ["Spicy", "Less Spicy", "No Onion", "No Garlic", "Pack Separately", "Extra Sauce"],
-    'pizza': ["Crispy", "Extra Cheese", "No Onion", "Spicy", "Oregano+", "Chili Flakes+"],
-    'burger': ["No Mayo", "No Onion", "Extra Cheese", "Spicy", "Toasted Bun", "Cut in 1/2"],
-    'chinese': ["Spicy", "Less Spicy", "No MSG", "Dry", "Gravy", "No Onion/Garlic"],
-    'chaat': ["Spicy", "Sweet", "Medium", "No Onion", "Extra Curd", "Extra Chutney"],
-    'pastry': ["Warm Up", "With Ice Cream", "Pack Separately", "Eggless"],
-    'meal-box': ["Spicy", "Less Spicy", "No Rice", "Extra Roti", "Pickle+"],
-    'tobacco': ["Loose", "Pack"],
 };
 
 const THEME_STYLES = {
@@ -49,6 +36,7 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
 };
 
 export const POS: React.FC = () => {
+  const { activeShift } = useCafe();
   const pos = usePOS();
   const {
     cart, menu, categories, currentTenant, isHnt, activeBrand, lastPlacedOrder, upsellRecommendations, loadingUpsell, currentTotal,
@@ -68,6 +56,7 @@ export const POS: React.FC = () => {
   const [isListeningNote, setIsListeningNote] = useState(false);
   const [custSearchTerm, setCustSearchTerm] = useState('');
   const [showCustDropdown, setShowCustDropdown] = useState(false);
+  const [showShiftModal, setShowShiftModal] = useState(false);
   
   const [availableTables, setAvailableTables] = useState<string[]>([]);
   const [showTableSelector, setShowTableSelector] = useState(false);
@@ -234,6 +223,10 @@ export const POS: React.FC = () => {
   const handleCheckoutClick = (e: React.MouseEvent) => {
       e.preventDefault(); 
       e.stopPropagation(); 
+      if (!activeShift) {
+          setShowShiftModal(true);
+          return;
+      }
       if (isMobileCartOpen) setIsMobileCartOpen(false); 
       initiateCheckout();
   };
@@ -260,6 +253,9 @@ export const POS: React.FC = () => {
   return (
     <div className="flex h-screen bg-gray-50/50 overflow-hidden relative font-sans">
       
+      {/* SHIFT MODAL GUARD */}
+      {showShiftModal && <ShiftManager onClose={() => setShowShiftModal(false)} />}
+
       {/* CART SIDEBAR */}
       <div className={`fixed inset-y-0 right-0 z-40 w-full md:w-96 bg-white shadow-2xl transform transition-transform duration-300 ease-in-out ${isMobileCartOpen ? 'translate-x-0' : 'translate-x-full md:translate-x-0'} md:border-l border-gray-100 flex flex-col`}>
             <div className="p-6 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
@@ -344,13 +340,21 @@ export const POS: React.FC = () => {
             
             <div className="p-6 bg-gray-50 border-t border-gray-200 space-y-4 mt-auto">
                 <div className="flex justify-between text-xl font-black text-gray-900 pt-2 border-t border-gray-200"><span>Total</span><span>₹{finalTotal}</span></div>
+                
+                {/* DYNAMIC CHECKOUT / OPEN REGISTER BUTTON */}
                 <button 
                     type="button"
                     onClick={handleCheckoutClick}
                     disabled={cart.length === 0 || isSubmitting} 
-                    className={`w-full py-4 rounded-xl font-bold text-white shadow-lg text-lg flex items-center justify-center gap-2 transition-all ${cart.length === 0 || isSubmitting ? 'bg-gray-300 cursor-not-allowed' : theme.bg}`}
+                    className={`w-full py-4 rounded-xl font-black text-white shadow-lg text-lg flex items-center justify-center gap-3 transition-all ${cart.length === 0 || isSubmitting ? 'bg-gray-300 cursor-not-allowed' : (activeShift ? theme.bg : 'bg-emerald-600')}`}
                 >
-                    {isSubmitting ? <Loader2 className="animate-spin" size={24} /> : <>Checkout <ChevronRight size={20} /></>}
+                    {isSubmitting ? (
+                        <Loader2 className="animate-spin" size={24} />
+                    ) : !activeShift ? (
+                        <><Lock size={20} /> Open Register To Sell</>
+                    ) : (
+                        <>Checkout <ChevronRight size={20} /></>
+                    )}
                 </button>
             </div>
       </div>

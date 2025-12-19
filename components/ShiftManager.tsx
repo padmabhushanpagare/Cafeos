@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useCafe } from '../context/CafeContext';
-import { DollarSign, Lock, AlertTriangle, CheckCircle, X, Printer, Loader2 } from 'lucide-react';
+import { DollarSign, Lock, AlertTriangle, CheckCircle, X, Printer, Loader2, Calculator, Info } from 'lucide-react';
 import { printReceipt } from '../utils/printService';
 import { api } from '../services/api';
 import { Shift } from '../types';
@@ -18,12 +18,12 @@ export const ShiftManager: React.FC<ShiftManagerProps> = ({ onClose }) => {
     const [notes, setNotes] = useState('');
     const [processing, setProcessing] = useState(false);
     const [closedShiftData, setClosedShiftData] = useState<Shift | null>(null);
+    const [errorMsg, setErrorMsg] = useState<string | null>(null);
     
     // Server-Side Stats State
     const [stats, setStats] = useState({ cashSales: 0, totalSales: 0, expectedCash: 0, orderCount: 0, totalExpenses: 0 });
     const [loadingStats, setLoadingStats] = useState(false);
 
-    // Fetch accurate stats on mount if shift is active
     useEffect(() => {
         if (activeShift && currentTenant && step === 'close') {
             setLoadingStats(true);
@@ -35,12 +35,21 @@ export const ShiftManager: React.FC<ShiftManagerProps> = ({ onClose }) => {
 
     const handleOpenShift = async (e: React.FormEvent) => {
         e.preventDefault();
+        setErrorMsg(null);
+        const amt = Number(floatAmount);
+        if (isNaN(amt)) return;
+        
+        if (amt === 0 && !confirm("Starting with zero cash in drawer. Are you sure?")) {
+            return;
+        }
+
         setProcessing(true);
         try {
-            await startShift(Number(floatAmount) || 0);
+            await startShift(amt);
             onClose();
-        } catch (e) {
-            alert("Failed to start shift");
+        } catch (err: any) {
+            console.error("Shift Start Error:", err);
+            setErrorMsg(err.message || "An unexpected error occurred while opening the drawer.");
         } finally {
             setProcessing(false);
         }
@@ -48,13 +57,14 @@ export const ShiftManager: React.FC<ShiftManagerProps> = ({ onClose }) => {
 
     const handleCloseShift = async (e: React.FormEvent) => {
         e.preventDefault();
+        setErrorMsg(null);
         setProcessing(true);
         try {
             const shift = await endShift(Number(closingCash), notes);
             setClosedShiftData(shift);
             setStep('summary');
-        } catch (e) {
-            alert("Failed to close shift");
+        } catch (err: any) {
+            setErrorMsg(err.message || "Failed to close shift. Please check your network.");
             setProcessing(false);
         }
     };
@@ -66,118 +76,135 @@ export const ShiftManager: React.FC<ShiftManagerProps> = ({ onClose }) => {
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 flex flex-col">
-                <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-900 text-white">
-                    <h3 className="text-lg font-bold flex items-center gap-2">
-                        {step === 'open' && <><DollarSign size={20} /> Open Register</>}
-                        {step === 'close' && <><Lock size={20} /> Close Register</>}
-                        {step === 'summary' && <><CheckCircle size={20} /> Shift Closed</>}
-                    </h3>
-                    <button onClick={onClose} className="p-1 hover:bg-white/20 rounded-full transition-colors"><X size={20} /></button>
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 backdrop-blur-md p-4 animate-in fade-in">
+            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 flex flex-col border border-gray-100">
+                <div className="p-6 flex justify-between items-center bg-gray-900 text-white">
+                    <div className="flex items-center gap-3">
+                        <div className={`p-2 rounded-xl ${activeShift ? 'bg-orange-500' : 'bg-emerald-500'}`}>
+                            {activeShift ? <Lock size={20} /> : <Calculator size={20} />}
+                        </div>
+                        <h3 className="text-xl font-bold uppercase tracking-tight">
+                            {step === 'open' && "Open Register"}
+                            {step === 'close' && "Close Register"}
+                            {step === 'summary' && "Shift Closed"}
+                        </h3>
+                    </div>
+                    <button onClick={onClose} className="p-2 hover:bg-white/10 rounded-full transition-colors"><X size={20} /></button>
                 </div>
 
-                <div className="p-6">
-                    {step === 'open' && (
-                        <form onSubmit={handleOpenShift} className="space-y-6">
-                            <div className="bg-blue-50 p-4 rounded-xl text-sm text-blue-800 border border-blue-100">
-                                Enter the amount of cash currently in the drawer to start the shift.
-                            </div>
+                <div className="p-8">
+                    {errorMsg && (
+                        <div className="mb-6 p-4 bg-red-50 border border-red-100 rounded-2xl flex items-start gap-3 animate-slide-up">
+                            <AlertTriangle size={20} className="text-red-600 shrink-0 mt-0.5" />
                             <div>
-                                <label className="block text-sm font-bold text-gray-700 mb-2">Opening Float (₹)</label>
-                                <input 
-                                    type="number" 
-                                    autoFocus
-                                    className="w-full text-2xl font-bold p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-gray-900 outline-none"
-                                    placeholder="0"
-                                    value={floatAmount}
-                                    onChange={e => setFloatAmount(e.target.value)}
-                                />
+                                <p className="text-sm font-bold text-red-900">Operation Failed</p>
+                                <p className="text-xs text-red-700 font-medium leading-relaxed">{errorMsg}</p>
                             </div>
-                            <button type="submit" disabled={processing} className="w-full py-4 bg-green-600 text-white font-bold rounded-xl hover:bg-green-700 shadow-lg transition-all flex justify-center items-center gap-2">
-                                {processing ? <Loader2 className="animate-spin" /> : 'Start Shift'}
+                        </div>
+                    )}
+
+                    {step === 'open' && (
+                        <form onSubmit={handleOpenShift} className="space-y-8">
+                            <div className="text-center">
+                                <p className="text-gray-500 font-medium mb-6">Count the cash in your drawer and enter the total below to start your shift.</p>
+                                <div className="relative">
+                                    <span className="absolute left-6 top-1/2 -translate-y-1/2 text-3xl font-bold text-gray-300">₹</span>
+                                    <input 
+                                        type="number" 
+                                        autoFocus
+                                        className="w-full text-5xl font-black p-6 pl-12 bg-gray-50 border-2 border-gray-100 rounded-2xl focus:border-emerald-500 focus:bg-white outline-none transition-all text-center"
+                                        placeholder="0"
+                                        value={floatAmount}
+                                        onChange={e => setFloatAmount(e.target.value)}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="bg-emerald-50 p-4 rounded-xl flex items-start gap-3 border border-emerald-100">
+                                <Info size={20} className="text-emerald-600 shrink-0 mt-0.5" />
+                                <p className="text-xs text-emerald-800 leading-relaxed font-medium">
+                                    Starting a shift creates a secure audit trail. All sales from this point will be attributed to your session for end-of-day verification.
+                                </p>
+                            </div>
+
+                            <button 
+                                type="submit" 
+                                disabled={processing} 
+                                className="w-full py-5 bg-emerald-600 text-white font-black text-xl rounded-2xl hover:bg-emerald-700 shadow-xl shadow-emerald-200 transition-all flex justify-center items-center gap-3 disabled:opacity-50"
+                            >
+                                {processing ? <Loader2 className="animate-spin" /> : 'OPEN DRAWER'}
                             </button>
                         </form>
                     )}
 
                     {step === 'close' && (
                         <form onSubmit={handleCloseShift} className="space-y-6">
-                            <div className="grid grid-cols-2 gap-4 text-sm mb-4">
-                                <div className="p-3 bg-gray-50 rounded-lg border border-gray-100">
-                                    <span className="block text-gray-500 text-xs uppercase font-bold">Opening</span>
-                                    <span className="block text-lg font-bold text-gray-900">₹{activeShift?.openingFloat}</span>
+                            <div className="grid grid-cols-2 gap-4 mb-4">
+                                <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                                    <span className="block text-gray-400 text-[10px] uppercase font-black tracking-widest mb-1">Opening Float</span>
+                                    <span className="block text-xl font-bold text-gray-900">₹{activeShift?.openingFloat}</span>
                                 </div>
-                                <div className="p-3 bg-gray-50 rounded-lg border border-gray-100">
-                                    <span className="block text-gray-500 text-xs uppercase font-bold">Cash Sales</span>
-                                    <span className="block text-lg font-bold text-green-600">
-                                        {loadingStats ? <Loader2 size={16} className="animate-spin" /> : `+₹${stats.cashSales}`}
+                                <div className="p-4 bg-gray-50 rounded-2xl border border-gray-100">
+                                    <span className="block text-gray-400 text-[10px] uppercase font-black tracking-widest mb-1">Total Sales</span>
+                                    <span className="block text-xl font-bold text-emerald-600">
+                                        {loadingStats ? <Loader2 size={16} className="animate-spin" /> : `₹${stats.totalSales}`}
                                     </span>
                                 </div>
                             </div>
                             
-                            {stats.totalExpenses > 0 && (
-                                <div className="p-3 bg-red-50 rounded-lg border border-red-100 flex justify-between items-center text-sm">
-                                    <span className="text-red-700 font-bold uppercase">Less Expenses</span>
-                                    <span className="font-bold text-red-700">-₹{stats.totalExpenses}</span>
-                                </div>
-                            )}
-                            
-                            <div className="p-4 bg-gray-100 rounded-xl text-center mb-6">
-                                <span className="block text-gray-500 text-xs uppercase font-bold mb-1">Expected In Drawer</span>
-                                <span className="block text-3xl font-black text-gray-900">
+                            <div className="p-6 bg-gray-900 rounded-3xl text-center mb-6 shadow-xl">
+                                <span className="block text-gray-400 text-xs uppercase font-bold mb-2">Expected Cash in Drawer</span>
+                                <span className="block text-4xl font-black text-white">
                                     {loadingStats ? <Loader2 size={32} className="animate-spin mx-auto" /> : `₹${stats.expectedCash}`}
                                 </span>
                             </div>
 
                             <div>
-                                <label className="block text-sm font-bold text-gray-700 mb-2">Actual Counted Cash (₹)</label>
+                                <label className="block text-xs font-black text-gray-400 uppercase tracking-widest mb-2 ml-1">Actual Physical Cash (₹)</label>
                                 <input 
                                     type="number" 
                                     autoFocus
                                     required
-                                    className="w-full text-2xl font-bold p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-gray-900 outline-none"
-                                    placeholder="0"
+                                    className="w-full text-3xl font-black p-4 bg-gray-50 border-2 border-gray-100 rounded-2xl focus:border-orange-500 focus:bg-white outline-none transition-all text-center"
+                                    placeholder="Enter Amount"
                                     value={closingCash}
                                     onChange={e => setClosingCash(e.target.value)}
                                 />
                             </div>
                             
-                            <div>
-                                <label className="block text-sm font-bold text-gray-700 mb-2">Notes</label>
-                                <textarea 
-                                    className="w-full p-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-gray-900 outline-none text-sm"
-                                    placeholder="Any discrepancies?"
-                                    rows={2}
-                                    value={notes}
-                                    onChange={e => setNotes(e.target.value)}
-                                />
-                            </div>
-
-                            <button type="submit" disabled={processing || loadingStats} className="w-full py-4 bg-red-600 text-white font-bold rounded-xl hover:bg-red-700 shadow-lg transition-all flex justify-center items-center gap-2">
-                                {processing ? <Loader2 className="animate-spin" /> : 'Close Shift & Print Z-Report'}
+                            <button type="submit" disabled={processing || loadingStats} className="w-full py-5 bg-orange-600 text-white font-black text-xl rounded-2xl hover:bg-orange-700 shadow-xl shadow-orange-200 transition-all flex justify-center items-center gap-3">
+                                {processing ? <Loader2 className="animate-spin" /> : 'CLOSE & PRINT Z-REPORT'}
                             </button>
                         </form>
                     )}
 
                     {step === 'summary' && closedShiftData && (
-                        <div className="text-center space-y-6">
-                            <div className="w-16 h-16 bg-green-100 text-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                                <CheckCircle size={32} />
+                        <div className="text-center space-y-8">
+                            <div className="w-24 h-24 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto shadow-inner">
+                                <CheckCircle size={48} strokeWidth={3} />
                             </div>
-                            <h3 className="text-2xl font-bold text-gray-900">Shift Closed</h3>
+                            <div>
+                                <h3 className="text-3xl font-black text-gray-900">Shift Settled</h3>
+                                <p className="text-gray-500 font-medium">Session recorded successfully.</p>
+                            </div>
                             
-                            <div className="space-y-2 text-sm border-t border-b border-gray-100 py-4">
-                                <div className="flex justify-between"><span>Expected</span><span className="font-bold">₹{closedShiftData.expectedCash}</span></div>
-                                <div className="flex justify-between"><span>Actual</span><span className="font-bold">₹{closedShiftData.actualCash}</span></div>
-                                <div className="flex justify-between text-red-600"><span>Variance</span><span className="font-bold">₹{closedShiftData.variance}</span></div>
+                            <div className="bg-gray-50 rounded-2xl p-6 space-y-3">
+                                <div className="flex justify-between text-gray-600"><span>Expected</span><span className="font-bold">₹{closedShiftData.expectedCash}</span></div>
+                                <div className="flex justify-between text-gray-600"><span>Actual</span><span className="font-bold">₹{closedShiftData.actualCash}</span></div>
+                                <div className={`flex justify-between pt-3 border-t border-gray-200 font-black text-lg ${closedShiftData.variance! < 0 ? 'text-red-600' : 'text-emerald-600'}`}>
+                                    <span>Variance</span>
+                                    <span>₹{closedShiftData.variance}</span>
+                                </div>
                             </div>
 
-                            <button onClick={handlePrintZReport} className="w-full py-3 bg-gray-900 text-white font-bold rounded-xl hover:bg-black shadow-lg flex items-center justify-center gap-2">
-                                <Printer size={18} /> Reprint Z-Report
-                            </button>
-                            <button onClick={onClose} className="w-full py-3 text-gray-500 font-bold hover:bg-gray-100 rounded-xl">
-                                Dismiss
-                            </button>
+                            <div className="flex flex-col gap-3">
+                                <button onClick={handlePrintZReport} className="w-full py-4 bg-gray-900 text-white font-bold rounded-2xl hover:bg-black shadow-lg flex items-center justify-center gap-2">
+                                    <Printer size={20} /> Reprint Z-Report
+                                </button>
+                                <button onClick={onClose} className="w-full py-4 text-gray-400 font-bold hover:text-gray-600">
+                                    Dismiss
+                                </button>
+                            </div>
                         </div>
                     )}
                 </div>

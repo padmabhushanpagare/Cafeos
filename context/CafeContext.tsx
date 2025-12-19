@@ -255,7 +255,8 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                             quantity: newItem.quantity,
                             unit: newItem.unit,
                             threshold: newItem.threshold,
-                            cost_per_unit: newItem.cost_per_unit
+                            // FIX: Updated to use camelCase property name 'costPerUnit' required by the InventoryItem interface.
+                            costPerUnit: newItem.cost_per_unit
                         }];
                     }
                 });

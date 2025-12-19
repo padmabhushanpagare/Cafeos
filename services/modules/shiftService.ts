@@ -10,17 +10,15 @@ export const getActiveShift = async (tenantId: TenantId): Promise<Shift | null> 
             .select('*')
             .eq('tenant_id', tenantId)
             .eq('status', 'open')
-            .single();
+            .maybeSingle();
 
         if (error) {
              if (error.code === 'PGRST116') return null;
-             // Suppress missing table error
-             if (error.code === '42P01' || error.message?.includes('Could not find the table')) return null;
-             logger.warn("SHIFT", "Error fetching active shift", error.message);
+             if (error.code === '42P01' || error.message?.toLowerCase().includes('not found')) return null;
              return null;
         }
         
-        return mapDbShift(data);
+        return data ? mapDbShift(data) : null;
     } catch (e) {
         return null;
     }
@@ -36,7 +34,6 @@ export interface ShiftStats {
 
 export const getShiftStats = async (tenantId: TenantId, startTime: number, openingFloat: number, endTime: number = Date.now(), shiftId?: string): Promise<ShiftStats> => {
     try {
-        // 1. Fetch Orders
         const { data: orders, error: orderError } = await supabase
             .from('orders')
             .select('total, payment_method, status')
@@ -46,7 +43,6 @@ export const getShiftStats = async (tenantId: TenantId, startTime: number, openi
             .neq('status', 'cancelled')
             .neq('status', 'refunded');
 
-        // 2. Fetch Expenses (if shiftId provided)
         let totalExpenses = 0;
         if (shiftId) {
             const { data: expenses, error: expError } = await supabase
@@ -60,15 +56,10 @@ export const getShiftStats = async (tenantId: TenantId, startTime: number, openi
         }
 
         if (orderError) {
-            if (orderError.code === '42P01' || orderError.message?.includes('Could not find the table')) {
-                return { cashSales: 0, totalSales: 0, orderCount: 0, expectedCash: openingFloat, totalExpenses: 0 };
-            }
-            console.warn("[VERVE] Shift Stats fetch error:", orderError.message);
             return { cashSales: 0, totalSales: 0, orderCount: 0, expectedCash: openingFloat, totalExpenses: 0 };
         }
 
         const validOrders = orders || [];
-        
         const totalSales = validOrders.reduce((sum, o) => sum + o.total, 0);
         const cashSales = validOrders
             .filter((o: any) => o.payment_method === 'cash')
@@ -83,13 +74,12 @@ export const getShiftStats = async (tenantId: TenantId, startTime: number, openi
         };
 
     } catch (e) {
-        console.error("Shift Stats Exception", e);
         return { cashSales: 0, totalSales: 0, orderCount: 0, expectedCash: openingFloat, totalExpenses: 0 };
     }
 };
 
 export const startShift = async (tenantId: TenantId, user: User, openingFloat: number): Promise<Shift> => {
-    const shift: any = {
+    const shiftPayload: any = {
         tenant_id: tenantId,
         opened_by: user.name,
         start_time: Date.now(),
@@ -99,30 +89,50 @@ export const startShift = async (tenantId: TenantId, user: User, openingFloat: n
     };
 
     try {
-        const { data, error } = await supabase.from('shifts').insert(shift).select().single();
+        const { data, error } = await supabase.from('shifts').insert(shiftPayload).select().single();
+        
         if (error) {
-            if (error.code === '42P01' || error.message?.includes('Could not find the table')) {
-                console.warn("[VERVE] Shifts table missing. Starting local session.");
-                return {
-                    id: 'local-shift-' + Date.now(),
-                    tenantId,
-                    openedBy: user.name,
-                    startTime: Date.now(),
-                    openingFloat,
-                    cashSales: 0,
-                    expectedCash: openingFloat,
-                    status: 'open'
-                };
+            if (error.code === '42P01' || error.message?.toLowerCase().includes('not found') || error.code === '42501') {
+                logger.warn("SHIFT", "Cloud unavailable or forbidden, creating local session.");
+                return createLocalShift(tenantId, user, openingFloat);
             }
-            logger.error("SHIFT", "Failed to start shift", error);
             throw error;
         }
+
+        if (!data) {
+            logger.warn("SHIFT", "Insert succeeded but no data returned. Using fallback object.");
+            return {
+                id: 'db-' + Date.now(),
+                tenantId,
+                openedBy: user.name,
+                startTime: shiftPayload.start_time,
+                openingFloat,
+                cashSales: 0,
+                expectedCash: openingFloat,
+                status: 'open'
+            };
+        }
+
         return mapDbShift(data);
     } catch (e: any) {
-        if (!e.id) throw e;
+        if (e.message?.includes('fetch') || e.message?.includes('network')) {
+            logger.warn("SHIFT", "Network failure, creating local session.");
+            return createLocalShift(tenantId, user, openingFloat);
+        }
         throw e;
     }
 };
+
+const createLocalShift = (tenantId: TenantId, user: User, openingFloat: number): Shift => ({
+    id: 'local-shift-' + Date.now(),
+    tenantId,
+    openedBy: user.name,
+    startTime: Date.now(),
+    openingFloat,
+    cashSales: 0,
+    expectedCash: openingFloat,
+    status: 'open'
+});
 
 export const addExpense = async (tenantId: TenantId, shiftId: string, amount: number, reason: string, category: string, userName: string): Promise<Expense> => {
     const expense = {
@@ -137,8 +147,7 @@ export const addExpense = async (tenantId: TenantId, shiftId: string, amount: nu
 
     const { data, error } = await supabase.from('expenses').insert(expense).select().single();
     if (error) {
-        // Fallback for missing table
-        if (error.code === '42P01' || error.message?.includes('Could not find the table')) {
+        if (error.code === '42P01' || error.message?.toLowerCase().includes('not found')) {
             return {
                 id: 'local-exp-' + Date.now(),
                 tenantId,
@@ -188,56 +197,69 @@ export const endShift = async (shiftId: string, actualCash: number, notes: strin
          };
     }
 
-    try {
-        const { data: currentShift } = await supabase.from('shifts').select('*').eq('id', shiftId).single();
-        if (!currentShift) throw new Error("Shift not found");
+    const { data: currentShift } = await supabase.from('shifts').select('*').eq('id', shiftId).single();
+    if (!currentShift) throw new Error("Shift record not found in database.");
 
-        const stats = await getShiftStats(
-            currentShift.tenant_id, 
-            currentShift.start_time, 
-            currentShift.opening_float, 
-            endTime,
-            shiftId
-        );
+    const stats = await getShiftStats(
+        currentShift.tenant_id, 
+        currentShift.start_time, 
+        currentShift.opening_float, 
+        endTime,
+        shiftId
+    );
 
-        const variance = actualCash - stats.expectedCash;
+    const variance = actualCash - stats.expectedCash;
 
-        const updateData = {
-            end_time: endTime,
-            actual_cash: actualCash,
-            cash_sales: stats.cashSales,
-            expected_cash: stats.expectedCash,
-            variance: variance,
-            status: 'closed',
-            notes: notes
-        };
+    const updateData = {
+        end_time: endTime,
+        actual_cash: actualCash,
+        cash_sales: stats.cashSales,
+        expected_cash: stats.expectedCash,
+        variance: variance,
+        status: 'closed',
+        notes: notes
+    };
 
-        const { data, error } = await supabase.from('shifts').update(updateData).eq('id', shiftId).select().single();
-        
-        if (error) throw error;
-        
-        return {
-            ...mapDbShift(data),
-            totalSales: stats.totalSales,
-            orderCount: stats.orderCount,
-            totalExpenses: stats.totalExpenses
-        };
-    } catch (e) {
-        throw e;
-    }
+    const { data, error } = await supabase.from('shifts').update(updateData).eq('id', shiftId).select().single();
+    if (error) throw error;
+    
+    const mappedBase = data ? mapDbShift(data) : {
+        id: shiftId,
+        tenantId: currentShift.tenant_id,
+        openedBy: currentShift.opened_by,
+        startTime: parseInt(currentShift.start_time),
+        endTime: endTime,
+        openingFloat: currentShift.opening_float,
+        cashSales: stats.cashSales,
+        expectedCash: stats.expectedCash,
+        actualCash,
+        variance,
+        status: 'closed' as const,
+        notes
+    };
+
+    return {
+        ...mappedBase,
+        totalSales: stats.totalSales,
+        orderCount: stats.orderCount,
+        totalExpenses: stats.totalExpenses
+    };
 };
 
-const mapDbShift = (s: any): Shift => ({
-    id: s.id,
-    tenantId: s.tenant_id,
-    openedBy: s.opened_by,
-    startTime: s.start_time,
-    endTime: s.end_time,
-    openingFloat: s.opening_float,
-    cashSales: s.cash_sales,
-    expectedCash: s.expected_cash,
-    actualCash: s.actual_cash,
-    variance: s.variance,
-    status: s.status,
-    notes: s.notes
-});
+const mapDbShift = (s: any): Shift => {
+    if (!s) throw new Error("Cannot map null shift data");
+    return {
+        id: s.id,
+        tenantId: s.tenant_id,
+        openedBy: s.opened_by,
+        startTime: typeof s.start_time === 'string' ? parseInt(s.start_time) : s.start_time,
+        endTime: s.end_time ? (typeof s.end_time === 'string' ? parseInt(s.end_time) : s.end_time) : undefined,
+        openingFloat: s.opening_float,
+        cashSales: s.cash_sales,
+        expectedCash: s.expected_cash,
+        actualCash: s.actual_cash,
+        variance: s.variance,
+        status: s.status,
+        notes: s.notes
+    };
+};

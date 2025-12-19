@@ -34,15 +34,22 @@ export const Login: React.FC = () => {
             if (!name) { setError("Name is required for sign up."); return; }
             await signup({ email, password, name, tenantId: selectedTenant, role: selectedRole });
             
-            if (!isLoading) {
-                 setIsLoginMode(true);
-                 setSuccessMsg("Account created successfully! Please log in.");
-                 setPassword('');
-            }
+            // Switch to login mode immediately after signup success
+            setIsLoginMode(true);
+            setSuccessMsg("Account created! Please verify your email via the link sent to your inbox before logging in.");
+            setPassword('');
         }
     } catch (err: any) {
         console.error(err);
-        setError(err.message || "Authentication failed. Check credentials.");
+        let msg = err.message || "Authentication failed.";
+        
+        if (msg.includes("Email not confirmed")) {
+            msg = "Email not verified. Please check your inbox (and spam) for the confirmation link.";
+        } else if (msg.includes("Invalid login credentials")) {
+            msg = "Invalid email or password. Please try again.";
+        }
+        
+        setError(msg);
     }
   };
 

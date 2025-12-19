@@ -34,7 +34,18 @@ export const authService = {
   },
 
   signup: async ({ email, password, name, role, tenantId }: SignupCredentials): Promise<User> => {
-    const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { name, role, tenantId } } });
+    // Dynamically determine the redirect URL based on the current window location
+    const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/` : undefined;
+    
+    const { data, error } = await supabase.auth.signUp({ 
+        email, 
+        password, 
+        options: { 
+            data: { name, role, tenantId },
+            emailRedirectTo: redirectTo
+        } 
+    });
+    
     if (error) throw error;
     if (!data.user) throw new Error('No user created');
     return mapSupabaseUser(data.user);

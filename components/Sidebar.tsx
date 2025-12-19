@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { Coffee, LayoutDashboard, UtensilsCrossed, ChefHat, Sparkles, LogOut, Package, Users, Settings, ClipboardList, Cloud, CloudOff, Lock, Unlock, LayoutGrid, UserCircle, DollarSign, Wifi, WifiOff, UploadCloud } from 'lucide-react';
+import { Coffee, LayoutDashboard, UtensilsCrossed, ChefHat, Sparkles, LogOut, Package, Users, Settings, ClipboardList, Cloud, CloudOff, Lock, Unlock, LayoutGrid, UserCircle, DollarSign, Wifi, WifiOff, UploadCloud, Menu, X, MoreHorizontal } from 'lucide-react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { AppView, UserRole } from '../types.ts';
 import { ShiftManager } from './ShiftManager.tsx';
@@ -11,6 +11,7 @@ export const Sidebar: React.FC = () => {
   const { currentView, setView, logout, currentUser, currentTenant, dbConnectionStatus, activeShift } = useCafe();
   const [showShiftManager, setShowShiftManager] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [showMobileMenu, setShowMobileMenu] = useState(false);
   
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const [pendingSyncCount, setPendingSyncCount] = useState(0);
@@ -43,22 +44,31 @@ export const Sidebar: React.FC = () => {
 
   const getNavItems = (role: UserRole) => {
     const items = [];
+    // Core Operations
     if (role === 'owner' || role === 'counter') {
-        items.push({ view: AppView.POS, label: 'Point of Sale', icon: Coffee });
+        items.push({ view: AppView.POS, label: 'POS', icon: Coffee });
         items.push({ view: AppView.ORDERS, label: 'Orders', icon: ClipboardList });
-        items.push({ view: AppView.CUSTOMERS, label: 'Customers', icon: Users });
-        items.push({ view: AppView.TABLES, label: 'Table Mgmt', icon: LayoutGrid });
     }
+    
+    // Kitchen
     if (role === 'owner' || role === 'kitchen') {
-        items.push({ view: AppView.KITCHEN, label: 'Kitchen Display', icon: ChefHat });
+        items.push({ view: AppView.KITCHEN, label: 'KDS', icon: ChefHat });
     }
+
+    // Management (Desktop priority, Mobile secondary)
+    if (role === 'owner' || role === 'counter') {
+        items.push({ view: AppView.CUSTOMERS, label: 'People', icon: Users });
+        items.push({ view: AppView.TABLES, label: 'Tables', icon: LayoutGrid });
+    }
+
+    // Admin
     if (role === 'owner') {
-        items.push({ view: AppView.DASHBOARD, label: 'Analytics', icon: LayoutDashboard });
-        items.push({ view: AppView.MENU, label: 'Menu Catalog', icon: UtensilsCrossed });
-        items.push({ view: AppView.INVENTORY, label: 'Inventory', icon: Package });
-        items.push({ view: AppView.STAFF, label: 'Staff & Payroll', icon: UserCircle });
-        items.push({ view: AppView.AI_ASSISTANT, label: 'Verve AI', icon: Sparkles });
-        items.push({ view: AppView.SETTINGS, label: 'Settings', icon: Settings });
+        items.push({ view: AppView.DASHBOARD, label: 'Stats', icon: LayoutDashboard });
+        items.push({ view: AppView.MENU, label: 'Menu', icon: UtensilsCrossed });
+        items.push({ view: AppView.INVENTORY, label: 'Stock', icon: Package });
+        items.push({ view: AppView.STAFF, label: 'Staff', icon: UserCircle });
+        items.push({ view: AppView.AI_ASSISTANT, label: 'AI', icon: Sparkles });
+        items.push({ view: AppView.SETTINGS, label: 'Config', icon: Settings });
     }
     return items;
   };
@@ -69,6 +79,7 @@ export const Sidebar: React.FC = () => {
   const activeClass = isEmerald 
     ? 'bg-emerald-500/10 text-emerald-400 border-r-2 border-emerald-400' 
     : 'bg-orange-500/10 text-orange-400 border-r-2 border-orange-400';
+  const mobileActiveClass = isEmerald ? 'text-emerald-400' : 'text-orange-400';
   const logoColor = isEmerald ? 'text-emerald-400' : 'text-orange-400';
 
   const roleStyles = {
@@ -78,9 +89,15 @@ export const Sidebar: React.FC = () => {
   };
   const roleStyle = roleStyles[currentUser.role] || roleStyles.counter;
 
+  // --- MOBILE BOTTOM NAV ---
+  // We pick top 4 items for direct access, others go into "More" menu
+  const mobileMainItems = navItems.slice(0, 4);
+  const mobileMoreItems = navItems.slice(4);
+
   return (
     <>
-    <div className={`w-20 lg:w-72 ${sidebarBg} text-white flex flex-col h-screen fixed left-0 top-0 z-30 transition-all duration-300 shadow-2xl border-r border-white/5`}>
+    {/* DESKTOP SIDEBAR */}
+    <div className={`hidden md:flex w-20 lg:w-72 ${sidebarBg} text-white flex-col h-screen fixed left-0 top-0 z-30 transition-all duration-300 shadow-2xl border-r border-white/5`}>
       <div className="p-8 flex items-center gap-4">
         <div className="w-10 h-10 rounded-xl bg-white/10 flex items-center justify-center backdrop-blur-sm border border-white/5 flex-shrink-0">
           <Coffee size={20} className={logoColor} />
@@ -165,6 +182,89 @@ export const Sidebar: React.FC = () => {
         </button>
       </div>
     </div>
+
+    {/* MOBILE BOTTOM NAV */}
+    <div className="md:hidden fixed bottom-0 left-0 w-full bg-white border-t border-gray-200 z-50 flex justify-around items-center pb-safe pt-2 px-2 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+        {mobileMainItems.map((item) => {
+            const isActive = currentView === item.view;
+            return (
+                <button
+                    key={item.view}
+                    onClick={() => { setView(item.view); setShowMobileMenu(false); }}
+                    className={`flex flex-col items-center justify-center p-2 rounded-xl transition-all ${isActive ? mobileActiveClass : 'text-gray-400'}`}
+                >
+                    <item.icon size={24} className={isActive ? 'fill-current opacity-20' : ''} strokeWidth={isActive ? 2.5 : 2} />
+                    <span className="text-[10px] font-bold mt-1">{item.label}</span>
+                </button>
+            );
+        })}
+        
+        {mobileMoreItems.length > 0 && (
+            <button
+                onClick={() => setShowMobileMenu(true)}
+                className={`flex flex-col items-center justify-center p-2 rounded-xl text-gray-400`}
+            >
+                <Menu size={24} />
+                <span className="text-[10px] font-bold mt-1">More</span>
+            </button>
+        )}
+    </div>
+
+    {/* MOBILE MENU DRAWER */}
+    {showMobileMenu && (
+        <div className="fixed inset-0 z-[60] md:hidden">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowMobileMenu(false)}></div>
+            <div className="absolute bottom-0 left-0 w-full bg-white rounded-t-3xl p-6 pb-24 animate-slide-up max-h-[85vh] overflow-y-auto">
+                <div className="flex justify-between items-center mb-6">
+                    <div>
+                        <h3 className="text-xl font-bold text-gray-900">Menu</h3>
+                        <p className="text-sm text-gray-500">{currentTenant.name}</p>
+                    </div>
+                    <button onClick={() => setShowMobileMenu(false)} className="p-2 bg-gray-100 rounded-full"><X size={20}/></button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-4 mb-8">
+                    {mobileMoreItems.map(item => (
+                        <button
+                            key={item.view}
+                            onClick={() => { setView(item.view); setShowMobileMenu(false); }}
+                            className={`flex flex-col items-center justify-center p-4 rounded-2xl border ${currentView === item.view ? 'bg-gray-900 text-white border-gray-900' : 'bg-gray-50 text-gray-600 border-gray-100'}`}
+                        >
+                            <item.icon size={24} className="mb-2" />
+                            <span className="text-xs font-bold">{item.label}</span>
+                        </button>
+                    ))}
+                </div>
+
+                <div className="space-y-3 pt-6 border-t border-gray-100">
+                    <div className="flex items-center justify-between bg-gray-50 p-4 rounded-xl">
+                        <div className="flex items-center gap-3">
+                            <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${roleStyle.bg} ${roleStyle.text}`}>
+                                {currentUser.name.charAt(0)}
+                            </div>
+                            <div>
+                                <p className="font-bold text-gray-900">{currentUser.name}</p>
+                                <p className="text-xs text-gray-500 uppercase">{currentUser.role}</p>
+                            </div>
+                        </div>
+                        <button onClick={logout} className="text-red-500 font-bold text-sm">Log Out</button>
+                    </div>
+
+                    {activeShift && (
+                        <div className="flex gap-3">
+                            <button onClick={() => { setShowShiftManager(true); setShowMobileMenu(false); }} className="flex-1 py-3 bg-blue-50 text-blue-600 font-bold rounded-xl text-sm flex items-center justify-center gap-2">
+                                <Lock size={16} /> Register
+                            </button>
+                            <button onClick={() => { setShowExpenseModal(true); setShowMobileMenu(false); }} className="flex-1 py-3 bg-red-50 text-red-600 font-bold rounded-xl text-sm flex items-center justify-center gap-2">
+                                <DollarSign size={16} /> Expense
+                            </button>
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
+    )}
+
     {showShiftManager && <ShiftManager onClose={() => setShowShiftManager(false)} />}
     {showExpenseModal && <ExpenseModal onClose={() => setShowExpenseModal(false)} />}
     </>

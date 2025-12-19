@@ -1,9 +1,9 @@
 
-import { Order, OrderItem, MenuItem, PaymentMethod, OrderType, OrderSource, TenantId } from '../../types';
-import { supabase } from '../supabase';
-import { restoreInventory, deductInventoryForItems } from './inventoryService';
-import { logger } from '../../utils/logger';
-import { offlineSync } from '../offlineSync';
+import { Order, OrderItem, MenuItem, PaymentMethod, OrderType, OrderSource, TenantId } from '../../types.ts';
+import { supabase } from '../supabase.ts';
+import { restoreInventory, deductInventoryForItems } from './inventoryService.ts';
+import { logger } from '../../utils/logger.ts';
+import { offlineSync } from '../offlineSync.ts';
 
 const PAGE_SIZE = 50;
 
@@ -98,10 +98,9 @@ export const createOrder = async (
     tendered?: number, 
     change?: number, 
     discount?: any,
-    overrides?: { id?: string, timestamp?: number } // New Param for Syncing
+    overrides?: { id?: string, timestamp?: number }
 ): Promise<Order> => {
     
-    // --- 1. PREPARE DATA ---
     const orderItems: OrderItem[] = items.map(i => ({
         ...i, 
         quantity: (i as any).quantity || 1, 
@@ -129,7 +128,6 @@ export const createOrder = async (
     const timestamp = overrides?.timestamp || Date.now();
     const id = overrides?.id || Math.random().toString(36).substr(2, 6);
 
-    // Payload for DB
     const dbOrderPayload = {
         id,
         tenantId,
@@ -152,20 +150,18 @@ export const createOrder = async (
     const finalOrderObject: Order = { 
         ...dbOrderPayload, 
         items: orderItems, 
-        tenantId // Ensure Type compatibility
+        tenantId
     };
 
-    // --- 2. OFFLINE CHECK ---
     if (!navigator.onLine && !overrides) {
         offlineSync.addToQueue('create_order', {
             ...dbOrderPayload, 
             items: orderItems,
-            tendered // Pass tendered as required by sync processQueue
+            tendered
         });
         return finalOrderObject;
     }
 
-    // --- 3. ATOMIC TRANSACTION (RPC) ---
     try {
         logger.info("ORDER", "Attempting Atomic Transaction...", id);
         const { data, error: rpcError } = await supabase.rpc('create_order_transaction', {
@@ -174,43 +170,23 @@ export const createOrder = async (
             p_items: orderItems
         });
 
-        if (rpcError) {
-            throw rpcError;
-        }
-        
+        if (rpcError) throw rpcError;
         logger.success("ORDER", "Transaction Complete", id);
         return finalOrderObject;
 
     } catch (error: any) {
-        // Fallback 1: RPC Function Missing (Schema not fully set up)
-        // PostgreSQL error 42883: undefined_function
-        // PostgreSQL error PGRST202: Function not found
-        if (error.code === '42883' || error.code === 'PGRST202' || error.message?.includes('function') || error.message?.includes('not found') || error.message?.includes('Could not find the function')) {
-            console.warn("[VERVE] RPC Missing. Using Legacy Client-Side Logic.");
+        if (error.code === '42883' || error.code === 'PGRST202' || error.message?.includes('function')) {
             return createOrderLegacy(tenantId, orderItems, dbOrderPayload);
         }
-
-        // Fallback 2: Offline/Network Error -> Queue
-        if (!overrides && (error.message?.includes('fetch') || error.message?.includes('network') || error.message?.includes('Failed to fetch'))) {
-             logger.warn("ORDER", "Network error, queuing for sync.");
-             offlineSync.addToQueue('create_order', {
-                ...dbOrderPayload, 
-                items: orderItems,
-                tendered
-            });
+        if (!overrides && (error.message?.includes('fetch') || error.message?.includes('network'))) {
+             offlineSync.addToQueue('create_order', { ...dbOrderPayload, items: orderItems, tendered });
             return finalOrderObject;
         }
-
-        logger.error("ORDER", "RPC Transaction Failed", error.message);
         throw error;
     }
 };
 
-/**
- * LEGACY CLIENT-SIDE LOGIC (Fallback)
- */
 const createOrderLegacy = async (tenantId: string, orderItems: OrderItem[], dbOrderPayload: any) => {
-    // 1. Insert Order
     const dbObject = {
         id: dbOrderPayload.id,
         tenant_id: tenantId,
@@ -233,25 +209,9 @@ const createOrderLegacy = async (tenantId: string, orderItems: OrderItem[], dbOr
 
     const { error: orderError } = await supabase.from('orders').insert(dbObject);
     if (orderError) throw orderError;
-
-    // 2. Inventory & Customer Update (Best Effort)
     try {
         await deductInventoryForItems(orderItems, tenantId as TenantId);
-        if (dbOrderPayload.customerId) {
-            const { data: cust } = await supabase.from('customers').select('*').eq('id', dbOrderPayload.customerId).single();
-            if (cust) {
-                await supabase.from('customers').update({
-                    total_visits: (cust.total_visits || 0) + 1,
-                    total_spent: (cust.total_spent || 0) + dbOrderPayload.total,
-                    last_visit: dbOrderPayload.timestamp,
-                    loyalty_points: (cust.loyalty_points || 0) + dbOrderPayload.pointsEarned - dbOrderPayload.pointsRedeemed
-                }).eq('id', dbOrderPayload.customerId);
-            }
-        }
-    } catch (e) {
-        console.warn("Legacy side-effects failed", e);
-    }
-
+    } catch (e) {}
     return { ...dbOrderPayload, items: orderItems };
 }
 
@@ -271,7 +231,7 @@ export const deleteOrder = async (orderId: string): Promise<void> => {
 };
 
 export const cancelOrder = async (orderId: string, items: OrderItem[], tenantId: TenantId): Promise<void> => {
-    try { await restoreInventory(items, tenantId); } catch (invError) { logger.error("ORDER", "Inventory restoration failed", invError); }
+    try { await restoreInventory(items, tenantId); } catch (invError) {}
     const { error } = await supabase.from('orders').update({ status: 'cancelled' }).eq('id', orderId);
     if (error && error.code !== '42P01') throw error;
 };
@@ -283,7 +243,6 @@ export const remakeOrder = async (orderId: string, items: OrderItem[], tenantId:
 };
 
 export const settleTableOrders = async (tenantId: TenantId, tableId: string, paymentMethod: PaymentMethod, orderIds?: string[]): Promise<void> => {
-    // 1. Get orders to settle
     let query = supabase
         .from('orders')
         .select('id, total')
@@ -291,23 +250,10 @@ export const settleTableOrders = async (tenantId: TenantId, tableId: string, pay
         .eq('table_id', tableId)
         .in('status', ['pending', 'preparing', 'ready']);
 
-    if (orderIds && orderIds.length > 0) {
-        query = query.in('id', orderIds);
-    }
-
+    if (orderIds && orderIds.length > 0) query = query.in('id', orderIds);
     const { data: orders } = await query;
-
     if (!orders || orders.length === 0) return;
-
-    // 2. Mark as completed and update payment method
     const ids = orders.map((o: any) => o.id);
-    const { error } = await supabase
-        .from('orders')
-        .update({ 
-            status: 'completed', 
-            payment_method: paymentMethod 
-        })
-        .in('id', ids);
-
+    const { error } = await supabase.from('orders').update({ status: 'completed', payment_method: paymentMethod }).in('id', ids);
     if (error) throw error;
 };

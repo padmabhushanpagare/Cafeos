@@ -1,6 +1,6 @@
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { SEED_MENU, SEED_INVENTORY, SEED_EMPLOYEES } from './db';
+import { SEED_MENU, SEED_INVENTORY, SEED_EMPLOYEES } from './db.ts';
 
 // Helper to safely get Env Vars in both Vite and CRA environments
 const getEnv = (key: string) => {
@@ -10,7 +10,7 @@ const getEnv = (key: string) => {
     return import.meta.env[key] || import.meta.env[`VITE_${key}`];
   }
   if (typeof process !== 'undefined' && process.env) {
-    return process.env[key] || process.env[`REACT_APP_${key}`];
+    return (process as any).env[key] || (process as any).env[`REACT_APP_${key}`];
   }
   return '';
 };
@@ -91,7 +91,6 @@ function createMockClient() {
             console.error("Failed to load mock DB", e);
         }
         
-        // Default Seed
         return {
             menu_items: SEED_MENU.map(m => ({
                 id: m.id,
@@ -133,10 +132,8 @@ function createMockClient() {
         };
     };
 
-    // Initialize DB
     const db: Record<string, any[]> = loadDb();
 
-    // Helper: Save DB to LocalStorage (Debounced slightly in real world, but direct here for safety)
     const saveDb = () => {
         try {
             localStorage.setItem(MOCK_STORAGE_KEY, JSON.stringify(db));
@@ -145,12 +142,10 @@ function createMockClient() {
         }
     };
 
-    // 2. Realtime Subscription Manager
     const subscribers: { table: string, callback: (payload: any) => void }[] = [];
 
     const notifySubscribers = (table: string, eventType: 'INSERT' | 'UPDATE' | 'DELETE', newRecord: any, oldRecord?: any) => {
         subscribers.forEach(sub => {
-            // Simple match: if subscriber is listening to this table (or *), trigger it.
             if (sub.table === table || sub.table === '*') {
                 setTimeout(() => {
                     try {
@@ -169,7 +164,6 @@ function createMockClient() {
         });
     };
 
-    // 3. Helper to create a chainable query builder
     const createQueryBuilder = (table: string) => {
         const state = {
             filters: [] as { col: string, op: string, val: any }[],
@@ -181,19 +175,15 @@ function createMockClient() {
         };
 
         const builder: any = {
-            // Action Methods
             select: (cols: string = '*') => { state.action = 'select'; return builder; },
             insert: (row: any) => { 
                 state.action = 'insert'; 
-                // Handle single object or array
                 state.data = Array.isArray(row) ? row.map(r => ({...r, id: r.id || `mock-${Date.now()}-${Math.random()}`})) : { ...row, id: row.id || `mock-${Date.now()}` };
                 return builder; 
             },
             update: (updates: any) => { state.action = 'update'; state.data = updates; return builder; },
             delete: () => { state.action = 'delete'; return builder; },
             upsert: (row: any) => { state.action = 'insert'; state.data = row; return builder; }, 
-
-            // Filter Methods
             eq: (col: string, val: any) => { state.filters.push({ col, op: 'eq', val }); return builder; },
             neq: (col: string, val: any) => { state.filters.push({ col, op: 'neq', val }); return builder; },
             gt: (col: string, val: any) => { state.filters.push({ col, op: 'gt', val }); return builder; },
@@ -204,23 +194,17 @@ function createMockClient() {
             is: (col: string, val: any) => { state.filters.push({ col, op: 'is', val }); return builder; },
             like: (col: string, val: any) => { state.filters.push({ col, op: 'like', val }); return builder; },
             ilike: (col: string, val: any) => { state.filters.push({ col, op: 'ilike', val }); return builder; },
-            
-            // Dummy filters
             contains: () => builder,
             not: () => builder,
             or: () => builder,
             filter: () => builder,
             match: () => builder,
-
-            // Modifiers
             order: (col: string, opts?: { ascending?: boolean }) => { state.order = { col, ascending: opts?.ascending ?? true }; return builder; },
             limit: (count: number) => { state.range = { from: 0, to: count - 1 }; return builder; },
             range: (from: number, to: number) => { state.range = { from, to }; return builder; },
             single: () => { state.single = true; return builder; },
             maybeSingle: () => { state.single = true; return builder; },
             csv: () => builder,
-
-            // Execution
             then: (resolve: any, reject: any) => {
                 return new Promise((localResolve, localReject) => {
                     setTimeout(() => {
@@ -233,16 +217,13 @@ function createMockClient() {
                                 const rows = Array.isArray(state.data) ? state.data : [state.data];
                                 if(!db[table]) db[table] = [];
                                 db[table].push(...rows);
-                                saveDb(); // PERSIST
+                                saveDb();
                                 result = state.single || !Array.isArray(state.data) ? rows[0] : rows;
-                                
                                 rows.forEach((r: any) => notifySubscribers(table, 'INSERT', r));
                             } 
                             else if (state.action === 'update') {
-                                let count = 0;
                                 db[table] = tableData.map(row => {
                                     if (matchesFilters(row, state.filters)) {
-                                        count++;
                                         const oldRow = { ...row };
                                         const newRow = { ...row, ...state.data };
                                         notifySubscribers(table, 'UPDATE', newRow, oldRow);
@@ -250,7 +231,7 @@ function createMockClient() {
                                     }
                                     return row;
                                 });
-                                saveDb(); // PERSIST
+                                saveDb();
                                 result = state.data; 
                             }
                             else if (state.action === 'delete') {
@@ -261,13 +242,11 @@ function createMockClient() {
                                     }
                                     return !match;
                                 });
-                                saveDb(); // PERSIST
+                                saveDb();
                                 result = null;
                             }
                             else {
-                                // SELECT
                                 let filtered = tableData.filter(row => matchesFilters(row, state.filters));
-                                
                                 if (state.order) {
                                     const { col, ascending } = state.order;
                                     filtered.sort((a, b) => {
@@ -276,14 +255,11 @@ function createMockClient() {
                                         return 0;
                                     });
                                 }
-
                                 if (state.range) {
                                     filtered = filtered.slice(state.range.from, state.range.to + 1);
                                 }
-
                                 result = state.single ? (filtered[0] || null) : filtered;
                             }
-
                             localResolve({ data: result, error });
                         } catch (e) {
                             localReject(e);
@@ -295,7 +271,6 @@ function createMockClient() {
         return builder;
     };
 
-    // Helper: Filter Logic
     const matchesFilters = (row: any, filters: any[]) => {
         return filters.every(f => {
             const rowVal = row[f.col];
@@ -314,125 +289,24 @@ function createMockClient() {
         });
     };
 
-    // 3. Return Mock Client Interface
     return {
       from: (table: string) => createQueryBuilder(table),
-      
       rpc: (funcName: string, args: any) => {
-          try {
-              if (funcName === 'create_order_transaction') {
-                  const { p_tenant_id, p_order_data, p_items } = args || {};
-                  
-                  if (!p_order_data) {
-                      return Promise.resolve({ data: null, error: { message: "Missing order data", code: "INVALID_ARGS" } });
-                  }
-
-                  if(!db.orders) db.orders = [];
-                  
-                  // Deep clone items to avoid reference issues
-                  let safeItems = [];
-                  try {
-                      safeItems = p_items ? JSON.parse(JSON.stringify(p_items)) : [];
-                  } catch (e) {
-                      safeItems = [];
-                  }
-
-                  const dbOrder = {
-                      id: p_order_data.id,
-                      tenant_id: p_tenant_id,
-                      customer_name: p_order_data.customerName,
-                      customer_id: p_order_data.customerId,
-                      payment_method: p_order_data.paymentMethod,
-                      order_type: p_order_data.orderType,
-                      order_source: p_order_data.orderSource,
-                      status: 'pending',
-                      total: p_order_data.total,
-                      timestamp: p_order_data.timestamp,
-                      tendered_amount: p_order_data.tenderedAmount,
-                      change: p_order_data.change,
-                      points_earned: p_order_data.pointsEarned,
-                      points_redeemed: p_order_data.pointsRedeemed,
-                      discount: p_order_data.discount,
-                      table_id: p_order_data.tableId,
-                      items: safeItems
-                  };
-
-                  db.orders.push(dbOrder);
-                  notifySubscribers('orders', 'INSERT', dbOrder); 
-
-                  if (safeItems && safeItems.length > 0) {
-                      safeItems.forEach((item: any) => {
-                          if (item.recipe) {
-                              item.recipe.forEach((ing: any) => {
-                                  const invItem = db.inventory.find(i => i.id === ing.inventoryItemId);
-                                  if (invItem) {
-                                      const oldItem = { ...invItem };
-                                      invItem.quantity = Math.max(0, invItem.quantity - (ing.quantity * item.quantity));
-                                      notifySubscribers('inventory', 'UPDATE', invItem, oldItem);
-                                  }
-                              });
-                          }
-                      });
-                  }
-                  
-                  saveDb(); // PERSIST
-                  return Promise.resolve({ data: p_order_data, error: null });
-              }
-              return Promise.resolve({ data: null, error: null });
-          } catch (err: any) {
-              console.error("Mock RPC Error", err);
-              return Promise.resolve({ data: null, error: { message: err.message || "Unknown Mock Error", code: 'MOCK_ERROR' } });
+          if (funcName === 'create_order_transaction') {
+              const { p_order_data, p_items } = args || {};
+              if (!p_order_data) return Promise.resolve({ data: null, error: { message: "Missing data" } });
+              const dbOrder = { ...p_order_data, items: p_items, status: 'pending' };
+              if(!db.orders) db.orders = [];
+              db.orders.push(dbOrder);
+              notifySubscribers('orders', 'INSERT', dbOrder);
+              saveDb();
+              return Promise.resolve({ data: p_order_data, error: null });
           }
+          return Promise.resolve({ data: null, error: null });
       },
-      
-      channel: () => {
-          const mockChannel: any = {
-              unsubscribe: () => {}
-          };
-          
-          mockChannel.on = (type: string, config: any, cb: any) => {
-              if (type === 'postgres_changes') {
-                  subscribers.push({ table: config.table || '*', callback: cb });
-              }
-              return mockChannel; 
-          };
-          
-          mockChannel.subscribe = (cb: any) => { 
-              if(typeof cb === 'function') cb('SUBSCRIBED');
-              return mockChannel; 
-          };
-          
-          return mockChannel;
-      },
+      channel: () => ({ on: (type: string, config: any, cb: any) => { if (type === 'postgres_changes') subscribers.push({ table: config.table || '*', callback: cb }); return { subscribe: (cb: any) => { if(cb) cb('SUBSCRIBED'); return { unsubscribe: () => {} }; } }; } }),
       removeChannel: () => {},
-      
-      storage: {
-        from: () => ({
-            upload: () => Promise.resolve({ data: { path: 'mock-path' }, error: null }),
-            getPublicUrl: () => ({ data: { publicUrl: 'https://placehold.co/400?text=Mock+Image' } })
-        })
-      },
-      
-      auth: {
-        getSession: () => Promise.resolve({ 
-            data: { session: getSession() ? { user: getSession() } : null }, 
-            error: null 
-        }),
-        signInWithPassword: ({ email }: any) => {
-            const user = { id: 'mock-user-id', email: email, user_metadata: { name: 'Demo Owner', role: 'owner', tenantId: 'buzz' } };
-            saveSession(user);
-            return Promise.resolve({ data: { user }, error: null });
-        },
-        signUp: ({ email, options }: any) => {
-            const user = { id: 'mock-user-id', email: email, user_metadata: options.data };
-            saveSession(user);
-            return Promise.resolve({ data: { user }, error: null });
-        },
-        signOut: () => {
-            clearSession();
-            return Promise.resolve({ error: null });
-        },
-        onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } })
-      }
+      storage: { from: () => ({ upload: () => Promise.resolve({ data: { path: 'mock' }, error: null }), getPublicUrl: () => ({ data: { publicUrl: 'https://placehold.co/400' } }) }) },
+      auth: { getSession: () => Promise.resolve({ data: { session: getSession() ? { user: getSession() } : null }, error: null }), signInWithPassword: ({ email }: any) => { const user = { id: 'mock', email, user_metadata: { name: 'Demo', role: 'owner', tenantId: 'buzz' } }; saveSession(user); return Promise.resolve({ data: { user }, error: null }); }, signUp: ({ email, options }: any) => { const user = { id: 'mock', email, user_metadata: options.data }; saveSession(user); return Promise.resolve({ data: { user }, error: null }); }, signOut: () => { clearSession(); return Promise.resolve({ error: null }); }, onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }) }
     } as unknown as SupabaseClient;
 }

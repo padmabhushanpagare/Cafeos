@@ -1,11 +1,11 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
-import { MenuItem, Order, AppView, Tenant, User, UserRole, InventoryItem, Customer, TenantId, PaymentMethod, OrderType, OrderSource, InventoryLog, SignupCredentials, Shift, Reservation, Employee, TimeEntry } from '../types';
-import { authService, TENANTS } from '../services/auth';
-import { api } from '../services/api';
-import { supabase } from '../services/supabase';
-import { logger } from '../utils/logger';
-import * as OrderService from '../services/modules/orderService';
+import { MenuItem, Order, AppView, Tenant, User, UserRole, InventoryItem, Customer, TenantId, PaymentMethod, OrderType, OrderSource, InventoryLog, SignupCredentials, Shift, Reservation, Employee, TimeEntry } from '../types.ts';
+import { authService, TENANTS } from '../services/auth.ts';
+import { api } from '../services/api.ts';
+import { supabase } from '../services/supabase.ts';
+import { logger } from '../utils/logger.ts';
+import * as OrderService from '../services/modules/orderService.ts';
 import { RealtimeChannel } from '@supabase/supabase-js';
 
 interface CafeContextType {
@@ -255,7 +255,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                             quantity: newItem.quantity,
                             unit: newItem.unit,
                             threshold: newItem.threshold,
-                            // FIX: Updated to use camelCase property name 'costPerUnit' required by the InventoryItem interface.
                             costPerUnit: newItem.cost_per_unit
                         }];
                     }
@@ -474,7 +473,6 @@ export const useCafe = () => {
   return context;
 };
 
-// FIX: Updated to use camelCase properties required by the Order interface, fixing a property assignment error.
 const mapRealtimeOrder = (o: any): Order => ({
     id: o.id,
     tenantId: o.tenant_id,

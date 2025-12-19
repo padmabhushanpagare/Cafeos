@@ -1,45 +1,41 @@
 
 import React, { useEffect } from 'react';
-import { CafeProvider, useCafe } from './context/CafeContext';
-import { Sidebar } from './components/Sidebar';
-import { POS } from './pages/POS';
-import { Kitchen } from './pages/Kitchen';
-import { MenuManager } from './pages/MenuManager';
-import { Dashboard } from './pages/Dashboard';
-import { AIAssistant } from './pages/AIAssistant';
-import { Login } from './pages/Login';
-import { Inventory } from './pages/Inventory';
-import { Customers } from './pages/Customers';
-import { Settings } from './pages/Settings';
-import { Orders } from './pages/Orders';
-import { Tables } from './pages/Tables';
-import { Staff } from './pages/Staff';
-import { AppView, UserRole } from './types';
+import { CafeProvider, useCafe } from './context/CafeContext.tsx';
+import { Sidebar } from './components/Sidebar.tsx';
+import { POS } from './pages/POS.tsx';
+import { Kitchen } from './pages/Kitchen.tsx';
+import { MenuManager } from './pages/MenuManager.tsx';
+import { Dashboard } from './pages/Dashboard.tsx';
+import { AIAssistant } from './pages/AIAssistant.tsx';
+import { Login } from './pages/Login.tsx';
+import { Inventory } from './pages/Inventory.tsx';
+import { Customers } from './pages/Customers.tsx';
+import { Settings } from './pages/Settings.tsx';
+import { Orders } from './pages/Orders.tsx';
+import { Tables } from './pages/Tables.tsx';
+import { Staff } from './pages/Staff.tsx';
+import { AppView, UserRole } from './types.ts';
 import { Loader2 } from 'lucide-react';
 
 // SECURITY CONFIGURATION
 const ROLE_PERMISSIONS: Record<UserRole, AppView[]> = {
   owner: Object.values(AppView),
-  counter: [AppView.POS, AppView.ORDERS, AppView.CUSTOMERS, AppView.TABLES, AppView.STAFF], // Counter can access staff for Clock In
+  counter: [AppView.POS, AppView.ORDERS, AppView.CUSTOMERS, AppView.TABLES, AppView.STAFF],
   kitchen: [AppView.KITCHEN]
 };
 
 const MainContent: React.FC = () => {
   const { currentView, isLoading, currentUser, setView } = useCafe();
 
-  // Route Guard Effect
   useEffect(() => {
     if (!isLoading && currentUser) {
       const allowedViews = ROLE_PERMISSIONS[currentUser.role] || [];
       if (!allowedViews.includes(currentView)) {
-        // Redirect unauthorized access to the first allowed view (usually POS or Kitchen)
-        console.warn(`[SECURITY] Unauthorized access attempt to ${currentView} by ${currentUser.role}`);
         setView(allowedViews[0] || AppView.LOGIN);
       }
     }
   }, [currentView, currentUser, isLoading]);
 
-  // Show a full screen loader while validating session or performing auth actions
   if (isLoading) {
       return (
           <div className="h-screen w-screen bg-gray-50 flex items-center justify-center">
@@ -51,12 +47,7 @@ const MainContent: React.FC = () => {
       );
   }
 
-  // Strict Auth Guard: If not loading and no user, force Login
-  if (!currentUser) {
-      return <Login />;
-  }
-
-  if (currentView === AppView.LOGIN) {
+  if (!currentUser || currentView === AppView.LOGIN) {
       return <Login />;
   }
 
@@ -80,10 +71,6 @@ const MainContent: React.FC = () => {
   return (
     <div className="flex h-screen bg-gray-50">
       <Sidebar />
-      {/* 
-          CRITICAL FIX: Removed 'transition-all' from main tag. 
-          Transitions on layout containers create new stacking contexts that trap 'fixed' children.
-      */}
       <main className="flex-1 ml-20 lg:ml-72 h-full relative overflow-hidden">
         {renderView()}
       </main>

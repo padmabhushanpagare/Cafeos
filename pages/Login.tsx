@@ -1,8 +1,8 @@
 
 import React, { useState } from 'react';
-import { useCafe, TENANTS } from '../context/CafeContext';
+import { useCafe, TENANTS } from '../context/CafeContext.tsx';
 import { Coffee, ArrowRight, Loader2, Mail, Lock, User, Store, ShieldCheck, AlertCircle, Wand2, CheckCircle2 } from 'lucide-react';
-import { TenantId, UserRole } from '../types';
+import { TenantId, UserRole } from '../types.ts';
 
 export const Login: React.FC = () => {
   const { login, signup, isLoading } = useCafe();
@@ -34,11 +34,10 @@ export const Login: React.FC = () => {
             if (!name) { setError("Name is required for sign up."); return; }
             await signup({ email, password, name, tenantId: selectedTenant, role: selectedRole });
             
-            // If the auth flow doesn't auto-login (depends on backend config), show success
             if (!isLoading) {
                  setIsLoginMode(true);
                  setSuccessMsg("Account created successfully! Please log in.");
-                 setPassword(''); // Clear password for security
+                 setPassword('');
             }
         }
     } catch (err: any) {
@@ -61,7 +60,6 @@ export const Login: React.FC = () => {
       setIsLoginMode(!isLoginMode);
       setError('');
       setSuccessMsg('');
-      // Reset form
       setEmail(''); setPassword(''); setName('');
   }
 
@@ -69,9 +67,7 @@ export const Login: React.FC = () => {
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4 font-sans">
       <div className="bg-white w-full max-w-5xl rounded-3xl shadow-2xl overflow-hidden flex flex-col md:flex-row min-h-[650px] transition-all duration-300">
         
-        {/* Left Side - Hero / Branding */}
         <div className="md:w-5/12 bg-gray-900 p-12 text-white flex flex-col justify-between relative overflow-hidden">
-          {/* Animated Mesh Gradient Background */}
           <div className="absolute inset-0 opacity-40">
              <div className="absolute top-[-20%] left-[-20%] w-[80%] h-[80%] bg-indigo-600 rounded-full blur-[120px] animate-pulse"></div>
              <div className="absolute bottom-[-20%] right-[-20%] w-[80%] h-[80%] bg-purple-600 rounded-full blur-[120px] animate-pulse" style={{ animationDelay: '2s' }}></div>
@@ -85,23 +81,6 @@ export const Login: React.FC = () => {
             <p className="text-gray-300 text-lg leading-relaxed font-medium">
                 The AI-Native operating system designed for high-volume hospitality businesses.
             </p>
-            
-            <div className="mt-12 space-y-5">
-                <div className="flex items-center gap-4 text-gray-200">
-                    <div className="p-2.5 bg-indigo-500/20 rounded-xl border border-indigo-500/30"><Store size={20} className="text-indigo-300" /></div>
-                    <div>
-                        <span className="block font-bold text-sm">Multi-Outlet Architecture</span>
-                        <span className="block text-xs text-gray-400">Centralized control for chains & franchises</span>
-                    </div>
-                </div>
-                <div className="flex items-center gap-4 text-gray-200">
-                    <div className="p-2.5 bg-purple-500/20 rounded-xl border border-purple-500/30"><ShieldCheck size={20} className="text-purple-300" /></div>
-                    <div>
-                        <span className="block font-bold text-sm">Bank-Grade Security</span>
-                        <span className="block text-xs text-gray-400">Granular permissions, audit trails & encryption</span>
-                    </div>
-                </div>
-            </div>
           </div>
 
           <div className="relative z-10 flex justify-between items-end border-t border-white/10 pt-6 mt-8">
@@ -112,7 +91,6 @@ export const Login: React.FC = () => {
           </div>
         </div>
 
-        {/* Right Side - Form */}
         <div className="md:w-7/12 p-8 md:p-16 flex flex-col justify-center bg-white relative">
             <div className="max-w-md mx-auto w-full">
                 <div className="mb-10">
@@ -123,7 +101,6 @@ export const Login: React.FC = () => {
                 </div>
 
                 <form onSubmit={handleSubmit} className="space-y-5">
-                    {/* Sign Up Extra Fields */}
                     {!isLoginMode && (
                         <div className="space-y-5 animate-slide-up">
                             <div className="relative group">
@@ -191,14 +168,6 @@ export const Login: React.FC = () => {
                         />
                     </div>
 
-                    {isLoginMode && (
-                        <div className="flex justify-end">
-                            <button type="button" className="text-sm font-bold text-indigo-600 hover:text-indigo-800 transition-colors" onClick={() => alert("Contact your system administrator.")}>
-                                Forgot Password?
-                            </button>
-                        </div>
-                    )}
-
                     {error && (
                         <div className="bg-red-50 text-red-600 text-sm font-bold p-4 rounded-xl flex items-start gap-3 animate-fade-in border border-red-100">
                             <AlertCircle size={18} className="shrink-0 mt-0.5" />
@@ -228,7 +197,6 @@ export const Login: React.FC = () => {
                 </form>
 
                 <div className="mt-8 pt-8 border-t border-gray-100 text-center space-y-6">
-                    {/* Demo Shortcut */}
                     {isLoginMode && (
                         <button 
                             onClick={handleDemoLogin} 

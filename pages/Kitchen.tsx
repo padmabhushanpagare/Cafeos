@@ -1,8 +1,8 @@
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { useCafe } from '../context/CafeContext';
+import { useCafe } from '../context/CafeContext.tsx';
 import { FileText, RotateCcw, LayoutGrid, ShoppingBag, Bike, RefreshCw, Filter, List, ChefHat, Coffee, Monitor, Volume2, VolumeX } from 'lucide-react';
-import { playSound } from '../utils/sound';
+import { playSound } from '../utils/sound.ts';
 
 type StationType = 'all' | 'kitchen' | 'bar';
 
@@ -14,14 +14,12 @@ export const Kitchen: React.FC = () => {
   const [viewMode, setViewMode] = useState<'tickets' | 'summary'>('tickets');
   const [muted, setMuted] = useState(false);
   
-  // Persistent Station Selection
   const [station, setStation] = useState<StationType>(() => (localStorage.getItem('verve_kds_station') as StationType) || 'all');
 
   useEffect(() => {
     localStorage.setItem('verve_kds_station', station);
   }, [station]);
   
-  // Timer for elapsed time
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 10000); 
     return () => clearInterval(interval);
@@ -34,54 +32,35 @@ export const Kitchen: React.FC = () => {
     
   const completedOrders = orders.filter(o => o.status === 'completed').sort((a, b) => b.timestamp - a.timestamp).slice(0, 10);
 
-  // --- FILTER ITEMS BY STATION ---
   const filterItemsByStation = (items: any[]) => {
       if (station === 'all') return items;
-      
       const barCategories = ['coffee', 'tea', 'beverage', 'pastry'];
-      if (station === 'bar') {
-          return items.filter(i => barCategories.includes(i.category));
-      }
-      // Kitchen (Food, Pizza, Burgers, etc)
+      if (station === 'bar') return items.filter(i => barCategories.includes(i.category));
       return items.filter(i => !barCategories.includes(i.category));
   };
 
-  // --- SOUND ALERT LOGIC ---
   const prevCountRef = useRef(activeOrders.length);
   useEffect(() => {
-      // Play sound if order count INCREASED (new order arrival)
-      if (!muted && activeOrders.length > prevCountRef.current) {
-          playSound('ding');
-      }
+      if (!muted && activeOrders.length > prevCountRef.current) playSound('ding');
       prevCountRef.current = activeOrders.length;
   }, [activeOrders.length, muted]);
 
-  // Aggregation Logic for Summary Mode (Grouped by Category)
   const categorySummary = useMemo(() => {
       const summary: Record<string, { qty: number, category: string }> = {};
-      
       activeOrders.forEach(order => {
-          // Apply Station Filter here too
           const relevantItems = filterItemsByStation(order.items);
-          
           relevantItems.forEach(item => {
-              // Combine key based on modifiers to differentiate variants
               const key = item.name + (item.modifiers && item.modifiers.length > 0 ? ` (+${item.modifiers.map((m: any)=>m.name).join(', ')})` : '');
-              if (!summary[key]) {
-                  summary[key] = { qty: 0, category: item.category };
-              }
+              if (!summary[key]) summary[key] = { qty: 0, category: item.category };
               summary[key].qty += item.quantity;
           });
       });
-
-      // Group by Category
       const grouped: Record<string, { name: string, qty: number }[]> = {};
       Object.entries(summary).forEach(([name, data]) => {
           const cat = data.category || 'Other';
           if (!grouped[cat]) grouped[cat] = [];
           grouped[cat].push({ name, qty: data.qty });
       });
-
       return grouped;
   }, [activeOrders, station]);
 
@@ -97,16 +76,6 @@ export const Kitchen: React.FC = () => {
       if (order.orderType === 'takeaway') return <div className="flex items-center gap-1 bg-blue-100 text-blue-700 px-2 py-1 rounded text-xs font-bold uppercase"><ShoppingBag size={12} /> Takeaway</div>;
       if (order.orderType === 'delivery') return <div className="flex items-center gap-1 bg-orange-100 text-orange-700 px-2 py-1 rounded text-xs font-bold uppercase"><Bike size={12} /> Delivery</div>;
       return null;
-  }
-
-  // Zigzag edge style using masking
-  const ticketStyle = {
-      maskImage: 'radial-gradient(circle, transparent 5px, black 5.5px)',
-      maskSize: '20px 20px',
-      maskPosition: 'bottom center',
-      maskRepeat: 'repeat-x',
-      paddingBottom: '20px',
-      marginBottom: '-10px' // Pull up slightly to hide gap
   };
 
   return (
@@ -117,39 +86,29 @@ export const Kitchen: React.FC = () => {
               {station === 'kitchen' ? <ChefHat size={28} className="text-orange-600" /> : station === 'bar' ? <Coffee size={28} className="text-blue-600" /> : <Monitor size={28} />}
               {station === 'kitchen' ? 'Kitchen Display' : station === 'bar' ? 'Bar Display' : 'Master KDS'}
           </h2>
-          
-          {/* Station Switcher */}
           <div className="flex bg-gray-100 p-1 rounded-lg">
               <button onClick={() => setStation('all')} className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${station === 'all' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}>All</button>
               <button onClick={() => setStation('kitchen')} className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${station === 'kitchen' ? 'bg-white shadow text-orange-600' : 'text-gray-500'}`}>Kitchen</button>
               <button onClick={() => setStation('bar')} className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${station === 'bar' ? 'bg-white shadow text-blue-600' : 'text-gray-500'}`}>Bar</button>
           </div>
-
           <div className="flex bg-gray-100 p-1 rounded-lg">
             <button onClick={() => setActiveTab('active')} className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${activeTab === 'active' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}>Live ({activeOrders.length})</button>
             <button onClick={() => setActiveTab('completed')} className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${activeTab === 'completed' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}>History</button>
           </div>
         </div>
-        
         <div className="flex items-center gap-4 overflow-x-auto">
             {activeTab === 'active' && (
                 <>
                     <button onClick={() => setMuted(!muted)} className={`p-2 rounded-full border transition-all ${muted ? 'bg-red-50 text-red-500 border-red-200' : 'bg-gray-50 text-gray-500 border-gray-200'}`} title="Toggle Sound">
                         {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
                     </button>
-
                     <div className="flex bg-gray-100 p-1 rounded-lg">
                         <button onClick={() => setViewMode('summary')} className={`px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1 ${viewMode === 'summary' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}><List size={14}/> Summary</button>
                         <button onClick={() => setViewMode('tickets')} className={`px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1 ${viewMode === 'tickets' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}><LayoutGrid size={14}/> Tickets</button>
                     </div>
-                    
                     <div className="flex items-center gap-2 mr-4">
                         <Filter size={16} className="text-gray-400" />
-                        <select 
-                            value={filterType} 
-                            onChange={e => setFilterType(e.target.value as any)} 
-                            className="bg-gray-50 border border-gray-200 text-sm font-bold rounded-lg px-2 py-1 outline-none focus:ring-2 focus:ring-gray-200"
-                        >
+                        <select value={filterType} onChange={e => setFilterType(e.target.value as any)} className="bg-gray-50 border border-gray-200 text-sm font-bold rounded-lg px-2 py-1 outline-none focus:ring-2 focus:ring-gray-200">
                             <option value="all">All Types</option>
                             <option value="dine-in">Dine-In Only</option>
                             <option value="delivery">Delivery Only</option>
@@ -160,32 +119,17 @@ export const Kitchen: React.FC = () => {
             )}
         </div>
       </header>
-
       <div className="flex-1 overflow-y-auto">
         {activeTab === 'active' ? (
             viewMode === 'tickets' ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5 pb-6">
-                    {activeOrders.map((order, idx) => {
+                    {activeOrders.map((order) => {
                         const elapsedMinutes = Math.floor((now - order.timestamp) / 60000);
                         const relevantItems = filterItemsByStation(order.items);
-                        
-                        // If Station is Specific and no items match, hide ticket? 
-                        // UX Decision: Hide ticket if no relevant items to reduce clutter.
                         if (relevantItems.length === 0) return null;
-
                         return (
                             <div key={order.id} className={`shadow-sm border rounded-t-lg flex flex-col h-full relative group ${getUrgencyStyles(order.timestamp)}`} style={{ paddingBottom: '24px' }}>
-                                {/* Zigzag Bottom Effect */}
-                                <div className="absolute -bottom-3 left-0 w-full h-3 bg-inherit" style={{ 
-                                    background: 'inherit',
-                                    maskImage: 'linear-gradient(45deg, transparent 50%, black 50%), linear-gradient(-45deg, transparent 50%, black 50%)',
-                                    maskSize: '16px 16px',
-                                    maskRepeat: 'repeat-x',
-                                    WebkitMaskImage: 'linear-gradient(45deg, transparent 50%, black 50%), linear-gradient(-45deg, transparent 50%, black 50%)',
-                                    WebkitMaskSize: '16px 16px',
-                                    WebkitMaskRepeat: 'repeat-x',
-                                }}></div>
-
+                                <div className="absolute -bottom-3 left-0 w-full h-3 bg-inherit" style={{ background: 'inherit', maskImage: 'linear-gradient(45deg, transparent 50%, black 50%), linear-gradient(-45deg, transparent 50%, black 50%)', maskSize: '16px 16px', maskRepeat: 'repeat-x', WebkitMaskImage: 'linear-gradient(45deg, transparent 50%, black 50%), linear-gradient(-45deg, transparent 50%, black 50%)', WebkitMaskSize: '16px 16px', WebkitMaskRepeat: 'repeat-x' }}></div>
                                 <div className="p-4 border-b border-black/5 flex justify-between items-start">
                                     <div>
                                         <div className="flex items-center gap-2 mb-1">
@@ -230,7 +174,6 @@ export const Kitchen: React.FC = () => {
                     )}
                 </div>
             ) : (
-                // SUMMARY VIEW
                 <div className="max-w-4xl mx-auto space-y-6 pb-12">
                     {Object.keys(categorySummary).length > 0 ? (
                         Object.entries(categorySummary).map(([category, items]: [string, { name: string, qty: number }[]]) => (
@@ -280,8 +223,8 @@ export const Kitchen: React.FC = () => {
                                 <td className="p-4 font-medium">{order.customerName}</td>
                                 <td className="p-4 text-gray-500">{new Date(order.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</td>
                                 <td className="p-4 text-right flex justify-end gap-3">
-                                  <button onClick={() => recallOrder(order.id)} className="text-sm text-blue-600 font-bold hover:underline flex items-center justify-end gap-1" title="Visual Recall (No Stock Change)"><RotateCcw size={14} /> Recall</button>
-                                  <button onClick={() => remakeOrder(order.id)} className="text-sm text-orange-600 font-bold hover:underline flex items-center justify-end gap-1" title="Remake (Deducts Stock Again)"><RefreshCw size={14} /> Remake</button>
+                                  <button onClick={() => recallOrder(order.id)} className="text-sm text-blue-600 font-bold hover:underline flex items-center justify-end gap-1" title="Visual Recall"><RotateCcw size={14} /> Recall</button>
+                                  <button onClick={() => remakeOrder(order.id)} className="text-sm text-orange-600 font-bold hover:underline flex items-center justify-end gap-1" title="Remake"><RefreshCw size={14} /> Remake</button>
                                 </td>
                             </tr>
                         ))}

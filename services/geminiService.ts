@@ -1,6 +1,6 @@
 
 import { GoogleGenAI, Type, FunctionDeclaration } from "@google/genai";
-import { InventoryItem, MenuItem } from "../types";
+import { InventoryItem, MenuItem } from "../types.ts";
 
 // Always use process.env.API_KEY exclusively as per guidelines
 const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
@@ -163,11 +163,6 @@ export const runManagerAgent = async (query: string, context: any): Promise<any>
     }
 };
 
-// --- GEMINI POWERED MENU FEATURES ---
-
-/**
- * FIX: Updated to accept itemName and category, and implemented image generation using gemini-2.5-flash-image
- */
 export const generateMenuItemImage = async (itemName: string, category: string): Promise<string | null> => {
   try {
     const response = await ai.models.generateContent({
@@ -184,7 +179,6 @@ export const generateMenuItemImage = async (itemName: string, category: string):
       },
     });
     
-    // Find the first image part in the response
     for (const part of response.candidates?.[0]?.content?.parts || []) {
       if (part.inlineData) {
         const base64EncodeString: string = part.inlineData.data;
@@ -198,9 +192,6 @@ export const generateMenuItemImage = async (itemName: string, category: string):
   }
 };
 
-/**
- * FIX: Implemented daily special generation using gemini-3-flash-preview
- */
 export const generateDailySpecial = async (): Promise<{ name: string, description: string, price: number }> => {
   try {
     const response = await ai.models.generateContent({
@@ -226,12 +217,8 @@ export const generateDailySpecial = async (): Promise<{ name: string, descriptio
   }
 };
 
-/**
- * FIX: Updated to accept base64Image and implemented menu scanning using gemini-3-flash-preview
- */
 export const parseMenuImage = async (base64Image: string): Promise<Partial<MenuItem>[]> => {
   try {
-    // Extract base64 content if it's a data URL
     const data = base64Image.includes(',') ? base64Image.split(',')[1] : base64Image;
     const response = await ai.models.generateContent({
       model: 'gemini-3-flash-preview',

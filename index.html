@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
   <head>
@@ -12,15 +13,14 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     
-    <!-- Custom Styles -->
     <style>
-      /* Base Overrides */
       body {
         overscroll-behavior-y: none;
         min-height: 100dvh;
+        background-color: #f9fafb;
+        color: #111827;
+        font-family: 'Plus Jakarta Sans', sans-serif;
       }
-      
-      /* Custom Scrollbar */
       ::-webkit-scrollbar {
         width: 6px;
         height: 6px;
@@ -29,14 +29,12 @@
         background: transparent;
       }
       ::-webkit-scrollbar-thumb {
-        background-color: #cbd5e1; /* slate-300 */
+        background-color: #cbd5e1;
         border-radius: 9999px;
       }
       ::-webkit-scrollbar-thumb:hover {
-        background-color: #94a3b8; /* slate-400 */
+        background-color: #94a3b8;
       }
-
-      /* Print Styles */
       @media print {
         @page { margin: 0; size: 80mm auto; }
         body > * { display: none !important; }
@@ -60,7 +58,6 @@
       }
     </style>
 
-    <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
@@ -84,57 +81,46 @@
               'slide-left': 'slideLeft 0.3s ease-out',
             },
             keyframes: {
-              fadeIn: {
-                '0%': { opacity: '0' },
-                '100%': { opacity: '1' },
-              },
-              slideUp: {
-                '0%': { transform: 'translateY(10px)', opacity: '0' },
-                '100%': { transform: 'translateY(0)', opacity: '1' },
-              },
-              slideLeft: {
-                '0%': { transform: 'translateX(100%)' },
-                '100%': { transform: 'translateX(0)' },
-              }
+              fadeIn: { '0%': { opacity: '0' }, '100%': { opacity: '1' } },
+              slideUp: { '0%': { transform: 'translateY(10px)', opacity: '0' }, '100%': { transform: 'translateY(0)', opacity: '1' } },
+              slideLeft: { '0%': { transform: 'translateX(100%)' }, '100%': { transform: 'translateX(0)' } }
             }
           }
         }
       }
     </script>
 
+    <script>
+      // Global Shim for environment variables
+      window.process = { 
+        env: { 
+          NODE_ENV: 'production',
+          API_KEY: '' // Populated by Vite define at build time
+        } 
+      };
+    </script>
+
     <script type="importmap">
 {
   "imports": {
-    "@google/genai": "https://aistudiocdn.com/@google/genai@^1.30.0",
-    "lucide-react": "https://aistudiocdn.com/lucide-react@^0.555.0",
-    "react/": "https://aistudiocdn.com/react@^19.2.0/",
-    "react": "https://aistudiocdn.com/react@^19.2.0",
-    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
-    "recharts": "https://aistudiocdn.com/recharts@^3.5.1",
-    "@supabase/supabase-js": "https://aistudiocdn.com/@supabase/supabase-js@^2.86.0",
-    "vite": "https://esm.sh/vite@^7.2.7",
-    "@vitejs/plugin-react": "https://esm.sh/@vitejs/plugin-react@^5.1.2",
+    "react": "https://esm.sh/react@19.0.0",
+    "react-dom": "https://esm.sh/react-dom@19.0.0",
+    "react-dom/client": "https://esm.sh/react-dom@19.0.0/client",
+    "lucide-react": "https://esm.sh/lucide-react@0.475.0?external=react",
+    "recharts": "https://esm.sh/recharts@2.15.1?external=react,react-dom",
+    "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@2.48.1",
+    "@google/genai": "https://esm.sh/@google/genai@0.22.0",
     "@sentry/react": "https://esm.sh/@sentry/react@8.26.0?external=react,react-dom",
-    "react-dom": "https://esm.sh/react-dom@^19.2.3"
+    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
+    "react/": "https://esm.sh/react@^19.2.3/",
+    "vite": "https://esm.sh/vite@^7.3.0",
+    "@vitejs/plugin-react": "https://esm.sh/@vitejs/plugin-react@^5.1.2"
   }
 }
 </script>
   </head>
-  <body class="bg-gray-50 text-gray-900 font-sans antialiased">
+  <body>
     <div id="root"></div>
-    <script type="module" src="/index.tsx"></script>
-    <script>
-      if ('serviceWorker' in navigator) {
-        window.addEventListener('load', () => {
-          try {
-            navigator.serviceWorker.register('/serviceWorker.js')
-              .then(reg => console.log('SW registered'))
-              .catch(err => console.log('SW failed silently', err));
-          } catch(e) {
-            console.log('SW not supported in this environment');
-          }
-        });
-      }
-    </script>
+    <script type="module" src="./index.tsx"></script>
   </body>
 </html>

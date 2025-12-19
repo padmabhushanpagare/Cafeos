@@ -1,29 +1,22 @@
+
 import * as Sentry from '@sentry/react';
 
 let isInitialized = false;
 
-// Helper to safely access environment variables in various environments
 const getEnv = (key: string): string | undefined => {
+    // 1. Try global process (shimmed in index.html)
+    if (typeof window !== 'undefined' && (window as any).process?.env) {
+        return (window as any).process.env[key];
+    }
+    
+    // 2. Try Vite's import.meta
     try {
         // @ts-ignore
         if (typeof import.meta !== 'undefined' && import.meta.env) {
             // @ts-ignore
-            return import.meta.env[key];
+            return import.meta.env[key] || import.meta.env[`VITE_${key}`];
         }
-    } catch (e) {
-        // Ignore errors in environments where import.meta is not supported
-    }
-    
-    try {
-        // Fallback for Node/Jest/CRA environments
-        // @ts-ignore
-        if (typeof process !== 'undefined' && process.env) {
-            // @ts-ignore
-            return process.env[key] || process.env[`REACT_APP_${key}`];
-        }
-    } catch (e) {
-        // Ignore errors
-    }
+    } catch (e) {}
     
     return undefined;
 };
@@ -40,9 +33,7 @@ export const initMonitoring = () => {
                     Sentry.browserTracingIntegration(),
                     Sentry.replayIntegration(),
                 ],
-                // Performance Monitoring
                 tracesSampleRate: 1.0, 
-                // Session Replay
                 replaysSessionSampleRate: 0.1, 
                 replaysOnErrorSampleRate: 1.0, 
                 environment: mode,

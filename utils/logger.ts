@@ -1,5 +1,5 @@
 
-import { captureError } from '../services/monitoring';
+import { captureError } from '../services/monitoring.ts';
 
 export const logger = {
   info: (category: string, message: string, data?: any) => {
@@ -13,7 +13,6 @@ export const logger = {
   },
   error: (category: string, message: string, error?: any) => {
     console.error(`%c[VERVE][${category}] ❌ ${message}`, 'color: #ef4444; font-weight: bold;', error || '');
-    // Send to Sentry
     captureError(error, { category, message });
   }
 };

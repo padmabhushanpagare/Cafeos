@@ -1,14 +1,14 @@
 
-import { MenuItem, Order, InventoryItem, Customer, TenantId, PaymentMethod, OrderType, OrderSource, OrderItem, InventoryLog, User, Shift, Reservation, Employee } from '../types';
-import * as OrderService from './modules/orderService';
-import * as InventoryService from './modules/inventoryService';
-import * as MenuService from './modules/menuService';
-import * as CustomerService from './modules/customerService';
-import * as TenantService from './modules/tenantService';
-import * as AnalyticsService from './modules/analyticsService';
-import * as ShiftService from './modules/shiftService';
-import * as ReservationService from './modules/reservationService';
-import * as StaffService from './modules/staffService';
+import { MenuItem, Order, InventoryItem, Customer, TenantId, PaymentMethod, OrderType, OrderSource, OrderItem, InventoryLog, User, Shift, Reservation, Employee } from '../types.ts';
+import * as OrderService from './modules/orderService.ts';
+import * as InventoryService from './modules/inventoryService.ts';
+import * as MenuService from './modules/menuService.ts';
+import * as CustomerService from './modules/customerService.ts';
+import * as TenantService from './modules/tenantService.ts';
+import * as AnalyticsService from './modules/analyticsService.ts';
+import * as ShiftService from './modules/shiftService.ts';
+import * as ReservationService from './modules/reservationService.ts';
+import * as StaffService from './modules/staffService.ts';
 
 /**
  * MAIN API FACADE

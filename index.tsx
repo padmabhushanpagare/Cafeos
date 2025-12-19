@@ -1,11 +1,12 @@
 
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import App from './App';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import { initMonitoring } from './services/monitoring';
+import App from './App.tsx';
+import './index.css';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { initMonitoring } from './services/monitoring.ts';
 
-// Initialize Sentry if configured
+// Initialize monitoring if configured
 initMonitoring();
 
 const rootElement = document.getElementById('root');

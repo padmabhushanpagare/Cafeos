@@ -1,6 +1,6 @@
 
-import { logger } from '../utils/logger';
-import { api } from './api';
+import { logger } from '../utils/logger.ts';
+import { api } from './api.ts';
 
 const STORAGE_KEY = 'verve_offline_queue';
 
@@ -33,7 +33,6 @@ export const offlineSync = {
         queue.push(action);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(queue));
         logger.warn("OFFLINE", `Action queued: ${type}`, action);
-        // Trigger a custom event so UI can react immediately
         window.dispatchEvent(new Event('verve-sync-update'));
     },
 
@@ -46,16 +45,12 @@ export const offlineSync = {
 
     processQueue: async () => {
         if (!navigator.onLine) return;
-        
         const queue = offlineSync.getQueue();
         if (queue.length === 0) return;
-
         logger.info("SYNC", `Processing ${queue.length} offline actions...`);
-
         for (const action of queue) {
             try {
                 if (action.type === 'create_order') {
-                    // We use the special override params to ensure the order keeps its original ID and timestamp
                     await api.createOrder(
                         action.payload.tenantId,
                         action.payload.items,
@@ -68,17 +63,13 @@ export const offlineSync = {
                         action.payload.tendered,
                         action.payload.change,
                         action.payload.discount,
-                        { id: action.payload.id, timestamp: action.payload.timestamp } // Overrides
+                        { id: action.payload.id, timestamp: action.payload.timestamp }
                     );
                     logger.success("SYNC", "Order synced successfully", action.payload.id);
                 }
-                
-                // Remove on success
                 offlineSync.removeFromQueue(action.id);
-                
             } catch (e) {
                 console.error("Sync failed for action", action, e);
-                // Optional: Increment retryCount or move to 'dead letter' queue if permanent failure
             }
         }
     }

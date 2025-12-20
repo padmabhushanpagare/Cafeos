@@ -131,14 +131,27 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   // --- AUTH INITIALIZATION ---
   useEffect(() => {
+    let mounted = true;
     const initAuth = async () => {
-        const user = await authService.getCurrentSession();
-        handleUserSession(user);
-        setIsLoading(false);
+        try {
+            // Race condition to prevent infinite loading if backend is slow/unreachable
+            const user = await Promise.race([
+                authService.getCurrentSession(),
+                new Promise<null>(resolve => setTimeout(() => resolve(null), 5000))
+            ]);
+            
+            if (mounted) handleUserSession(user);
+        } catch (e) {
+            console.error("Auth initialization failed:", e);
+            if (mounted) handleUserSession(null);
+        } finally {
+            if (mounted) setIsLoading(false);
+        }
     };
     initAuth();
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
+        if (!mounted) return;
         if (session?.user) {
             const user = await authService.getCurrentSession();
             handleUserSession(user);
@@ -149,10 +162,17 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     });
 
     supabase.from('menu_items').select('count', { count: 'exact', head: true })
-      .then(({ error }) => setDbConnectionStatus(error && error.message !== 'JSON object requested, multiple (or no) rows returned' ? 'disconnected' : 'connected'))
-      .catch(() => setDbConnectionStatus('disconnected'));
+      .then(({ error }) => {
+          if(mounted) setDbConnectionStatus(error && error.message !== 'JSON object requested, multiple (or no) rows returned' ? 'disconnected' : 'connected');
+      })
+      .catch(() => {
+          if(mounted) setDbConnectionStatus('disconnected');
+      });
 
-    return () => { subscription.unsubscribe(); };
+    return () => { 
+        mounted = false;
+        subscription.unsubscribe(); 
+    };
   }, []);
 
   const handleUserSession = (user: User | null) => {

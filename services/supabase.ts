@@ -2,22 +2,36 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { SEED_MENU, SEED_INVENTORY, SEED_EMPLOYEES, SEED_CUSTOMERS } from './db.ts';
 
-// Helper to safely get Env Vars in both Vite and CRA environments
-const getEnv = (key: string) => {
+// Robust Env Var Getter
+const getEnv = (key: string): string => {
+  // Priority 1: Vite's import.meta.env
   // @ts-ignore
   if (typeof import.meta !== 'undefined' && import.meta.env) {
     // @ts-ignore
-    return import.meta.env[key] || import.meta.env[`VITE_${key}`];
+    const val = import.meta.env[key] || import.meta.env[`VITE_${key}`];
+    if (val) return val;
   }
-  if (typeof process !== 'undefined' && process.env) {
-    return (process as any).env[key] || (process as any).env[`REACT_APP_${key}`];
+  
+  // Priority 2: Global window.process (from index.html shim)
+  if (typeof window !== 'undefined' && (window as any).process && (window as any).process.env) {
+    return (window as any).process.env[key] || (window as any).process.env[`REACT_APP_${key}`] || '';
   }
+  
+  // Priority 3: Node process (if SSR or build time) - strict check to avoid RefError
+  try {
+    if (typeof process !== 'undefined' && process.env) {
+      return process.env[key] || process.env[`REACT_APP_${key}`] || '';
+    }
+  } catch (e) {
+    // Ignore ReferenceError for process
+  }
+  
   return '';
 };
 
 // Credentials
-const supabaseUrl = getEnv('REACT_APP_SUPABASE_URL') || getEnv('SUPABASE_URL');
-const supabaseKey = getEnv('REACT_APP_SUPABASE_ANON_KEY') || getEnv('SUPABASE_ANON_KEY');
+const supabaseUrl = getEnv('SUPABASE_URL') || getEnv('REACT_APP_SUPABASE_URL');
+const supabaseKey = getEnv('SUPABASE_ANON_KEY') || getEnv('REACT_APP_SUPABASE_ANON_KEY');
 
 // 1. Initialize Real Client if possible (With Validation)
 let realClient: SupabaseClient<any, "public", any> | null = null;

@@ -17,15 +17,6 @@ const getEnv = (key: string): string => {
     return (window as any).process.env[key] || (window as any).process.env[`REACT_APP_${key}`] || '';
   }
   
-  // Priority 3: Node process (if SSR or build time) - strict check to avoid RefError
-  try {
-    if (typeof process !== 'undefined' && process.env) {
-      return process.env[key] || process.env[`REACT_APP_${key}`] || '';
-    }
-  } catch (e) {
-    // Ignore ReferenceError for process
-  }
-  
   return '';
 };
 
@@ -36,19 +27,30 @@ const supabaseKey = getEnv('SUPABASE_ANON_KEY') || getEnv('REACT_APP_SUPABASE_AN
 // 1. Initialize Real Client if possible (With Validation)
 let realClient: SupabaseClient<any, "public", any> | null = null;
 
-const isValidUrl = (url?: string) => {
-    return url && (url.startsWith('http://') || url.startsWith('https://')) && !url.includes('your_supabase_project_url');
+// Validation Logic: Ensure URL is valid AND keys are not placeholders
+const isValidConfig = (url?: string, key?: string) => {
+    if (!url || !key) return false;
+    if (url.includes('your_supabase_project_url')) return false;
+    if (key.includes('your_supabase_anon_key')) return false;
+    if (!url.startsWith('http')) return false;
+    return true;
 };
 
 try {
-  if (isValidUrl(supabaseUrl) && supabaseKey && !supabaseKey.includes('your_supabase_anon_key')) {
-    realClient = createClient(supabaseUrl, supabaseKey);
-    console.log("Verve OS: Connected to Supabase backend.");
+  if (isValidConfig(supabaseUrl, supabaseKey)) {
+    realClient = createClient(supabaseUrl, supabaseKey, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: false // Prevents hanging on redirect loops
+      }
+    });
+    console.log("Verve OS: Supabase Client Initialized.");
   } else {
-    console.log("Verve OS: using In-Memory Mock Backend (Env vars missing or placeholders)");
+    console.log("Verve OS: Running in Offline/Demo Mode (No valid backend credentials found).");
   }
 } catch (e) {
-  console.warn("Verve OS: Supabase connection failed.", e);
+  console.warn("Verve OS: Supabase initialization error.", e);
 }
 
 // 2. Initialize Mock Client (Singleton)

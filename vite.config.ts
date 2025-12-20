@@ -3,16 +3,17 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig(({ mode }) => {
-  // Cast process to any to avoid TypeScript error: Property 'cwd' does not exist on type 'Process'
+  // Safe process shim for specific libraries
   const env = loadEnv(mode, (process as any).cwd(), '');
 
   return {
     plugins: [react()],
     define: {
-      // Expose keys securely
+      // Expose Gemini API Key securely
       'process.env.API_KEY': JSON.stringify(env.VITE_GEMINI_API_KEY || env.VITE_API_KEY || ''),
+      // Define NODE_ENV explicitly
       'process.env.NODE_ENV': JSON.stringify(mode),
-      // DO NOT replace 'process.env': {} as it breaks libs iterating keys or checking existence
+      // DO NOT overwrite 'process.env': {} as it breaks Vercel/System environment access
     },
     build: {
       outDir: 'dist',

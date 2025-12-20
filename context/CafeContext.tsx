@@ -136,13 +136,13 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
     let mounted = true;
     
-    // Safety Timeout: Force app to load if auth hangs for more than 3 seconds
+    // Safety Timeout: Force app to load if auth hangs for more than 2.5 seconds
     const safetyTimeout = setTimeout(() => {
         if (mounted && isLoading) {
             console.warn("Auth initialization timed out. Forcing offline mode.");
             setIsLoading(false);
         }
-    }, 3000);
+    }, 2500);
 
     const initAuth = async () => {
         try {

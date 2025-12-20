@@ -74,6 +74,9 @@ interface CafeContextType {
   updateEmployee: (emp: Employee) => Promise<void>;
   deleteEmployee: (id: string) => Promise<void>;
   performClockAction: (pin: string) => Promise<{ success: boolean; message: string; employee?: Employee }>;
+  
+  // Emergency
+  forceOfflineMode: () => void;
 }
 
 const CafeContext = createContext<CafeContextType | undefined>(undefined);
@@ -132,20 +135,27 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // --- AUTH INITIALIZATION ---
   useEffect(() => {
     let mounted = true;
+    
+    // Safety Timeout: Force app to load if auth hangs for more than 3 seconds
+    const safetyTimeout = setTimeout(() => {
+        if (mounted && isLoading) {
+            console.warn("Auth initialization timed out. Forcing offline mode.");
+            setIsLoading(false);
+        }
+    }, 3000);
+
     const initAuth = async () => {
         try {
-            // Race condition to prevent infinite loading if backend is slow/unreachable
-            const user = await Promise.race([
-                authService.getCurrentSession(),
-                new Promise<null>(resolve => setTimeout(() => resolve(null), 5000))
-            ]);
-            
+            const user = await authService.getCurrentSession();
             if (mounted) handleUserSession(user);
         } catch (e) {
             console.error("Auth initialization failed:", e);
             if (mounted) handleUserSession(null);
         } finally {
-            if (mounted) setIsLoading(false);
+            if (mounted) {
+                setIsLoading(false);
+                clearTimeout(safetyTimeout);
+            }
         }
     };
     initAuth();
@@ -171,6 +181,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     return () => { 
         mounted = false;
+        clearTimeout(safetyTimeout);
         subscription.unsubscribe(); 
     };
   }, []);
@@ -196,6 +207,11 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           setView(AppView.LOGIN);
       }
       setIsLoading(false);
+  };
+
+  const forceOfflineMode = () => {
+      setIsLoading(false);
+      handleUserSession(null);
   };
 
   // --- DATA FETCHING & REALTIME ---
@@ -480,7 +496,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   return (
     <CafeContext.Provider value={{
-      currentUser, currentTenant, isLoading, login, signup, logout, menu, orders, inventory, customers, inventoryLogs, salesData, currentView, isDataLoading, dbConnectionStatus, activeShift, reservations, employees, timeEntries, taxEnabled, setTaxEnabled, setView, addOrder, updateOrderStatus, recallOrder, cancelOrder, refundOrder, deleteOrder, remakeOrder, addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog, addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase, loadMoreOrders, hasMoreOrders, startShift, endShift, addReservation, updateReservationStatus, selectPosTable, addEmployee, updateEmployee, deleteEmployee, performClockAction
+      currentUser, currentTenant, isLoading, login, signup, logout, menu, orders, inventory, customers, inventoryLogs, salesData, currentView, isDataLoading, dbConnectionStatus, activeShift, reservations, employees, timeEntries, taxEnabled, setTaxEnabled, setView, addOrder, updateOrderStatus, recallOrder, cancelOrder, refundOrder, deleteOrder, remakeOrder, addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog, addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase, loadMoreOrders, hasMoreOrders, startShift, endShift, addReservation, updateReservationStatus, selectPosTable, addEmployee, updateEmployee, deleteEmployee, performClockAction, forceOfflineMode
     }}>
       {children}
     </CafeContext.Provider>

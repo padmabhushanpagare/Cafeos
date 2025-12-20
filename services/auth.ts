@@ -71,17 +71,25 @@ export const authService = {
     localStorage.removeItem('verve_demo_session');
     localStorage.removeItem('verve_mock_session');
     localStorage.removeItem('verve_last_view');
-    await supabase.auth.signOut();
+    try {
+        await supabase.auth.signOut();
+    } catch (e) {
+        // Ignore network errors during logout
+    }
   },
 
   getCurrentSession: async (): Promise<User | null> => {
-    const demoSession = localStorage.getItem('verve_demo_session');
-    if (demoSession) return JSON.parse(demoSession) as User;
     try {
-        const { data: { session }, error } = await supabase.auth.getSession();
-        if (error || !session?.user) return null;
-        return mapSupabaseUser(session.user);
-    } catch (e) { return null; }
+        const demoSession = localStorage.getItem('verve_demo_session');
+        if (demoSession) return JSON.parse(demoSession) as User;
+        
+        const { data, error } = await supabase.auth.getSession();
+        if (error || !data.session?.user) return null;
+        return mapSupabaseUser(data.session.user);
+    } catch (e) { 
+        console.warn("Session check failed", e);
+        return null; 
+    }
   },
 
   getTenantDetails: (tenantId: TenantId): Tenant | undefined => TENANTS.find(t => t.id === tenantId)

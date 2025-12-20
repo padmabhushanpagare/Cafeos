@@ -1,5 +1,5 @@
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CafeProvider, useCafe } from './context/CafeContext.tsx';
 import { Sidebar } from './components/Sidebar.tsx';
 import { POS } from './pages/POS.tsx';
@@ -15,7 +15,7 @@ import { Orders } from './pages/Orders.tsx';
 import { Tables } from './pages/Tables.tsx';
 import { Staff } from './pages/Staff.tsx';
 import { AppView, UserRole } from './types.ts';
-import { Loader2 } from 'lucide-react';
+import { Loader2, WifiOff } from 'lucide-react';
 
 // SECURITY CONFIGURATION
 const ROLE_PERMISSIONS: Record<UserRole, AppView[]> = {
@@ -25,7 +25,15 @@ const ROLE_PERMISSIONS: Record<UserRole, AppView[]> = {
 };
 
 const MainContent: React.FC = () => {
-  const { currentView, isLoading, currentUser, setView } = useCafe();
+  const { currentView, isLoading, currentUser, setView, forceOfflineMode } = useCafe();
+  const [showRetry, setShowRetry] = useState(false);
+
+  useEffect(() => {
+    if (isLoading) {
+        const timer = setTimeout(() => setShowRetry(true), 5000);
+        return () => clearTimeout(timer);
+    }
+  }, [isLoading]);
 
   useEffect(() => {
     if (!isLoading && currentUser) {
@@ -39,9 +47,20 @@ const MainContent: React.FC = () => {
   if (isLoading) {
       return (
           <div className="h-screen w-screen bg-gray-50 flex items-center justify-center">
-              <div className="flex flex-col items-center gap-4">
-                  <Loader2 size={40} className="text-gray-900 animate-spin" />
-                  <p className="text-gray-500 font-medium animate-pulse">Initializing Verve OS...</p>
+              <div className="flex flex-col items-center gap-6">
+                  <div className="flex flex-col items-center gap-4">
+                      <Loader2 size={40} className="text-gray-900 animate-spin" />
+                      <p className="text-gray-500 font-medium animate-pulse">Initializing Verve OS...</p>
+                  </div>
+                  
+                  {showRetry && (
+                      <button 
+                        onClick={forceOfflineMode}
+                        className="px-6 py-3 bg-white border border-gray-200 text-gray-700 font-bold rounded-xl shadow-sm hover:bg-gray-50 transition-all flex items-center gap-2 text-sm animate-fade-in"
+                      >
+                          <WifiOff size={16} /> Start in Offline Mode
+                      </button>
+                  )}
               </div>
           </div>
       );

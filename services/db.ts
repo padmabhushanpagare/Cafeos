@@ -24,6 +24,8 @@ export const SEED_INVENTORY: InventoryItem[] = [
   { id: 'i8', tenantId: 'hnt', name: 'Potatoes', quantity: 10, unit: 'kg', threshold: 2, costPerUnit: 30 },
   { id: 'i9', tenantId: 'hnt', name: 'Cigarettes', quantity: 500, unit: 'packets', threshold: 20, costPerUnit: 150 },
   { id: 'i12', tenantId: 'hnt', name: 'Chicken', quantity: 10, unit: 'kg', threshold: 2, costPerUnit: 200 },
+  { id: 'i15', tenantId: 'hnt', name: 'Noodles', quantity: 20, unit: 'packets', threshold: 5, costPerUnit: 40 },
+  { id: 'i16', tenantId: 'hnt', name: 'Pani Puri Shells', quantity: 500, unit: 'pcs', threshold: 50, costPerUnit: 1 },
 ];
 
 export const SEED_MENU: MenuItem[] = [
@@ -81,6 +83,18 @@ export const SEED_MENU: MenuItem[] = [
   { id: 'h41', tenantId: 'hnt', name: 'Cheese Sandwich', description: 'Simple cheese slice sandwich', price: 70, category: 'food', inStock: true, image: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=500&q=80' },
   { id: 'h43', tenantId: 'hnt', name: 'Veg Cheese Grill', description: 'Grilled golden brown', price: 100, category: 'food', inStock: true, image: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=500&q=80' },
   
+  // Chinese
+  { id: 'h55', tenantId: 'hnt', name: 'Veg Hakka Noodles', description: 'Wok tossed noodles with veggies', price: 90, category: 'chinese', inStock: true, image: 'https://images.unsplash.com/photo-1585032226651-759b368d7246?auto=format&fit=crop&w=500&q=80', recipe: [{ inventoryItemId: 'i15', quantity: 1 }] },
+  { id: 'h56', tenantId: 'hnt', name: 'Schezwan Noodles', description: 'Spicy schezwan style noodles', price: 100, category: 'chinese', inStock: true, image: 'https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?auto=format&fit=crop&w=500&q=80', recipe: [{ inventoryItemId: 'i15', quantity: 1 }] },
+  
+  // Chaat
+  { id: 'h60', tenantId: 'hnt', name: 'Pani Puri', description: '6 pcs with spicy water', price: 30, category: 'chaat', inStock: true, image: 'https://images.unsplash.com/photo-1599307767316-77f064db9dc1?auto=format&fit=crop&w=500&q=80', recipe: [{ inventoryItemId: 'i16', quantity: 6 }] },
+  { id: 'h61', tenantId: 'hnt', name: 'Sev Puri', description: 'Loaded with chutney and sev', price: 40, category: 'chaat', inStock: true, image: 'https://images.unsplash.com/photo-1601050690597-df0568f70950?auto=format&fit=crop&w=500&q=80' },
+
+  // Beverage
+  { id: 'h70', tenantId: 'hnt', name: 'Virgin Mojito', description: 'Mint and lime refresher', price: 80, category: 'beverage', inStock: true, image: 'https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=500&q=80' },
+  { id: 'h71', tenantId: 'hnt', name: 'Blue Lagoon', description: 'Blue curacao mocktail', price: 90, category: 'beverage', inStock: true, image: 'https://images.unsplash.com/photo-1536935338725-8f319ac6f6ee?auto=format&fit=crop&w=500&q=80' },
+
   // Meal Boxes (Thalis)
   { id: 'h10', tenantId: 'hnt', name: 'Veg Economic Meal', description: 'Dal, Rice, 2 Chapati, Salad', price: 80, category: 'meal-box', inStock: true, image: 'https://images.unsplash.com/photo-1546833999-b9f5816029bd?auto=format&fit=crop&w=500&q=80', recipe: [{ inventoryItemId: 'i5', quantity: 0.15 }, { inventoryItemId: 'i6', quantity: 0.1 }] },
   { id: 'h11', tenantId: 'hnt', name: 'Veg Maharaja Meal', description: '2 Sabji, Dal, Rice, 3 Chapati, Sweet, Papad', price: 150, category: 'meal-box', inStock: true, image: 'https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?auto=format&fit=crop&w=500&q=80', recipe: [{ inventoryItemId: 'i5', quantity: 0.2 }, { inventoryItemId: 'i6', quantity: 0.15 }] },
@@ -92,7 +106,12 @@ export const SEED_MENU: MenuItem[] = [
   { id: 'h52', tenantId: 'hnt', name: 'Ice Burst', description: 'Menthol Capsule', price: 18, category: 'tobacco', inStock: true, image: 'https://placehold.co/400x400/1f2937/FFF?text=Ice+Burst', recipe: [{ inventoryItemId: 'i9', quantity: 1 }] },
 ];
 
-export const SEED_CUSTOMERS: Customer[] = [];
+export const SEED_CUSTOMERS: Customer[] = [
+    { id: 'c1', tenantId: 'buzz', name: 'Rajesh Koothrappali', phone: '9876543210', totalVisits: 12, totalSpent: 4500, lastVisit: Date.now() - 86400000, loyaltyPoints: 450 },
+    { id: 'c2', tenantId: 'buzz', name: 'Penny Hofstadter', phone: '9988776655', totalVisits: 5, totalSpent: 1200, lastVisit: Date.now() - 172800000, loyaltyPoints: 120 },
+    { id: 'c3', tenantId: 'hnt', name: 'Sheldon Cooper', phone: '7766554433', totalVisits: 20, totalSpent: 8500, lastVisit: Date.now() - 3600000, loyaltyPoints: 850 },
+    { id: 'c4', tenantId: 'hnt', name: 'Leonard Hofstadter', phone: '8877665544', totalVisits: 8, totalSpent: 3200, lastVisit: Date.now() - 259200000, loyaltyPoints: 320 },
+];
 
 export const SEED_EMPLOYEES: Employee[] = [
     { id: 'emp1', tenantId: 'buzz', name: 'John Doe', role: 'Manager', pin: '1234', hourlyRate: 200, isClockedIn: false },

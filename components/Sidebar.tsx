@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { Coffee, LayoutDashboard, UtensilsCrossed, ChefHat, Sparkles, LogOut, Package, Users, Settings, ClipboardList, Cloud, CloudOff, Lock, Unlock, LayoutGrid, UserCircle, DollarSign, Wifi, WifiOff, UploadCloud, Menu, X, ChevronLeft } from 'lucide-react';
+import { Coffee, LayoutDashboard, UtensilsCrossed, ChefHat, Sparkles, LogOut, Package, Users, Settings, ClipboardList, Cloud, CloudOff, Lock, Unlock, LayoutGrid, UserCircle, DollarSign, Wifi, WifiOff, UploadCloud, Menu, X, Download } from 'lucide-react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { AppView, UserRole } from '../types.ts';
 import { ShiftManager } from './ShiftManager.tsx';
@@ -11,6 +11,7 @@ export const Sidebar: React.FC = () => {
   const { currentView, setView, logout, currentUser, currentTenant, dbConnectionStatus, activeShift } = useCafe();
   const [showShiftManager, setShowShiftManager] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   
   // Mobile Sidebar State
   const [isMobileOpen, setIsMobileOpen] = useState(false);
@@ -33,12 +34,20 @@ export const Sidebar: React.FC = () => {
       window.addEventListener('offline', updateStatus);
       window.addEventListener('verve-sync-update', updateQueueCount);
       
+      // PWA Install Event
+      const handleInstallPrompt = (e: any) => {
+          e.preventDefault();
+          setDeferredPrompt(e);
+      };
+      window.addEventListener('beforeinstallprompt', handleInstallPrompt);
+      
       updateQueueCount();
 
       return () => {
           window.removeEventListener('online', updateStatus);
           window.removeEventListener('offline', updateStatus);
           window.removeEventListener('verve-sync-update', updateQueueCount);
+          window.removeEventListener('beforeinstallprompt', handleInstallPrompt);
       };
   }, []);
 
@@ -46,6 +55,15 @@ export const Sidebar: React.FC = () => {
   useEffect(() => {
       setIsMobileOpen(false);
   }, [currentView]);
+
+  const handleInstallClick = async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+          setDeferredPrompt(null);
+      }
+  };
 
   if (!currentUser || !currentTenant) return null;
 
@@ -185,6 +203,15 @@ export const Sidebar: React.FC = () => {
                     className="w-full flex items-center justify-center gap-2 px-2 py-1.5 bg-red-900/20 text-red-400 hover:bg-red-900/40 border border-red-800/50 rounded-lg text-[10px] font-bold transition-colors"
                 >
                     <DollarSign size={10} /> <span className="md:hidden lg:inline">PETTY CASH</span>
+                </button>
+            )}
+            
+            {deferredPrompt && (
+                <button 
+                    onClick={handleInstallClick}
+                    className="w-full flex items-center justify-center gap-2 px-2 py-1.5 bg-indigo-600 text-white hover:bg-indigo-700 rounded-lg text-[10px] font-bold transition-colors"
+                >
+                    <Download size={10} /> <span className="md:hidden lg:inline">INSTALL APP</span>
                 </button>
             )}
         </div>

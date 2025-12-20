@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { useCafe, TENANTS } from '../context/CafeContext.tsx';
-import { Coffee, ArrowRight, Loader2, Mail, Lock, User, Store, ShieldCheck, AlertCircle, Wand2, CheckCircle2 } from 'lucide-react';
+import { Coffee, ArrowRight, Loader2, Mail, Lock, User, Store, ShieldCheck, AlertCircle, Wand2, CheckCircle2, Leaf, Flame } from 'lucide-react';
 import { TenantId, UserRole } from '../types.ts';
 
 export const Login: React.FC = () => {
@@ -53,11 +53,12 @@ export const Login: React.FC = () => {
     }
   };
 
-  const handleDemoLogin = async () => {
-      setEmail('demo@verve.com');
+  const handleDemoLogin = async (tenant: 'buzz' | 'hnt') => {
+      const demoEmail = tenant === 'hnt' ? 'hnt@verve.com' : 'demo@verve.com';
+      setEmail(demoEmail);
       setPassword('password');
       try {
-          await login('demo@verve.com', 'password');
+          await login(demoEmail, 'password');
       } catch (err: any) {
           setError("Demo login failed: " + err.message);
       }
@@ -92,7 +93,7 @@ export const Login: React.FC = () => {
 
           <div className="relative z-10 flex justify-between items-end border-t border-white/10 pt-6 mt-8">
             <div className="text-xs text-gray-500 font-mono">
-                v2.5.0 (Stable Release)<br/>
+                v3.0.0 (Production Ready)<br/>
                 © {new Date().getFullYear()} Verve Systems Inc.
             </div>
           </div>
@@ -100,7 +101,7 @@ export const Login: React.FC = () => {
 
         <div className="md:w-7/12 p-8 md:p-16 flex flex-col justify-center bg-white relative">
             <div className="max-w-md mx-auto w-full">
-                <div className="mb-10">
+                <div className="mb-8">
                     <h2 className="text-3xl font-bold text-gray-900 mb-2">{isLoginMode ? 'Welcome Back' : 'Start Your Trial'}</h2>
                     <p className="text-gray-500">
                         {isLoginMode ? 'Enter your credentials to access the workspace.' : 'Setup your modern cafe in less than 2 minutes.'}
@@ -203,17 +204,28 @@ export const Login: React.FC = () => {
                     </button>
                 </form>
 
-                <div className="mt-8 pt-8 border-t border-gray-100 text-center space-y-6">
+                <div className="mt-8 pt-8 border-t border-gray-100 text-center space-y-4">
                     {isLoginMode && (
-                        <button 
-                            onClick={handleDemoLogin} 
-                            className="w-full py-3 bg-gradient-to-r from-indigo-50 to-purple-50 text-indigo-700 rounded-xl text-sm font-bold hover:from-indigo-100 hover:to-purple-100 transition-all flex items-center justify-center gap-2 border border-indigo-100 dashed"
-                        >
-                            <Wand2 size={16} /> Instant Demo Login
-                        </button>
+                        <div className="space-y-3">
+                            <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Instant Demo Access</p>
+                            <div className="grid grid-cols-2 gap-3">
+                                <button 
+                                    onClick={() => handleDemoLogin('buzz')} 
+                                    className="py-3 bg-orange-50 text-orange-700 border border-orange-100 rounded-xl text-xs font-bold hover:bg-orange-100 transition-all flex items-center justify-center gap-2"
+                                >
+                                    <Flame size={14} className="text-orange-500" /> Buzz Café
+                                </button>
+                                <button 
+                                    onClick={() => handleDemoLogin('hnt')} 
+                                    className="py-3 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-xl text-xs font-bold hover:bg-emerald-100 transition-all flex items-center justify-center gap-2"
+                                >
+                                    <Leaf size={14} className="text-emerald-500" /> Hunger N Thirst
+                                </button>
+                            </div>
+                        </div>
                     )}
 
-                    <p className="text-sm text-gray-500 font-medium">
+                    <p className="text-sm text-gray-500 font-medium pt-2">
                         {isLoginMode ? "Don't have an account?" : "Already have an account?"}
                         <button 
                             onClick={toggleMode} 

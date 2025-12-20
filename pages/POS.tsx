@@ -226,7 +226,7 @@ export const POS: React.FC = () => {
             </div>
             <div className="p-6 bg-gray-50 border-t border-gray-200 space-y-4 mt-auto">
                 <div className="flex justify-between text-xl font-black text-gray-900 pt-2 border-t border-gray-200"><span>Total</span><span>₹{finalTotal}</span></div>
-                <button type="button" onClick={handleCheckoutClick} disabled={cart.length === 0 || isSubmitting} className={`w-full py-4 rounded-xl font-black text-white shadow-lg text-lg flex items-center justify-center gap-3 transition-all ${cart.length === 0 || isSubmitting ? 'bg-gray-300' : (activeShift ? theme.bg : 'bg-emerald-600')}`}>
+                <button type="button" onClick={handleCheckoutClick} disabled={cart.length === 0 || isSubmitting} className={`w-full py-4 rounded-xl font-black text-white shadow-lg text-lg flex items-center justify-center gap-3 transition-all ${cart.length === 0 || isSubmitting ? 'bg-gray-300' : (activeShift ? theme.bg : 'bg-gray-900')}`}>
                     {isSubmitting ? <Loader2 className="animate-spin" size={24} /> : !activeShift ? <><Lock size={20} /> Open Register To Sell</> : <>Checkout <ChevronRight size={20} /></>}
                 </button>
             </div>

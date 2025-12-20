@@ -16,6 +16,15 @@ const DEMO_USER: User = {
     token: 'demo-token-123'
 };
 
+const DEMO_USER_HNT: User = {
+    id: 'demo-owner-hnt',
+    email: 'hnt@verve.com',
+    name: 'HnT Owner',
+    role: 'owner',
+    tenantId: 'hnt',
+    token: 'demo-token-hnt'
+};
+
 export const authService = {
   login: async ({ email, password }: AuthCredentials): Promise<User> => {
     try {
@@ -25,9 +34,16 @@ export const authService = {
         localStorage.removeItem('verve_demo_session');
         return mapSupabaseUser(data.user);
     } catch (error: any) {
-        if (email.trim().toLowerCase() === 'demo@verve.com' && password === 'password') {
-            localStorage.setItem('verve_demo_session', JSON.stringify(DEMO_USER));
-            return DEMO_USER;
+        // Fallback for Demo Users in Local/Offline Mode
+        if (password === 'password') {
+            if (email.trim().toLowerCase() === 'demo@verve.com') {
+                localStorage.setItem('verve_demo_session', JSON.stringify(DEMO_USER));
+                return DEMO_USER;
+            }
+            if (email.trim().toLowerCase() === 'hnt@verve.com') {
+                localStorage.setItem('verve_demo_session', JSON.stringify(DEMO_USER_HNT));
+                return DEMO_USER_HNT;
+            }
         }
         throw error;
     }

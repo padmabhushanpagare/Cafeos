@@ -23,7 +23,17 @@ export const usePOS = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
-  const [activeBrand, setActiveBrand] = useState<'hnt' | 'mmb'>('hnt');
+  
+  // Persist Active Brand
+  const [activeBrand, setActiveBrandState] = useState<'hnt' | 'mmb'>(() => {
+      return (localStorage.getItem('verve_pos_brand') as 'hnt' | 'mmb') || 'hnt';
+  });
+
+  const setActiveBrand = (brand: 'hnt' | 'mmb') => {
+      setActiveBrandState(brand);
+      localStorage.setItem('verve_pos_brand', brand);
+  };
+
   const [customizingItem, setCustomizingItem] = useState<MenuItem | null>(null);
   const [selectedModifiers, setSelectedModifiers] = useState<Modifier[]>([]);
   const [itemNote, setItemNote] = useState('');

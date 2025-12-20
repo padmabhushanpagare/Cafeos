@@ -1,6 +1,6 @@
 
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { SEED_MENU, SEED_INVENTORY, SEED_EMPLOYEES } from './db.ts';
+import { SEED_MENU, SEED_INVENTORY, SEED_EMPLOYEES, SEED_CUSTOMERS } from './db.ts';
 
 // Helper to safely get Env Vars in both Vite and CRA environments
 const getEnv = (key: string) => {
@@ -122,7 +122,16 @@ function createMockClient() {
                 hourly_rate: e.hourlyRate,
                 is_clocked_in: e.isClockedIn
             })),
-            customers: [],
+            customers: SEED_CUSTOMERS.map(c => ({
+                id: c.id,
+                tenant_id: c.tenantId,
+                name: c.name,
+                phone: c.phone,
+                total_visits: c.totalVisits,
+                total_spent: c.totalSpent,
+                last_visit: c.lastVisit,
+                loyalty_points: c.loyaltyPoints
+            })),
             orders: [],
             shifts: [],
             reservations: [],
@@ -319,6 +328,17 @@ function createMockClient() {
       },
       removeChannel: () => {},
       storage: { from: () => ({ upload: () => Promise.resolve({ data: { path: 'mock' }, error: null }), getPublicUrl: () => ({ data: { publicUrl: 'https://placehold.co/400' } }) }) },
-      auth: { getSession: () => Promise.resolve({ data: { session: getSession() ? { user: getSession() } : null }, error: null }), signInWithPassword: ({ email }: any) => { const user = { id: 'mock', email, user_metadata: { name: 'Demo', role: 'owner', tenantId: 'buzz' } }; saveSession(user); return Promise.resolve({ data: { user }, error: null }); }, signUp: ({ email, options }: any) => { const user = { id: 'mock', email, user_metadata: options.data }; saveSession(user); return Promise.resolve({ data: { user }, error: null }); }, signOut: () => { clearSession(); return Promise.resolve({ error: null }); }, onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }) }
+      auth: { 
+          getSession: () => Promise.resolve({ data: { session: getSession() ? { user: getSession() } : null }, error: null }), 
+          signInWithPassword: ({ email }: any) => { 
+              const tenantId = email.includes('hnt') ? 'hnt' : 'buzz';
+              const user = { id: 'mock', email, user_metadata: { name: 'Demo', role: 'owner', tenantId } }; 
+              saveSession(user); 
+              return Promise.resolve({ data: { user }, error: null }); 
+          }, 
+          signUp: ({ email, options }: any) => { const user = { id: 'mock', email, user_metadata: options.data }; saveSession(user); return Promise.resolve({ data: { user }, error: null }); }, 
+          signOut: () => { clearSession(); return Promise.resolve({ error: null }); }, 
+          onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }) 
+      }
     } as unknown as SupabaseClient;
 }

@@ -201,7 +201,7 @@ const createOrderLegacy = async (tenantId: string, orderItems: OrderItem[], dbOr
             throw orderError;
         }
     } catch (e: any) {
-        // Catch network errors (Failed to fetch) or DB missing errors and fallback to local
+        // Double check for the 42P01 code which sometimes comes wrapped
         if (e.code === '42P01' || e.code === 'OFFLINE_MODE' || 
             e.message?.includes('relation "public.orders" does not exist') ||
             e.message?.includes('Failed to fetch') || 

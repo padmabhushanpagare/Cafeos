@@ -1,4 +1,3 @@
-
 import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
 import { MenuItem, Order, AppView, Tenant, User, UserRole, InventoryItem, Customer, TenantId, PaymentMethod, OrderType, OrderSource, InventoryLog, SignupCredentials, Shift, Reservation, Employee, TimeEntry } from '../types.ts';
 import { authService, TENANTS } from '../services/auth.ts';
@@ -135,14 +134,17 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   // --- HEALTH CHECK / RECONNECT ---
   const checkConnection = async () => {
-      if (!isConfigured()) return;
+      if (!isConfigured()) {
+          setDbConnectionStatus('disconnected');
+          return;
+      }
       try {
-          const { error } = await supabase.from('menu_items').select('count', { count: 'exact', head: true });
-          if (error && error.message !== 'JSON object requested, multiple (or no) rows returned') {
-              setDbConnectionStatus('disconnected');
-          } else {
-              setDbConnectionStatus('connected');
-          }
+          // Add a 5-second timeout to prevent hanging
+          const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), 5000));
+          const queryPromise = supabase.from('menu_items').select('count', { count: 'exact', head: true });
+          
+          await Promise.race([queryPromise, timeoutPromise]);
+          setDbConnectionStatus('connected');
       } catch (e) {
           setDbConnectionStatus('disconnected');
       }
@@ -243,8 +245,9 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             setOrdersPage(0);
             setHasMoreOrders(true);
 
-            // Fetch in parallel for speed
-            const [fetchedMenu, fetchedOrders, fetchedInventory, fetchedCustomers, fetchedLogs, fetchedShift, fetchedReservations, fetchedEmployees, fetchedTimeEntries] = await Promise.all([
+            // Use Promise.allSettled to allow partial data loading
+            // This ensures the app works even if one table (e.g. logs) fails to load
+            const results = await Promise.allSettled([
                 api.getMenu(currentTenant.id),
                 api.getOrders(currentTenant.id, 0, 50),
                 api.getInventory(currentTenant.id),
@@ -256,15 +259,21 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 api.getTimeEntries(currentTenant.id)
             ]);
             
-            setMenu(fetchedMenu);
-            setOrders(fetchedOrders);
-            setInventory(fetchedInventory);
-            setCustomers(fetchedCustomers);
-            setInventoryLogs(fetchedLogs);
-            setActiveShift(fetchedShift);
-            setReservations(fetchedReservations);
-            setEmployees(fetchedEmployees);
-            setTimeEntries(fetchedTimeEntries);
+            // Helper to safely extract data
+            const getResult = <T,>(result: PromiseSettledResult<T>, defaultVal: T): T => {
+                return result.status === 'fulfilled' ? result.value : defaultVal;
+            };
+
+            setMenu(getResult(results[0], []));
+            setOrders(getResult(results[1], []));
+            setInventory(getResult(results[2], []));
+            setCustomers(getResult(results[3], []));
+            setInventoryLogs(getResult(results[4], []));
+            setActiveShift(getResult(results[5], null));
+            setReservations(getResult(results[6], []));
+            setEmployees(getResult(results[7], []));
+            setTimeEntries(getResult(results[8], []));
+
         } catch (e) {
             console.error("Failed to fetch tenant data", e);
         } finally {

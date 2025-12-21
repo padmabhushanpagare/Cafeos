@@ -9,7 +9,7 @@ const getEnv = (key: string): string | undefined => {
         return (window as any).process.env[key];
     }
     
-    // 2. Try Vite's import.meta
+    // 2. Try Vite's import.meta.env
     try {
         // @ts-ignore
         if (typeof import.meta !== 'undefined' && import.meta.env) {
@@ -22,7 +22,7 @@ const getEnv = (key: string): string | undefined => {
 };
 
 export const initMonitoring = () => {
-    const dsn = getEnv('VITE_SENTRY_DSN');
+    const dsn = getEnv('SENTRY_DSN'); // Checking safe key
     const mode = getEnv('MODE') || 'development';
     
     if (dsn && !isInitialized) {

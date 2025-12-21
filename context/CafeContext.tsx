@@ -3,11 +3,12 @@ import React, { createContext, useContext, useState, useEffect, ReactNode, useRe
 import { MenuItem, Order, AppView, Tenant, User, UserRole, InventoryItem, Customer, TenantId, PaymentMethod, OrderType, OrderSource, InventoryLog, SignupCredentials, Shift, Reservation, Employee, TimeEntry } from '../types.ts';
 import { authService, TENANTS } from '../services/auth.ts';
 import { api } from '../services/api.ts';
-import { supabase } from '../services/supabase.ts';
+import { supabase, isConfigured } from '../services/supabase.ts';
 import { logger } from '../utils/logger.ts';
 import * as OrderService from '../services/modules/orderService.ts';
 import { RealtimeChannel } from '@supabase/supabase-js';
 
+// ... (Existing Interfaces) ...
 interface CafeContextType {
   // Auth
   currentUser: User | null;
@@ -132,57 +133,75 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   }, [currentView]);
 
+  // --- HEALTH CHECK / RECONNECT ---
+  const checkConnection = async () => {
+      if (!isConfigured()) return;
+      try {
+          const { error } = await supabase.from('menu_items').select('count', { count: 'exact', head: true });
+          if (error && error.message !== 'JSON object requested, multiple (or no) rows returned') {
+              setDbConnectionStatus('disconnected');
+          } else {
+              setDbConnectionStatus('connected');
+          }
+      } catch (e) {
+          setDbConnectionStatus('disconnected');
+      }
+  };
+
+  useEffect(() => {
+      const interval = setInterval(checkConnection, 30000); // Check every 30s
+      window.addEventListener('online', checkConnection);
+      return () => {
+          clearInterval(interval);
+          window.removeEventListener('online', checkConnection);
+      };
+  }, []);
+
   // --- AUTH INITIALIZATION ---
   useEffect(() => {
     let mounted = true;
+    let authListener: any = null;
     
-    // Safety Timeout: Force app to load if auth hangs for more than 2.5 seconds
-    const safetyTimeout = setTimeout(() => {
-        if (mounted && isLoading) {
-            console.warn("Auth initialization timed out. Forcing offline mode.");
-            setIsLoading(false);
+    const init = async () => {
+        // 1. Connection Check
+        if (!isConfigured()) {
+            if (mounted) {
+                setDbConnectionStatus('disconnected');
+                setIsLoading(false);
+            }
+            return;
         }
-    }, 2500);
 
-    const initAuth = async () => {
         try {
+            await checkConnection(); // Initial check
+
+            // 2. Load Session
             const user = await authService.getCurrentSession();
             if (mounted) handleUserSession(user);
+
+            // 3. Setup Listener
+            const { data } = supabase.auth.onAuthStateChange(async (_event, session) => {
+                if (!mounted) return;
+                if (session?.user) {
+                    const user = await authService.getCurrentSession();
+                    handleUserSession(user);
+                } else {
+                    handleUserSession(null);
+                }
+            });
+            authListener = data.subscription;
+
         } catch (e) {
-            console.error("Auth initialization failed:", e);
-            if (mounted) handleUserSession(null);
-        } finally {
-            if (mounted) {
-                setIsLoading(false);
-                clearTimeout(safetyTimeout);
-            }
+            console.error("Initialization Failed:", e);
+            if(mounted) setIsLoading(false);
         }
     };
-    initAuth();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
-        if (!mounted) return;
-        if (session?.user) {
-            const user = await authService.getCurrentSession();
-            handleUserSession(user);
-        } else {
-            const localUser = await authService.getCurrentSession();
-            if (!localUser) handleUserSession(null);
-        }
-    });
-
-    supabase.from('menu_items').select('count', { count: 'exact', head: true })
-      .then(({ error }) => {
-          if(mounted) setDbConnectionStatus(error && error.message !== 'JSON object requested, multiple (or no) rows returned' ? 'disconnected' : 'connected');
-      })
-      .catch(() => {
-          if(mounted) setDbConnectionStatus('disconnected');
-      });
+    init();
 
     return () => { 
         mounted = false;
-        clearTimeout(safetyTimeout);
-        subscription.unsubscribe(); 
+        if (authListener) authListener.unsubscribe();
     };
   }, []);
 
@@ -224,6 +243,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             setOrdersPage(0);
             setHasMoreOrders(true);
 
+            // Fetch in parallel for speed
             const [fetchedMenu, fetchedOrders, fetchedInventory, fetchedCustomers, fetchedLogs, fetchedShift, fetchedReservations, fetchedEmployees, fetchedTimeEntries] = await Promise.all([
                 api.getMenu(currentTenant.id),
                 api.getOrders(currentTenant.id, 0, 50),
@@ -300,6 +320,9 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         .subscribe((status) => {
             if (status === 'SUBSCRIBED') {
                 logger.success("REALTIME", "Connected to Live Engine");
+                setDbConnectionStatus('connected');
+            } else {
+                setDbConnectionStatus('disconnected');
             }
         });
 

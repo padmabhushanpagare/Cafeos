@@ -1,19 +1,27 @@
 
 let audioCtx: AudioContext | null = null;
 
-const initAudio = () => {
+export const initAudio = () => {
     if (!audioCtx) {
         audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
     }
-    if (audioCtx.state === 'suspended') {
-        audioCtx.resume();
-    }
     return audioCtx;
+};
+
+// Must be called from a user interaction event (click/touchstart)
+export const unlockAudio = () => {
+    const ctx = initAudio();
+    if (ctx.state === 'suspended') {
+        ctx.resume();
+    }
 };
 
 export const playSound = (type: 'beep' | 'ding') => {
     try {
         const ctx = initAudio();
+        // If suspended, we can't play until user interaction resumes it
+        if (ctx.state === 'suspended') return;
+
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         

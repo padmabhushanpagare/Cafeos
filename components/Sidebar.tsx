@@ -179,11 +179,11 @@ export const Sidebar: React.FC = () => {
         <div className="mb-4 px-1 space-y-2">
             <div className="flex justify-between items-center flex-wrap gap-2">
                  {dbConnectionStatus === 'connected' ? (
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-green-400 bg-green-900/30 px-2 py-1 rounded-full border border-green-800/50">
+                    <div title="Connected to Production DB" className="flex items-center gap-1.5 text-[10px] font-bold text-green-400 bg-green-900/30 px-2 py-1 rounded-full border border-green-800/50 cursor-help">
                         <Cloud size={10} /> <span className="block md:hidden lg:inline">CLOUD</span>
                     </div>
                 ) : (
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-amber-400 bg-amber-900/30 px-2 py-1 rounded-full border border-amber-800/50">
+                    <div title="Offline Demo Mode. Data stored locally." className="flex items-center gap-1.5 text-[10px] font-bold text-amber-400 bg-amber-900/30 px-2 py-1 rounded-full border border-amber-800/50 cursor-help">
                         <CloudOff size={10} /> <span className="block md:hidden lg:inline">DEMO</span>
                     </div>
                 )}

@@ -10,328 +10,188 @@ const generateReceiptHTML = (data: Order | Order[] | any, type: PrintType, tenan
     const isZReport = type === 'z-report';
     const isConsolidated = type === 'consolidated-bill';
     
-    // Z-Report Handling
+    // CSS optimized for 80mm Thermal Printers
+    // 72mm printable width is standard for 80mm paper
+    const css = `
+        @page { margin: 0; size: 80mm auto; }
+        body { 
+            font-family: 'Courier New', monospace; 
+            width: 72mm; 
+            margin: 0 auto; 
+            padding: 5px 0; 
+            color: black; 
+            background: white; 
+            font-weight: 600;
+        }
+        .text-center { text-align: center; }
+        .text-right { text-align: right; }
+        .text-left { text-align: left; }
+        .font-bold { font-weight: bold; }
+        .text-xl { font-size: 18px; }
+        .text-lg { font-size: 16px; }
+        .text-md { font-size: 14px; }
+        .text-sm { font-size: 12px; }
+        .text-xs { font-size: 10px; }
+        
+        .divider { border-bottom: 1px dashed black; margin: 8px 0; }
+        .divider-bold { border-bottom: 2px solid black; margin: 8px 0; }
+        
+        .flex { display: flex; justify-content: space-between; align-items: flex-start; }
+        .item-row { display: flex; margin-bottom: 6px; font-size: 12px; }
+        .qty { width: 20px; font-weight: bold; font-size: 14px; }
+        .name { flex: 1; padding-right: 5px; overflow-wrap: break-word; }
+        .price { width: 45px; text-align: right; }
+        
+        .mods { font-size: 10px; margin-left: 20px; display: block; font-weight: normal; }
+        .note { font-size: 12px; font-weight: bold; display: block; margin-top: 2px; text-transform: uppercase; background: black; color: white; padding: 1px 4px; border-radius: 2px; width: fit-content;}
+        
+        .cut-line { margin-top: 20px; border-top: 1px dotted #ccc; text-align: center; font-size: 10px; padding-top: 5px; }
+    `;
+
+    // Z-Report
     if (isZReport) {
         const report = data as Shift & { totalSales: number, orderCount: number, totalExpenses: number };
-        
         return `
-        <html>
-        <head>
-            <title>Z-Report</title>
-            <style>
-                @page { margin: 0; size: 80mm auto; }
-                body { font-family: 'Courier New', monospace; width: 72mm; margin: 0 auto; padding: 5px; color: black; background: white; }
-                .text-center { text-align: center; }
-                .font-bold { font-weight: bold; }
-                .text-xl { font-size: 18px; }
-                .border-b { border-bottom: 1px dashed black; }
-                .flex { display: flex; justify-content: space-between; margin: 5px 0; font-size: 12px; }
-            </style>
-        </head>
-        <body>
+        <html><head><title>Z-Report</title><style>${css}</style></head><body>
             <div class="text-center">
-                <div class="font-bold text-xl">${tenant?.name || 'VERVE CAFE'}</div>
-                <div style="font-size:10px;">END OF DAY REPORT (Z)</div>
-                <div class="border-b" style="margin: 10px 0;"></div>
-                
-                <div style="text-align:left; font-size:12px;">
-                    <div>Shift ID: #${report.id.slice(0, 6)}</div>
-                    <div>Opened: ${new Date(report.startTime).toLocaleTimeString()}</div>
-                    <div>Closed: ${new Date(report.endTime!).toLocaleTimeString()}</div>
-                    <div>Staff: ${report.openedBy}</div>
+                <div class="font-bold text-xl">${tenant?.name.toUpperCase()}</div>
+                <div class="text-sm">Z-REPORT (END OF SHIFT)</div>
+                <div class="divider-bold"></div>
+                <div class="text-left text-sm">
+                    <div>SHIFT: #${report.id.slice(-6).toUpperCase()}</div>
+                    <div>OP: ${report.openedBy.toUpperCase()}</div>
+                    <div>IN: ${new Date(report.startTime).toLocaleTimeString()}</div>
+                    <div>OUT: ${new Date(report.endTime!).toLocaleTimeString()}</div>
                 </div>
-                
-                <div class="border-b" style="margin: 10px 0;"></div>
-                
-                <div class="flex"><span>Opening Float</span><span>${formatCurrency(report.openingFloat)}</span></div>
-                <div class="flex"><span>Cash Sales</span><span>${formatCurrency(report.cashSales)}</span></div>
-                ${report.totalExpenses > 0 ? `<div class="flex"><span>Less Expenses</span><span>-${formatCurrency(report.totalExpenses)}</span></div>` : ''}
-                <div class="flex" style="font-weight:bold;"><span>Expected Cash</span><span>${formatCurrency(report.expectedCash)}</span></div>
-                <div class="flex"><span>Actual Cash</span><span>${formatCurrency(report.actualCash!)}</span></div>
-                
-                <div class="border-b" style="margin: 5px 0;"></div>
-                
-                <div class="flex" style="font-size:14px; font-weight:bold;">
-                    <span>VARIANCE</span>
-                    <span>${formatCurrency(report.variance!)}</span>
+                <div class="divider"></div>
+                <div class="flex text-sm"><span>FLOAT</span><span>${formatCurrency(report.openingFloat)}</span></div>
+                <div class="flex text-sm"><span>CASH SALES</span><span>${formatCurrency(report.cashSales)}</span></div>
+                ${report.totalExpenses > 0 ? `<div class="flex text-sm"><span>EXPENSES</span><span>-${formatCurrency(report.totalExpenses)}</span></div>` : ''}
+                <div class="divider"></div>
+                <div class="flex text-md font-bold"><span>EXPECTED</span><span>${formatCurrency(report.expectedCash)}</span></div>
+                <div class="flex text-md"><span>ACTUAL</span><span>${formatCurrency(report.actualCash!)}</span></div>
+                <div class="divider"></div>
+                <div class="flex text-lg font-bold"><span>VARIANCE</span><span>${formatCurrency(report.variance!)}</span></div>
+                <div class="divider-bold"></div>
+                <div class="text-center text-xs">
+                    TOTAL ORDERS: ${report.orderCount}<br/>
+                    GROSS REVENUE: ${formatCurrency(report.totalSales)}
                 </div>
-                
-                <div class="border-b" style="margin: 10px 0;"></div>
-                
-                <div class="flex"><span>Total Sales (All Methods)</span><span>${formatCurrency(report.totalSales)}</span></div>
-                <div class="flex"><span>Total Orders</span><span>${report.orderCount}</span></div>
-                
-                <div style="margin-top:20px; font-size:10px;">Generated by Verve OS</div>
+                <div class="cut-line">--- CUT HERE ---</div>
             </div>
-        </body>
-        </html>
-        `;
+        </body></html>`;
     }
 
-    // Consolidated Bill Handling
+    // Standard Receipts
+    const order = isConsolidated ? (data as Order[])[0] : (data as Order);
+    const date = new Date().toLocaleString('en-IN');
+    
+    // Item aggregation logic
+    let itemsToPrint: OrderItem[] = [];
+    let grandTotal = 0;
+    
     if (isConsolidated) {
         const orders = data as Order[];
-        if (orders.length === 0) return null;
-        
-        const firstOrder = orders[0];
-        const date = new Date().toLocaleString();
-        
-        // Aggregate Items
-        const mergedItems: OrderItem[] = [];
-        let grandTotal = 0;
-        let totalDiscount = 0;
-
         orders.forEach(o => {
             o.items.forEach(item => {
-                // Check if exact item exists to merge qty
-                const existing = mergedItems.find(m => m.name === item.name && JSON.stringify(m.modifiers) === JSON.stringify(item.modifiers));
-                if (existing) {
-                    existing.quantity += item.quantity;
-                } else {
-                    mergedItems.push({ ...item }); // Clone
-                }
+                const existing = itemsToPrint.find(m => m.name === item.name && JSON.stringify(m.modifiers) === JSON.stringify(item.modifiers));
+                if (existing) existing.quantity += item.quantity;
+                else itemsToPrint.push({ ...item });
             });
-            
-            // Calculate Total
             grandTotal += o.total;
-            if (o.discount) {
-               if(o.discount.type === 'fixed') totalDiscount += o.discount.value;
-               else totalDiscount += (o.total / (1 - o.discount.value/100)) * (o.discount.value/100); 
-            }
         });
-        
-        const tax = grandTotal * 0.05;
-        const totalPayable = grandTotal + tax;
-
-        return `
-        <html>
-        <head>
-            <title>Consolidated Bill</title>
-            <style>
-                @page { margin: 0; size: 80mm auto; }
-                body { font-family: 'Courier New', monospace; width: 72mm; margin: 0 auto; padding: 5px; color: black; background: white; }
-                .text-center { text-align: center; }
-                .text-right { text-align: right; }
-                .font-bold { font-weight: bold; }
-                .text-xl { font-size: 18px; }
-                .text-lg { font-size: 16px; }
-                .border-b { border-bottom: 1px dashed black; }
-                .border-t { border-top: 1px dashed black; }
-                .flex { display: flex; justify-content: space-between; margin: 4px 0; font-size: 12px;}
-                .item-row { display: flex; margin-bottom: 4px; font-size: 12px; }
-                .qty { width: 25px; font-weight: bold; }
-                .name { flex: 1; }
-                .price { width: 40px; text-align: right; }
-            </style>
-        </head>
-        <body>
-            <div class="text-center">
-                <div class="font-bold text-xl">${tenant?.name || 'VERVE CAFE'}</div>
-                <div style="font-size:10px;">TABLE BILL</div>
-                <div class="border-b" style="margin: 10px 0;"></div>
-                
-                <div class="flex">
-                    <span>Date: ${date}</span>
-                    <span class="font-bold">Table: ${firstOrder.tableId}</span>
-                </div>
-            </div>
-
-            <div class="border-b" style="margin: 10px 0;"></div>
-
-            <!-- ITEMS -->
-            <div>
-                ${mergedItems.map(item => `
-                    <div class="item-row">
-                        <div class="qty">${item.quantity}</div>
-                        <div class="name">
-                            <div>${item.name}</div>
-                            ${item.modifiers && item.modifiers.length > 0 ? `<div style="font-size:10px;">(${item.modifiers.map(m => m.name).join(', ')})</div>` : ''}
-                        </div>
-                        <div class="price">${formatCurrency((item.price + (item.modifiers?.reduce((s,m)=>s+m.price,0)||0)) * item.quantity)}</div>
-                    </div>
-                `).join('')}
-            </div>
-
-            <div class="border-t" style="margin: 10px 0;"></div>
-
-            <div class="flex"><span>Subtotal</span><span>${formatCurrency(grandTotal)}</span></div>
-            ${totalDiscount > 0 ? `<div class="flex"><span>Discount</span><span>-${formatCurrency(totalDiscount)}</span></div>` : ''}
-            <div class="flex"><span>Tax (5%)</span><span>${formatCurrency(tax)}</span></div>
-            
-            <div class="border-t" style="margin: 5px 0;"></div>
-            
-            <div class="flex" style="font-size:16px; font-weight:bold;">
-                <span>TOTAL</span>
-                <span>${formatCurrency(totalPayable)}</span>
-            </div>
-
-            <div class="text-center" style="margin-top:20px; font-size:10px;">
-                Thank you for visiting!
-            </div>
-        </body>
-        </html>
-        `;
-    }
-
-    // Standard Order Receipt / KOT
-    const order = data as Order;
-    const title = type === 'bill' 
-        ? 'TAX INVOICE' 
-        : (type === 'kot-bar' ? 'BAR TICKET' : (type === 'kot-kitchen' ? 'KITCHEN TICKET' : 'KOT'));
-
-    // Filter Items
-    let itemsToPrint = order.items;
-    if (type === 'kot-bar') {
-        itemsToPrint = order.items.filter(i => ['coffee', 'tea', 'beverage'].includes(i.category));
-    } else if (type === 'kot-kitchen') {
-        itemsToPrint = order.items.filter(i => !['coffee', 'tea', 'beverage'].includes(i.category));
+        grandTotal = grandTotal * 1.05; // Add tax
+    } else {
+        grandTotal = order.total;
+        if (type === 'kot-bar') itemsToPrint = order.items.filter(i => ['coffee', 'tea', 'beverage', 'pastry'].includes(i.category));
+        else if (type === 'kot-kitchen') itemsToPrint = order.items.filter(i => !['coffee', 'tea', 'beverage', 'pastry'].includes(i.category));
+        else itemsToPrint = order.items;
     }
 
     if (itemsToPrint.length === 0) return null;
 
-    const date = new Date(order.timestamp).toLocaleString();
-    
-    // Calculations
-    let finalTotal = order.total;
-    let discountAmount = 0;
-    let redeemedPoints = 0;
-
-    if (order.discount) {
-        if (order.discount.type === 'percent') {
-            discountAmount = order.total * (order.discount.value / 100);
-        } else {
-            discountAmount = order.discount.value;
-        }
-        // Logic to detect if discount was points (simple heuristic or passed data)
-        if (order.discount.value > 0 && order.pointsRedeemed && order.pointsRedeemed > 0) {
-            redeemedPoints = order.pointsRedeemed;
-        }
-        finalTotal = order.total - discountAmount;
-    }
-    const tax = finalTotal * 0.05; // 5% flat
-    const grandTotal = finalTotal + tax;
+    const title = type === 'bill' || isConsolidated ? 'TAX INVOICE' : 'KITCHEN TICKET';
 
     return `
-    <html>
-    <head>
-        <title>Print ${type}</title>
-        <style>
-            @page { margin: 0; size: 80mm auto; }
-            body { 
-                font-family: 'Courier New', monospace; 
-                width: 72mm; 
-                margin: 0 auto; 
-                padding: 5px; 
-                color: black; 
-                background: white;
-            }
-            .text-center { text-align: center; }
-            .text-right { text-align: right; }
-            .font-bold { font-weight: bold; }
-            .text-xl { font-size: 18px; }
-            .text-lg { font-size: 16px; }
-            .text-sm { font-size: 12px; }
-            .text-xs { font-size: 10px; }
-            .border-b { border-bottom: 1px dashed black; }
-            .border-t { border-top: 1px dashed black; }
-            .my-2 { margin-top: 8px; margin-bottom: 8px; }
-            .py-1 { padding-top: 4px; padding-bottom: 4px; }
-            .flex { display: flex; justify-content: space-between; }
-            .item-row { display: flex; margin-bottom: 4px; font-size: 12px; }
-            .qty { width: 25px; font-weight: bold; font-size: 14px; }
-            .name { flex: 1; }
-            .price { width: 40px; text-align: right; }
-            .mods { font-size: 10px; margin-left: 25px; }
-            .note { font-size: 10px; font-weight: bold; margin-left: 25px; border: 1px solid black; display: inline-block; padding: 0 2px; }
-            .logo-placeholder { text-align: center; margin-bottom: 10px; font-weight: bold; border: 2px solid black; padding: 5px; font-size: 20px;}
-        </style>
-    </head>
-    <body>
+    <html><head><title>${title}</title><style>${css}</style></head><body>
         <div class="text-center">
-            ${!isKOT ? `<div class="logo-placeholder">${tenant?.name.charAt(0)}</div>` : ''}
-            <div class="font-bold text-xl">${tenant?.name || 'VERVE CAFE'}</div>
-            ${!isKOT ? '<div class="text-xs">Nashik, MH - 422005</div>' : ''}
-            <div class="my-2 border-b"></div>
+            ${!isKOT ? `<div class="font-bold text-xl">${tenant?.name.toUpperCase()}</div>` : ''}
+            <div class="text-lg font-bold" style="border: 2px solid black; padding: 2px; margin: 5px 0; display: inline-block;">${title}</div>
             
-            <div class="font-bold text-lg border-b" style="display:inline-block; border-bottom: 2px solid black; margin-bottom: 5px;">${title}</div>
+            ${(order.orderSource && order.orderSource !== 'direct') ? `<div class="text-md font-bold uppercase">VIA ${order.orderSource}</div>` : ''}
             
-            ${order.orderSource && order.orderSource !== 'direct' ? `<div style="font-weight:bold; font-size:14px; margin-top:2px;">${order.orderSource.toUpperCase()} ORDER</div>` : ''}
-
-            <div class="flex text-sm my-2">
-                <div class="text-left">
-                    <div>Ref: #${order.id.slice(0, 6).toUpperCase()}</div>
-                    <div>${date}</div>
+            <div class="text-left text-sm" style="margin-top: 5px;">
+                <div class="flex">
+                    <span>${new Date().toLocaleDateString()}</span>
+                    <span>${new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span>
                 </div>
-                <div class="text-right">
-                    <div class="font-bold text-lg">${order.orderType === 'dine-in' ? (order.tableId || 'DINE-IN') : order.orderType.toUpperCase()}</div>
-                    <div>${order.customerName}</div>
+                <div class="flex">
+                    <span>ORD: #${order.id.slice(0, 4).toUpperCase()}</span>
+                    <span class="text-lg font-bold">${order.orderType === 'dine-in' ? (order.tableId || 'DINE-IN') : order.orderType.toUpperCase()}</span>
                 </div>
+                ${!isKOT && order.customerName !== 'Guest' ? `<div>CUST: ${order.customerName.toUpperCase()}</div>` : ''}
             </div>
         </div>
 
-        <div class="border-b my-2"></div>
+        <div class="divider-bold"></div>
 
-        <!-- ITEMS -->
-        <div>
+        <div class="items">
             ${itemsToPrint.map(item => `
                 <div class="item-row">
                     <div class="qty">${item.quantity}</div>
                     <div class="name">
-                        <div>${item.name}</div>
-                        ${item.modifiers && item.modifiers.length > 0 ? `<div class="mods">(${item.modifiers.map(m => m.name).join(', ')})</div>` : ''}
-                        ${item.notes ? `<div class="note">* ${item.notes} *</div>` : ''}
+                        ${item.name}
+                        ${item.modifiers?.length ? `<span class="mods">+ ${item.modifiers.map(m => m.name).join(', ')}</span>` : ''}
+                        ${item.notes ? `<span class="note">${item.notes}</span>` : ''}
                     </div>
                     ${!isKOT ? `<div class="price">${formatCurrency((item.price + (item.modifiers?.reduce((s,m)=>s+m.price,0)||0)) * item.quantity)}</div>` : ''}
                 </div>
             `).join('')}
         </div>
 
-        <div class="border-t my-2"></div>
+        <div class="divider"></div>
 
-        <!-- TOTALS (BILL ONLY) -->
         ${!isKOT ? `
-            <div class="text-sm">
-                <div class="flex"><span>Subtotal</span><span>${formatCurrency(order.total)}</span></div>
-                ${discountAmount > 0 ? `<div class="flex"><span>Discount${redeemedPoints > 0 ? ' (Points)' : ''}</span><span>-${formatCurrency(discountAmount)}</span></div>` : ''}
-                <div class="flex"><span>CGST (2.5%)</span><span>${formatCurrency(finalTotal * 0.025)}</span></div>
-                <div class="flex"><span>SGST (2.5%)</span><span>${formatCurrency(finalTotal * 0.025)}</span></div>
-                
-                <div class="flex border-t py-1 my-2 font-bold text-lg">
+            <div class="text-right text-md">
+                ${order.discount ? `<div class="flex"><span>DISCOUNT</span><span>- ${order.discount.type === 'percent' ? order.discount.value + '%' : formatCurrency(order.discount.value)}</span></div>` : ''}
+                <div class="flex text-lg font-bold" style="margin-top: 5px;">
                     <span>TOTAL</span>
-                    <span>${formatCurrency(grandTotal)}</span>
+                    <span>${formatCurrency(Math.round(grandTotal))}</span>
                 </div>
             </div>
             
-            ${order.pointsEarned ? `
-                <div class="border-t my-2 py-1 text-center font-bold text-xs">
-                    LOYALTY POINTS EARNED: ${order.pointsEarned}
-                </div>
-            ` : ''}
-
-            <div class="text-center text-xs my-2">
-                Thank you for visiting!<br>
-                www.verve.com
+            <div class="divider"></div>
+            <div class="text-center text-xs">
+                THANK YOU! VISIT AGAIN.<br/>
+                ${tenant?.id === 'hnt' ? 'Hunger N Thirst' : 'Buzz Cafe'}
             </div>
-        ` : ''}
-    </body>
-    </html>
-    `;
+        ` : `
+            <div class="text-center text-sm font-bold">
+                *** PREPARE NOW ***
+            </div>
+        `}
+        <div class="cut-line">.</div>
+    </body></html>`;
 };
 
 export const printReceipt = (data: Order | Order[] | any, type: PrintType, tenant: Tenant | null) => {
     const html = generateReceiptHTML(data, type, tenant);
     if (!html) return;
 
-    const printWindow = window.open('', '_blank');
+    // Open a minimalist popup for printing
+    const printWindow = window.open('', '_blank', 'width=400,height=600,toolbar=0,location=0,menubar=0');
     if (printWindow) {
         printWindow.document.write(html);
         printWindow.document.close();
         printWindow.focus();
+        
+        // Auto-print after small delay for rendering
         setTimeout(() => {
             printWindow.print();
-            printWindow.close();
-        }, 250);
+            // Optional: Close after print. Some users prefer to keep it open to verify.
+            // printWindow.close(); 
+        }, 500);
     } else {
-        alert("Popup blocked! Please allow popups to print receipts.");
+        alert("Popups are blocked. Please allow popups for this site to print receipts.");
     }
 };

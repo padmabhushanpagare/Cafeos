@@ -1,4 +1,3 @@
-
 import { Order, OrderItem, MenuItem, PaymentMethod, OrderType, OrderSource, TenantId } from '../../types.ts';
 import { supabase } from '../supabase.ts';
 import { restoreInventory, deductInventoryForItems } from './inventoryService.ts';
@@ -194,17 +193,21 @@ const createOrderLegacy = async (tenantId: string, orderItems: OrderItem[], dbOr
     try {
         const { error: orderError } = await supabase.from('orders').insert(dbObject);
         if (orderError) {
-            // FALLBACK: If table missing, return local object so app doesn't crash in demo mode
-            if (orderError.code === '42P01') {
-                logger.warn("DB", "Orders table missing. Using local echo.", dbOrderPayload.id);
+            // FALLBACK: If table missing or Offline (Demo Mode), return local object
+            if (orderError.code === '42P01' || orderError.code === 'OFFLINE_MODE') {
+                logger.warn("DB", `Order storage skipped (${orderError.code}). Using local echo.`, dbOrderPayload.id);
                 return { ...dbOrderPayload, items: orderItems };
             }
             throw orderError;
         }
     } catch (e: any) {
-        // Double check for the 42P01 code which sometimes comes wrapped
-        if (e.code === '42P01' || e.message?.includes('relation "public.orders" does not exist')) {
-             logger.warn("DB", "Orders table missing (caught). Using local echo.", dbOrderPayload.id);
+        // Catch network errors (Failed to fetch) or DB missing errors and fallback to local
+        if (e.code === '42P01' || e.code === 'OFFLINE_MODE' || 
+            e.message?.includes('relation "public.orders" does not exist') ||
+            e.message?.includes('Failed to fetch') || 
+            e.message?.includes('NetworkError')
+        ) {
+             logger.warn("DB", "Orders storage skipped (caught). Using local echo.", dbOrderPayload.id);
              return { ...dbOrderPayload, items: orderItems };
         }
         throw e;
@@ -222,29 +225,29 @@ const createOrderLegacy = async (tenantId: string, orderItems: OrderItem[], dbOr
 
 export const updateOrderStatus = async (orderId: string, status: Order['status']): Promise<void> => {
     const { error } = await supabase.from('orders').update({ status }).eq('id', orderId);
-    if (error && error.code !== '42P01') throw error;
+    if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
 };
 
 export const refundOrder = async (orderId: string): Promise<void> => {
     const { error } = await supabase.from('orders').update({ status: 'refunded' }).eq('id', orderId);
-    if (error && error.code !== '42P01') throw error;
+    if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
 };
 
 export const deleteOrder = async (orderId: string): Promise<void> => {
     const { error } = await supabase.from('orders').delete().eq('id', orderId);
-    if (error && error.code !== '42P01') throw error;
+    if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
 };
 
 export const cancelOrder = async (orderId: string, items: OrderItem[], tenantId: TenantId): Promise<void> => {
     try { await restoreInventory(items, tenantId); } catch (invError) {}
     const { error } = await supabase.from('orders').update({ status: 'cancelled' }).eq('id', orderId);
-    if (error && error.code !== '42P01') throw error;
+    if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
 };
 
 export const remakeOrder = async (orderId: string, items: OrderItem[], tenantId: TenantId): Promise<void> => {
     await deductInventoryForItems(items, tenantId);
     const { error } = await supabase.from('orders').update({ status: 'preparing' }).eq('id', orderId);
-    if (error && error.code !== '42P01') throw error;
+    if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
 };
 
 export const settleTableOrders = async (tenantId: TenantId, tableId: string, paymentMethod: PaymentMethod, orderIds?: string[]): Promise<void> => {
@@ -258,10 +261,10 @@ export const settleTableOrders = async (tenantId: TenantId, tableId: string, pay
     if (orderIds && orderIds.length > 0) query = query.in('id', orderIds);
     const { data: orders, error: fetchError } = await query;
     
-    if (fetchError && fetchError.code === '42P01') return; // Silent fail if no table
+    if (fetchError && (fetchError.code === '42P01' || fetchError.code === 'OFFLINE_MODE')) return; // Silent fail if no table/offline
     
     if (!orders || orders.length === 0) return;
     const ids = orders.map((o: any) => o.id);
     const { error } = await supabase.from('orders').update({ status: 'completed', payment_method: paymentMethod }).in('id', ids);
-    if (error && error.code !== '42P01') throw error;
+    if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
 };

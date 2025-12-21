@@ -65,11 +65,11 @@ export const Login: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center p-4 font-sans text-gray-100">
-      <div className="w-full max-w-6xl h-[800px] bg-black rounded-[40px] shadow-2xl overflow-hidden flex relative border border-white/10">
+    <div className="min-h-[100dvh] bg-[#0a0a0a] flex items-center justify-center lg:p-4 font-sans text-gray-100">
+      <div className="w-full max-w-6xl lg:h-[800px] min-h-[100dvh] lg:min-h-0 bg-black lg:rounded-[40px] shadow-2xl overflow-hidden flex flex-col lg:flex-row relative border border-white/10">
         
-        {/* LEFT PANEL - BRANDING */}
-        <div className="w-1/2 relative hidden lg:flex flex-col justify-between p-16 overflow-hidden">
+        {/* LEFT PANEL - BRANDING (Hidden on Mobile) */}
+        <div className="w-1/2 relative hidden lg:flex flex-col justify-between p-16 overflow-hidden bg-black">
             {/* Ambient Background */}
             <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-indigo-900/40 via-black to-purple-900/20 z-0"></div>
             <div className="absolute -top-[20%] -left-[10%] w-[600px] h-[600px] bg-indigo-600/30 rounded-full blur-[120px] animate-pulse"></div>
@@ -107,9 +107,9 @@ export const Login: React.FC = () => {
         </div>
 
         {/* RIGHT PANEL - LOGIN FORM */}
-        <div className="w-full lg:w-1/2 bg-white text-gray-900 flex flex-col justify-center p-8 md:p-20 relative">
+        <div className="w-full lg:w-1/2 bg-white text-gray-900 flex flex-col justify-center p-8 md:p-20 relative flex-1 h-full">
             <div className="max-w-md mx-auto w-full relative z-10">
-                <div className="mb-10">
+                <div className="mb-10 text-center lg:text-left">
                     <h2 className="text-4xl font-black mb-3 tracking-tight">{isLoginMode ? 'Welcome Back' : 'Get Started'}</h2>
                     <p className="text-gray-500 font-medium">
                         {isLoginMode ? 'Please enter your details.' : 'Create your workspace in seconds.'}

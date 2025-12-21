@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig(({ mode }) => {
   // Safe process shim for specific libraries
-  const env = loadEnv(mode, (process as any).cwd(), '');
+  const env = loadEnv(mode, '.', '');
 
   return {
     plugins: [react()],
@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
       'process.env.API_KEY': JSON.stringify(env.VITE_GEMINI_API_KEY || env.VITE_API_KEY || ''),
       // Define NODE_ENV explicitly
       'process.env.NODE_ENV': JSON.stringify(mode),
-      // DO NOT overwrite 'process.env': {} as it breaks Vercel/System environment access
+      // IMPORTANT: Do NOT overwrite 'process.env': {} as it breaks Vercel/System environment access
     },
     build: {
       outDir: 'dist',

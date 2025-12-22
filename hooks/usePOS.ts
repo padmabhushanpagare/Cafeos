@@ -122,9 +122,10 @@ export const usePOS = () => {
     setIsSubmitting(true);
     try {
         // ROBUSTNESS FIX: Validate selectedCustomer exists in current tenant context
-        // If ID is in local storage but not in valid customers list, it causes Foreign Key violations.
+        // If ID is in local storage but not in valid customers list, it causes Foreign Key violations in Supabase.
         const customerObj = customers.find(c => c.id === selectedCustomer);
         const finalName = customerObj ? customerObj.name : (guestName || 'Guest');
+        // Only pass customerId if we actually found the object, otherwise it's a guest order
         const validCustomerId = customerObj ? selectedCustomer : undefined;
 
         const newOrder = await addOrder(cart, finalName, paymentMethod, orderType, selectedTable, validCustomerId, tenderedAmount, changeDue, orderSource, discount);

@@ -1,4 +1,3 @@
-
 import { Employee, TimeEntry, TenantId } from '../../types';
 import { supabase } from '../supabase';
 import { logger } from '../../utils/logger';
@@ -43,7 +42,8 @@ export const addEmployee = async (employee: Omit<Employee, 'id'>): Promise<Emplo
 
     const { data, error } = await supabase.from('employees').insert(dbEmp).select().single();
     if (error) {
-        if (error.code === '42P01') {
+        // Fallback for offline mode or missing table
+        if (error.code === '42P01' || error.code === 'OFFLINE_MODE') {
              return { ...employee, id: 'local-' + Date.now(), isClockedIn: false };
         }
         throw error;
@@ -64,18 +64,17 @@ export const updateEmployee = async (employee: Employee): Promise<void> => {
         hourly_rate: employee.hourlyRate
     }).eq('id', employee.id);
     
-    if (error && error.code !== '42P01') throw error;
+    if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
 };
 
 export const deleteEmployee = async (id: string): Promise<void> => {
     const { error } = await supabase.from('employees').delete().eq('id', id);
-    if (error && error.code !== '42P01') throw error;
+    if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
 };
 
 // --- TIME CLOCK ---
 
 export const clockIn = async (employee: Employee): Promise<void> => {
-    // Removed local ID check to allow Demo mode clock-ins
     const now = Date.now();
     const { error: entryError } = await supabase.from('time_entries').insert({
         tenant_id: employee.tenantId,
@@ -83,17 +82,17 @@ export const clockIn = async (employee: Employee): Promise<void> => {
         employee_name: employee.name,
         clock_in: now
     });
-    if (entryError && entryError.code !== '42P01') throw entryError;
+    // Ignore offline/missing table errors to allow demo to function
+    if (entryError && entryError.code !== '42P01' && entryError.code !== 'OFFLINE_MODE') throw entryError;
 
     const { error: empError } = await supabase.from('employees').update({
         is_clocked_in: true,
         last_clock_in: now
     }).eq('id', employee.id);
-    if (empError && empError.code !== '42P01') throw empError;
+    if (empError && empError.code !== '42P01' && empError.code !== 'OFFLINE_MODE') throw empError;
 };
 
 export const clockOut = async (employee: Employee): Promise<void> => {
-    // Removed local ID check to allow Demo mode clock-outs
     const now = Date.now();
     const { data: activeEntry } = await supabase
         .from('time_entries')
@@ -110,17 +109,20 @@ export const clockOut = async (employee: Employee): Promise<void> => {
         const hours = duration / 60;
         const earned = hours * employee.hourlyRate;
 
-        await supabase.from('time_entries').update({
+        const { error: updateError } = await supabase.from('time_entries').update({
             clock_out: now,
             duration: Math.round(duration),
             earned: parseFloat(earned.toFixed(2))
         }).eq('id', activeEntry.id);
+        
+        if (updateError && updateError.code !== '42P01' && updateError.code !== 'OFFLINE_MODE') throw updateError;
     }
 
-    await supabase.from('employees').update({
+    const { error: empError } = await supabase.from('employees').update({
         is_clocked_in: false,
         last_clock_in: null
     }).eq('id', employee.id);
+    if (empError && empError.code !== '42P01' && empError.code !== 'OFFLINE_MODE') throw empError;
 };
 
 export const getTimeEntries = async (tenantId: TenantId, startTs?: number, endTs?: number): Promise<TimeEntry[]> => {

@@ -422,6 +422,30 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             if (exists) return prev.filter(o => o.id !== tempId); 
             return prev.map(o => o.id === tempId ? createdOrder : o); 
         });
+
+        // --- LOCAL INVENTORY SYNC FOR OFFLINE MODE ---
+        if (createdOrder) {
+            setInventory(prevInv => {
+                const newInv = [...prevInv];
+                createdOrder.items.forEach(orderItem => {
+                    const deduct = (recipe: any[], qty: number) => {
+                        recipe.forEach(ing => {
+                            const itemIndex = newInv.findIndex(i => i.id === ing.inventoryItemId);
+                            if (itemIndex > -1) {
+                                newInv[itemIndex] = {
+                                    ...newInv[itemIndex],
+                                    quantity: Math.max(0, newInv[itemIndex].quantity - (ing.quantity * qty))
+                                };
+                            }
+                        });
+                    };
+                    if (orderItem.recipe) deduct(orderItem.recipe, orderItem.quantity);
+                    if (orderItem.modifiers) orderItem.modifiers.forEach(mod => { if (mod.recipe) deduct(mod.recipe, orderItem.quantity); });
+                });
+                return newInv;
+            });
+        }
+
         return createdOrder;
     } catch (e: any) { 
         setOrders(prev => prev.filter(o => o.id !== tempId)); 

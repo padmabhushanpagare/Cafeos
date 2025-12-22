@@ -1,4 +1,3 @@
-
 import React, { useRef, useEffect, useState } from 'react';
 import { usePOS } from '../hooks/usePOS.ts';
 import { Modifier, PaymentMethod, OrderSource, ModifierGroup, ModifierOption } from '../types.ts';
@@ -35,7 +34,7 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
 };
 
 export const POS: React.FC = () => {
-  const { activeShift } = useCafe();
+  const { activeShift, showToast } = useCafe();
   const pos = usePOS();
   const {
     cart, menu, categories, currentTenant, isHnt, activeBrand, lastPlacedOrder, upsellRecommendations, loadingUpsell, currentTotal,
@@ -124,6 +123,7 @@ export const POS: React.FC = () => {
                   if (menuItem) { addToCartDirect(menuItem, match.quantity || 1, match.notes || ''); }
               });
               playSound('beep'); setSearchTerm(''); 
+              showToast("Items added from voice command");
           }
       } catch (e) { console.error(e); } finally { setIsProcessingVoiceOrder(false); }
   }
@@ -232,8 +232,8 @@ export const POS: React.FC = () => {
             </div>
       </div>
       <div className="flex-1 mr-0 md:mr-96 p-6 h-full overflow-y-auto pb-32">
-          <div className="sticky top-0 z-30 pt-2 bg-gray-50/50 backdrop-blur-sm space-y-4 mb-6">
-              <div className="flex flex-col md:flex-row gap-4 items-center">
+          <div className="sticky top-0 z-30 pt-2 glass space-y-4 mb-6 -mx-6 px-6 pb-4">
+              <div className="flex flex-col md:flex-row gap-4 items-center pt-2">
                   <div className="relative flex-1 group w-full">
                       <Search className={`absolute left-4 top-3.5 transition-colors ${isListening ? 'text-red-500' : 'text-gray-400'}`} size={20} />
                       <input type="text" placeholder={isListening ? "Listening..." : "Search item..."} className={`w-full pl-12 pr-12 py-3.5 rounded-2xl border-2 outline-none font-medium transition-all shadow-sm ${isListening ? 'border-red-400 bg-red-50' : 'border-gray-100 bg-white focus:border-indigo-500'}`} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
@@ -246,16 +246,16 @@ export const POS: React.FC = () => {
                       </div>
                   )}
               </div>
-              <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-hide">
-                  <button onClick={() => setSelectedCategory('all')} className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all border flex items-center gap-2 ${selectedCategory === 'all' ? `bg-gray-900 text-white` : 'bg-white text-gray-600'}`}>All Items</button>
-                  {categories.map(cat => (<button key={cat} onClick={() => setSelectedCategory(cat)} className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all border capitalize flex items-center gap-2 ${selectedCategory === cat ? `${theme.bg} text-white` : 'bg-white text-gray-600'}`}>{CATEGORY_ICONS[cat as string] || null} {cat}</button>))}
+              <div className="flex gap-3 overflow-x-auto pb-1 scrollbar-hide">
+                  <button onClick={() => setSelectedCategory('all')} className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all border flex items-center gap-2 ${selectedCategory === 'all' ? `bg-gray-900 text-white shadow-md` : 'bg-white text-gray-600 hover:bg-gray-50'}`}>All Items</button>
+                  {categories.map(cat => (<button key={cat} onClick={() => setSelectedCategory(cat)} className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all border capitalize flex items-center gap-2 ${selectedCategory === cat ? `${theme.bg} text-white shadow-md` : 'bg-white text-gray-600 hover:bg-gray-50'}`}>{CATEGORY_ICONS[cat as string] || null} {cat}</button>))}
               </div>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {menu.map(item => {
                   const { inStock, reason } = checkStockStatus(item, 1);
                   return (
-                  <div key={item.id} onClick={() => inStock ? initiateAddToCart(item) : alert(reason)} className={`bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden group transition-all duration-300 ${inStock ? 'cursor-pointer hover:shadow-xl hover:scale-[1.02]' : 'cursor-not-allowed opacity-75 grayscale-[0.2]'}`}>
+                  <div key={item.id} onClick={() => inStock ? initiateAddToCart(item) : showToast(reason, 'error')} className={`bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden group transition-all duration-300 ${inStock ? 'cursor-pointer hover:shadow-xl hover:scale-[1.02]' : 'cursor-not-allowed opacity-75 grayscale-[0.2]'}`}>
                       <div className="relative h-40 overflow-hidden bg-gray-100">
                           <img src={item.image} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/400'; }} />
                           {!inStock && <div className="absolute inset-0 bg-white/60 backdrop-blur-[2px] flex items-center justify-center z-10"><span className="bg-red-500 text-white px-3 py-1 rounded-full text-xs font-bold shadow-lg uppercase">SOLD OUT</span></div>}
@@ -271,7 +271,7 @@ export const POS: React.FC = () => {
         <div className="md:hidden fixed bottom-6 left-6 right-6 z-30">
             <button 
                 onClick={() => setIsMobileCartOpen(true)}
-                className="w-full bg-gray-900 text-white p-4 rounded-2xl shadow-xl flex justify-between items-center animate-slide-up"
+                className="w-full bg-gray-900/90 backdrop-blur-md text-white p-4 rounded-2xl shadow-2xl flex justify-between items-center animate-slide-up border border-white/10"
             >
                 <div className="flex flex-col items-start">
                     <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">{cart.reduce((acc, item: any) => acc + (item.quantity || 1), 0)} Items</span>

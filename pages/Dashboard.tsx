@@ -1,4 +1,3 @@
-
 import React, { useEffect, useState } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { api } from '../services/api.ts';
@@ -66,8 +65,47 @@ export const Dashboard: React.FC = () => {
     return null;
   };
 
+  const SkeletonCard = () => (
+      <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 animate-pulse">
+          <div className="flex justify-between items-start mb-4">
+              <div className="w-10 h-10 bg-gray-100 rounded-xl"></div>
+          </div>
+          <div className="h-8 bg-gray-100 rounded w-1/2 mb-2"></div>
+          <div className="h-4 bg-gray-100 rounded w-1/3"></div>
+      </div>
+  );
+
+  const SkeletonChart = ({ height = "300px" }) => (
+      <div className={`bg-white p-8 rounded-3xl shadow-sm border border-gray-100 animate-pulse`} style={{ height }}>
+          <div className="flex justify-between items-center mb-6">
+              <div className="h-6 bg-gray-100 rounded w-1/4"></div>
+          </div>
+          <div className="w-full h-full bg-gray-50 rounded-xl relative overflow-hidden">
+              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/50 to-transparent w-full h-full translate-x-[-100%] animate-[shimmer_1.5s_infinite]"></div>
+          </div>
+      </div>
+  );
+
   if (loadingMetrics || !metrics) {
-      return <PageLayout title="Business Overview" actions={actions}><div className="h-[60vh] flex flex-col items-center justify-center"><Loader2 size={40} className="animate-spin text-gray-300 mb-4" /><p className="text-gray-400 font-medium">Crunching the numbers...</p></div></PageLayout>;
+      return (
+        <PageLayout title="Business Overview" actions={actions} className="bg-gray-50/50">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+                <SkeletonCard /><SkeletonCard /><SkeletonCard /><SkeletonCard />
+            </div>
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+                <div className="xl:col-span-2 space-y-8">
+                    <SkeletonChart height="350px" />
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <SkeletonCard /><SkeletonCard />
+                    </div>
+                </div>
+                <div className="space-y-6">
+                    <SkeletonCard />
+                    <SkeletonCard />
+                </div>
+            </div>
+        </PageLayout>
+      );
   }
 
   return (
@@ -89,14 +127,14 @@ export const Dashboard: React.FC = () => {
             { label: 'Top Selling Item', value: metrics.topItems[0]?.name || 'N/A', icon: ShoppingBag, color: 'text-blue-600', bg: 'bg-blue-50', sub: `${metrics.topItems[0]?.quantity || 0} units sold` },
             { label: 'Inventory Alerts', value: lowStockItems.length, icon: Activity, color: lowStockItems.length > 0 ? 'text-red-600' : 'text-purple-600', bg: lowStockItems.length > 0 ? 'bg-red-50' : 'bg-purple-50', sub: 'Items below threshold' },
         ].map((stat, i) => (
-            <div key={i} className="bg-white p-6 rounded-2xl shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100 hover:border-gray-200 transition-all group">
+            <div key={i} className="bg-white p-6 rounded-2xl shadow-[0_2px_10px_-4px_rgba(0,0,0,0.05)] border border-gray-100 hover:border-gray-200 transition-all group animate-slide-up" style={{ animationDelay: `${i*100}ms` }}>
                 <div className="flex justify-between items-start mb-3"><div className={`p-3.5 rounded-2xl ${stat.bg} ${stat.color} transition-transform group-hover:scale-110`}><stat.icon size={22} strokeWidth={2.5} /></div></div>
                 <div><h3 className={`text-2xl font-black mb-1 text-gray-900 truncate`}>{stat.value}</h3><div className="flex justify-between items-center"><p className="text-sm text-gray-500 font-bold">{stat.label}</p><p className="text-xs text-gray-400 font-medium">{stat.sub}</p></div></div>
             </div>
         ))}
       </div>
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
-        <div className="xl:col-span-2 space-y-8">
+        <div className="xl:col-span-2 space-y-8 animate-slide-up" style={{ animationDelay: '200ms' }}>
             <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 flex flex-col">
                 <div className="flex justify-between items-center mb-6"><div><h3 className="font-bold text-gray-900 text-lg flex items-center gap-2"><TrendingUp size={18} className="text-gray-400" /> Hourly Velocity</h3><p className="text-xs text-gray-400 font-medium">Sales trend by hour of day</p></div></div>
                 <div className="h-[300px] w-full min-w-0"><ResponsiveContainer width="100%" height="100%"><AreaChart data={metrics.hourlyTraffic}><defs><linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor={accentColor} stopOpacity={0.2}/><stop offset="95%" stopColor={accentColor} stopOpacity={0}/></linearGradient></defs><CartesianGrid strokeDasharray="3 3" stroke="#f3f4f6" vertical={false} /><XAxis dataKey="hour" stroke="#9ca3af" fontSize={11} tickLine={false} axisLine={false} dy={10} /><YAxis stroke="#9ca3af" fontSize={11} tickLine={false} axisLine={false} dx={-10} tickFormatter={(value) => `₹${value}`} /><Tooltip content={<CustomTooltip />} cursor={{ stroke: accentColor, strokeWidth: 1, strokeDasharray: '4 4' }} /><Area type="monotone" dataKey="sales" name="Sales" stroke={accentColor} strokeWidth={3} fillOpacity={1} fill="url(#colorSales)" /></AreaChart></ResponsiveContainer></div>
@@ -112,7 +150,7 @@ export const Dashboard: React.FC = () => {
                 </div>
             </div>
         </div>
-        <div className="space-y-6">
+        <div className="space-y-6 animate-slide-up" style={{ animationDelay: '300ms' }}>
             <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 flex flex-col"><h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2"><Globe size={18} className="text-gray-400" /> Top Performers</h3><p className="text-xs text-gray-400 mb-6">Highest quantity sold</p><div className="h-[200px] w-full min-w-0 overflow-y-auto pr-2">{metrics.topItems.length > 0 ? <ul className="space-y-3">{metrics.topItems.map((item, idx) => <li key={idx} className="flex items-center justify-between text-sm"><div className="flex items-center gap-3"><span className="w-5 h-5 bg-gray-100 rounded-full flex items-center justify-center text-[10px] font-bold text-gray-600">{idx + 1}</span><span className="font-medium text-gray-700 truncate max-w-[120px]" title={item.name}>{item.name}</span></div><div className="text-right"><span className="font-bold text-gray-900 block">{item.quantity} sold</span><span className="text-[10px] text-gray-400">₹{item.revenue}</span></div></li>)}</ul> : <div className="h-full flex items-center justify-center text-gray-400 text-sm">No sales yet</div>}</div></div>
             <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 flex flex-col"><h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2"><Clock size={18} className="text-gray-400" /> Busy Hours</h3><p className="text-xs text-gray-400 mb-6">Order volume by hour</p><div className="h-[160px] w-full min-w-0"><ResponsiveContainer width="100%" height="100%"><BarChart data={metrics.hourlyTraffic}><Tooltip cursor={{fill: '#f3f4f6'}} content={<CustomTooltip />} /><Bar dataKey="orders" name="Orders" fill={isEmerald ? '#34d399' : '#fb923c'} radius={[4, 4, 0, 0]} barSize={16} /></BarChart></ResponsiveContainer></div></div>
             <div className={`p-6 rounded-3xl border ${lowStockItems.length > 0 ? 'bg-red-50 border-red-100' : 'bg-white border-gray-100'}`}><h3 className={`font-bold text-lg mb-4 flex items-center gap-2 ${lowStockItems.length > 0 ? 'text-red-800' : 'text-gray-800'}`}><Activity size={20} /> Action Items</h3><div className="space-y-3">{lowStockItems.slice(0, 4).map(item => (<div key={item.id} onClick={() => setView(AppView.INVENTORY)} className="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200/50 shadow-sm cursor-pointer hover:border-red-200 transition-colors group"><div className="flex items-center gap-3"><div className="p-2 bg-orange-50 text-orange-500 rounded-lg group-hover:bg-red-50 group-hover:text-red-500 transition-colors"><Package size={16} /></div><div><p className="text-sm font-bold text-gray-800">{item.name}</p><p className="text-xs text-orange-600 font-semibold group-hover:text-red-600">{Number(item.quantity).toFixed(1)} {item.unit} left</p></div></div></div>))}{lowStockItems.length === 0 && <div className="text-center py-6 text-gray-400"><div className="bg-green-50 text-green-600 w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-2"><TrendingUp size={24} /></div><p className="text-sm font-medium text-gray-600">Operations Optimal</p></div>}</div></div>

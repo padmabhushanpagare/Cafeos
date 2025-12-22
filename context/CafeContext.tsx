@@ -6,6 +6,7 @@ import { supabase, isConfigured } from '../services/supabase.ts';
 import { logger } from '../utils/logger.ts';
 import * as OrderService from '../services/modules/orderService.ts';
 import { RealtimeChannel } from '@supabase/supabase-js';
+import { CheckCircle2, AlertCircle, XCircle, Info } from 'lucide-react';
 
 // ... (Existing Interfaces) ...
 interface CafeContextType {
@@ -75,7 +76,8 @@ interface CafeContextType {
   deleteEmployee: (id: string) => Promise<void>;
   performClockAction: (pin: string) => Promise<{ success: boolean; message: string; employee?: Employee }>;
   
-  // Emergency
+  // UX
+  showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   forceOfflineMode: () => void;
 }
 
@@ -100,6 +102,9 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
   
+  // UI State
+  const [toast, setToast] = useState<{ message: string, type: 'success' | 'error' | 'info' } | null>(null);
+
   // Global Settings
   const [taxEnabled, setTaxEnabled] = useState<boolean>(() => {
       const saved = localStorage.getItem('verve_tax_enabled');
@@ -131,6 +136,18 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         localStorage.setItem('verve_last_view', currentView);
     }
   }, [currentView]);
+
+  // Toast Timer
+  useEffect(() => {
+      if (toast) {
+          const timer = setTimeout(() => setToast(null), 3000);
+          return () => clearTimeout(timer);
+      }
+  }, [toast]);
+
+  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
+      setToast({ message, type });
+  };
 
   // --- HEALTH CHECK / RECONNECT ---
   const checkConnection = async () => {
@@ -223,7 +240,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
               setView(AppView.LOGIN);
           }
       } else {
-          // Explicitly clear all data to prevent "ghost data" from previous user/tenant
           setCurrentUser(null);
           setCurrentTenant(null);
           setMenu([]);
@@ -255,8 +271,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             setOrdersPage(0);
             setHasMoreOrders(true);
 
-            // Use Promise.allSettled to allow partial data loading
-            // This ensures the app works even if one table (e.g. logs) fails to load
             const results = await Promise.allSettled([
                 api.getMenu(currentTenant.id),
                 api.getOrders(currentTenant.id, 0, 50),
@@ -269,7 +283,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 api.getTimeEntries(currentTenant.id)
             ]);
             
-            // Helper to safely extract data
             const getResult = <T,>(result: PromiseSettledResult<T>, defaultVal: T): T => {
                 return result.status === 'fulfilled' ? result.value : defaultVal;
             };
@@ -300,7 +313,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const channel = supabase.channel(`room-${currentTenant.id}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `tenant_id=eq.${currentTenant.id}` }, (payload) => {
             const { eventType, new: newOrder, old: oldOrder } = payload;
-            
             if (eventType === 'INSERT') {
                 const appOrder = mapRealtimeOrder(newOrder);
                 setOrders(prev => {
@@ -414,7 +426,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } catch (e: any) { 
         setOrders(prev => prev.filter(o => o.id !== tempId)); 
         console.error("Order Creation Failed:", e);
-        alert(`Failed to place order: ${e.message || 'Check connection.'}`); 
+        showToast(`Failed to place order: ${e.message}`, 'error');
         return null;
     }
   };
@@ -428,9 +440,9 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const cancelOrder = async (orderId: string) => { const order = orders.find(o => o.id === orderId); setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'cancelled' } : o)); try { if (order && order.items && currentTenant) { await api.cancelOrder(orderId, order.items, currentTenant.id); } else { await api.updateOrderStatus(orderId, 'cancelled'); } } catch (e) { throw e; } };
   const refundOrder = async (orderId: string) => { setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'refunded' } : o)); try { await api.refundOrder(orderId); } catch (e) { throw e; } };
   const deleteOrder = async (orderId: string) => { setOrders(prev => prev.filter(o => o.id !== orderId)); try { await api.deleteOrder(orderId); } catch (e) { throw e; } }
-  const addMenuItem = async (item: Omit<MenuItem, 'tenantId'>) => { if (!currentTenant) return; try { const newItem = await api.addMenuItem({ ...item, tenantId: currentTenant.id }); setMenu(prev => [...prev, newItem]); } catch (e) { alert("Failed to add menu item"); } };
-  const editMenuItem = async (item: MenuItem) => { if (!currentTenant) return; const updatedItem = await api.updateMenuItem(item); setMenu(prev => prev.map(m => m.id === item.id ? updatedItem : m)); }
-  const removeMenuItem = async (id: string) => { setMenu(prev => prev.filter(item => item.id !== id)); await api.deleteMenuItem(id); };
+  const addMenuItem = async (item: Omit<MenuItem, 'tenantId'>) => { if (!currentTenant) return; try { const newItem = await api.addMenuItem({ ...item, tenantId: currentTenant.id }); setMenu(prev => [...prev, newItem]); showToast('Menu item added'); } catch (e) { showToast("Failed to add item", 'error'); } };
+  const editMenuItem = async (item: MenuItem) => { if (!currentTenant) return; const updatedItem = await api.updateMenuItem(item); setMenu(prev => prev.map(m => m.id === item.id ? updatedItem : m)); showToast('Item updated'); }
+  const removeMenuItem = async (id: string) => { setMenu(prev => prev.filter(item => item.id !== id)); await api.deleteMenuItem(id); showToast('Item deleted'); };
   const updateInventory = async (id: string, quantity: number) => { 
       setInventory(prev => prev.map(item => item.id === id ? { ...item, quantity } : item)); 
       await api.updateInventoryItem(id, quantity); 
@@ -442,8 +454,9 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       try {
           const newCustomer = await api.addCustomer({ ...customer, tenantId: currentTenant.id }); 
           setCustomers(prev => [...prev, newCustomer]);
+          showToast('Customer added successfully');
       } catch(e) {
-          alert("Failed to add customer. Please check your connection.");
+          showToast("Failed to add customer", 'error');
       }
   };
   
@@ -458,21 +471,20 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setInventoryLogs([]); 
       
       if (currentUser?.id === 'demo-owner-1') {
-          alert("Demo Workspace Cleared! (Note: Changes are local to this session and will reset upon reload)");
+          showToast("Demo Workspace Cleared!");
           return;
       }
 
       try { 
           await api.wipeTenantData(currentTenant.id); 
-          alert("Workspace successfully wiped from Cloud."); 
           window.location.reload(); 
       } catch (e: any) { 
-          alert(`Cloud Wipe failed: ${e.message}. Local state cleared.`); 
+          showToast(`Cloud Wipe failed: ${e.message}`, 'error'); 
           window.location.reload(); 
       } 
   }
 
-  const seedDatabase = async () => { if(!currentTenant) return; await api.seedDatabase(currentTenant.id); const [m, i, c] = await Promise.all([api.getMenu(currentTenant.id), api.getInventory(currentTenant.id), api.getCustomers(currentTenant.id)]); setMenu(m); setInventory(i); setCustomers(c); }
+  const seedDatabase = async () => { if(!currentTenant) return; await api.seedDatabase(currentTenant.id); const [m, i, c] = await Promise.all([api.getMenu(currentTenant.id), api.getInventory(currentTenant.id), api.getCustomers(currentTenant.id)]); setMenu(m); setInventory(i); setCustomers(c); showToast('Database seeded'); }
   
   const factoryReset = async () => { 
       try { 
@@ -485,9 +497,9 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       } 
   }
   
-  const startShift = async (float: number) => { if (!currentTenant || !currentUser) return; const shift = await api.startShift(currentTenant.id, currentUser, float); setActiveShift(shift); };
+  const startShift = async (float: number) => { if (!currentTenant || !currentUser) return; const shift = await api.startShift(currentTenant.id, currentUser, float); setActiveShift(shift); showToast('Shift Started'); };
   const endShift = async (actualCash: number, notes: string) => { if (!activeShift) throw new Error("No active shift"); const closedShift = await api.endShift(activeShift.id, actualCash, notes); setActiveShift(null); return closedShift; };
-  const addReservation = async (res: Omit<Reservation, 'id' | 'tenantId' | 'status'>) => { if (!currentTenant) return; const newRes = await api.addReservation({ ...res, tenantId: currentTenant.id, status: 'confirmed' }); setReservations(prev => [...prev, newRes].sort((a,b) => a.time - b.time)); };
+  const addReservation = async (res: Omit<Reservation, 'id' | 'tenantId' | 'status'>) => { if (!currentTenant) return; const newRes = await api.addReservation({ ...res, tenantId: currentTenant.id, status: 'confirmed' }); setReservations(prev => [...prev, newRes].sort((a,b) => a.time - b.time)); showToast('Reservation Confirmed'); };
   const updateReservationStatus = async (id: string, status: Reservation['status']) => { setReservations(prev => prev.map(r => r.id === id ? { ...r, status } : r)); await api.updateReservationStatus(id, status); };
   const selectPosTable = (tableId: string) => { localStorage.setItem('verve_pos_table', tableId); setView(AppView.POS); };
 
@@ -495,16 +507,19 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (!currentTenant) return;
       const newEmp = await api.addEmployee({ ...emp, tenantId: currentTenant.id } as any);
       setEmployees(prev => [...prev, newEmp]);
+      showToast('Employee Added');
   };
 
   const updateEmployee = async (emp: Employee) => {
       await api.updateEmployee(emp);
       setEmployees(prev => prev.map(e => e.id === emp.id ? emp : e));
+      showToast('Employee Updated');
   };
 
   const deleteEmployee = async (id: string) => {
       await api.deleteEmployee(id);
       setEmployees(prev => prev.filter(e => e.id !== id));
+      showToast('Employee Deleted');
   };
 
   const performClockAction = async (pin: string): Promise<{ success: boolean; message: string; employee?: Employee }> => {
@@ -518,11 +533,11 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
               const entries = await api.getTimeEntries(currentTenant.id);
               setTimeEntries(entries);
           }
-          return { success: true, message: `Goodbye ${emp.name}. Shift Ended.`, employee: emp };
+          return { success: true, message: `Goodbye ${emp.name}`, employee: emp };
       } else {
           await api.clockIn(emp);
           setEmployees(prev => prev.map(e => e.id === emp.id ? { ...e, isClockedIn: true, lastClockIn: Date.now() } : e));
-          return { success: true, message: `Welcome ${emp.name}. Shift Started.`, employee: emp };
+          return { success: true, message: `Welcome ${emp.name}`, employee: emp };
       }
   };
 
@@ -539,9 +554,16 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   return (
     <CafeContext.Provider value={{
-      currentUser, currentTenant, isLoading, login, signup, logout, menu, orders, inventory, customers, inventoryLogs, salesData, currentView, isDataLoading, dbConnectionStatus, activeShift, reservations, employees, timeEntries, taxEnabled, setTaxEnabled, setView, addOrder, updateOrderStatus, recallOrder, cancelOrder, refundOrder, deleteOrder, remakeOrder, addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog, addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase, loadMoreOrders, hasMoreOrders, startShift, endShift, addReservation, updateReservationStatus, selectPosTable, addEmployee, updateEmployee, deleteEmployee, performClockAction, forceOfflineMode
+      currentUser, currentTenant, isLoading, login, signup, logout, menu, orders, inventory, customers, inventoryLogs, salesData, currentView, isDataLoading, dbConnectionStatus, activeShift, reservations, employees, timeEntries, taxEnabled, setTaxEnabled, setView, addOrder, updateOrderStatus, recallOrder, cancelOrder, refundOrder, deleteOrder, remakeOrder, addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog, addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase, loadMoreOrders, hasMoreOrders, startShift, endShift, addReservation, updateReservationStatus, selectPosTable, addEmployee, updateEmployee, deleteEmployee, performClockAction, forceOfflineMode, showToast
     }}>
       {children}
+      
+      {toast && (
+          <div className={`fixed bottom-6 right-6 z-[100] flex items-center gap-3 px-6 py-4 rounded-2xl shadow-2xl animate-slide-up font-bold text-white transition-all ${toast.type === 'error' ? 'bg-red-600' : toast.type === 'info' ? 'bg-blue-600' : 'bg-gray-900'}`}>
+            {toast.type === 'error' ? <AlertCircle size={24} /> : toast.type === 'info' ? <Info size={24} /> : <CheckCircle2 size={24} />}
+            <span className="text-sm">{toast.message}</span>
+          </div>
+      )}
     </CafeContext.Provider>
   );
 };

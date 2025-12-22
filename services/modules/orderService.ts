@@ -210,10 +210,35 @@ const createOrderLegacy = async (tenantId: string, orderItems: OrderItem[], dbOr
                 return { ...dbOrderPayload, customerId: null, items: orderItems };
             }
 
+            // FALLBACK 3: Schema Mismatch (Missing loyalty columns)
+            // Error 42703 is undefined_column, but Supabase JS sometimes wraps it in a generic message
+            // Checking message text for 'points_earned' handles schema cache errors from client lib
+            if (orderError.code === '42703' || orderError.message?.includes('points_earned') || orderError.message?.includes('schema cache')) {
+                logger.warn("DB", "Schema mismatch: Loyalty columns missing. Retrying without loyalty data.");
+                // Create a copy without the problematic columns
+                const { points_earned, points_redeemed, ...fallbackDbObject } = dbObject;
+                const { error: retryError } = await supabase.from('orders').insert(fallbackDbObject);
+                if (retryError) throw retryError;
+                
+                return { ...dbOrderPayload, pointsEarned: 0, pointsRedeemed: 0, items: orderItems };
+            }
+
             throw orderError;
         }
     } catch (e: any) {
-        // Double check for the 42P01 code which sometimes comes wrapped
+        // Double check for schema issues that might be thrown as exceptions
+        if (e.message?.includes('points_earned') || e.message?.includes('schema cache')) {
+             logger.warn("DB", "Caught schema error. Retrying without loyalty columns.");
+             const { points_earned, points_redeemed, ...fallbackDbObject } = dbObject;
+             try {
+                 await supabase.from('orders').insert(fallbackDbObject);
+                 return { ...dbOrderPayload, pointsEarned: 0, pointsRedeemed: 0, items: orderItems };
+             } catch (retryE) {
+                 // If retry fails, continue to fallback below
+             }
+        }
+
+        // Final fallback for network/offline
         if (e.code === '42P01' || e.code === 'OFFLINE_MODE' || 
             e.message?.includes('relation "public.orders" does not exist') ||
             e.message?.includes('Failed to fetch') || 

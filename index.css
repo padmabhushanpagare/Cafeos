@@ -1,4 +1,3 @@
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -8,6 +7,8 @@
     @apply bg-gray-50 text-gray-900;
     overscroll-behavior-y: none; /* Prevent pull-to-refresh on mobile */
     min-height: 100dvh;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   
   /* Custom Scrollbar for sleek look */
@@ -23,6 +24,20 @@
   }
   ::-webkit-scrollbar-thumb:hover {
     @apply bg-slate-400;
+  }
+}
+
+@layer utilities {
+  .scrollbar-hide::-webkit-scrollbar {
+      display: none;
+  }
+  .scrollbar-hide {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+  }
+  
+  .glass {
+    @apply bg-white/80 backdrop-blur-md border-b border-gray-200/50 supports-[backdrop-filter]:bg-white/60;
   }
 }
 

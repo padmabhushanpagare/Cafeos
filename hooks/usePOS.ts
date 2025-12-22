@@ -1,4 +1,3 @@
-
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { getUpsellRecommendations } from '../services/geminiService.ts';
@@ -124,7 +123,12 @@ export const usePOS = () => {
     try {
         const customerObj = customers.find(c => c.id === selectedCustomer);
         const finalName = customerObj ? customerObj.name : (guestName || 'Guest');
-        const newOrder = await addOrder(cart, finalName, paymentMethod, orderType, selectedTable, selectedCustomer, tenderedAmount, changeDue, orderSource, discount);
+        
+        // Critical Fix: Only pass customerId if the object exists in current tenant's DB.
+        // This prevents FK violations if 'selectedCustomer' holds a stale ID from local storage.
+        const safeCustomerId = customerObj ? selectedCustomer : undefined;
+
+        const newOrder = await addOrder(cart, finalName, paymentMethod, orderType, selectedTable, safeCustomerId, tenderedAmount, changeDue, orderSource, discount);
         if (newOrder) {
             setLastPlacedOrder(newOrder); setShowPaymentModal(false); setShowSuccessModal(true);
             setTimeout(() => { setCart([]); setGuestName(''); setSelectedCustomer(''); setSelectedTable(''); setOrderType('dine-in'); setDiscount(undefined); }, 300); 

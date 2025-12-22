@@ -401,9 +401,10 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             return prev.map(o => o.id === tempId ? createdOrder : o); 
         });
         return createdOrder;
-    } catch (e) { 
+    } catch (e: any) { 
         setOrders(prev => prev.filter(o => o.id !== tempId)); 
-        alert("Failed to place order. Please try again."); 
+        console.error("Order Creation Failed:", e);
+        alert(`Failed to place order: ${e.message || 'Check connection.'}`); 
         return null;
     }
   };

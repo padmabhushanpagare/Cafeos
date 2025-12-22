@@ -140,7 +140,7 @@ export const createOrder = async (
         orderType,
         orderSource: orderSource || 'direct',
         discount: discount || null,
-        tableId,
+        tableId: tableId || null,
         status: 'pending' as Order['status'],
         total: finalTotal,
         timestamp,
@@ -193,11 +193,23 @@ const createOrderLegacy = async (tenantId: string, orderItems: OrderItem[], dbOr
     try {
         const { error: orderError } = await supabase.from('orders').insert(dbObject);
         if (orderError) {
-            // FALLBACK: If table missing or Offline (Demo Mode), return local object
+            // FALLBACK 1: If table missing or Offline (Demo Mode), return local object
             if (orderError.code === '42P01' || orderError.code === 'OFFLINE_MODE') {
                 logger.warn("DB", `Order storage skipped (${orderError.code}). Using local echo.`, dbOrderPayload.id);
                 return { ...dbOrderPayload, items: orderItems };
             }
+            
+            // FALLBACK 2: If Foreign Key violation (Customer ID not found), retry without customer link
+            if (orderError.code === '23503') {
+                logger.warn("DB", "Invalid Customer ID detected (FK Violation). Retrying order without customer link.");
+                const fallbackDbObject = { ...dbObject, customer_id: null };
+                const { error: retryError } = await supabase.from('orders').insert(fallbackDbObject);
+                if (retryError) throw retryError;
+                
+                // Return successful order but with null customerId to reflect DB state
+                return { ...dbOrderPayload, customerId: null, items: orderItems };
+            }
+
             throw orderError;
         }
     } catch (e: any) {

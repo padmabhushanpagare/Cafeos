@@ -69,3 +69,10 @@
     display: block;
   }
 }
+
+/* SKELETON SHIMMER ANIMATION */
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}

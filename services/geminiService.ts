@@ -1,4 +1,3 @@
-
 import { GoogleGenAI, Type, FunctionDeclaration } from "@google/genai";
 import { InventoryItem, MenuItem } from "../types.ts";
 
@@ -82,10 +81,23 @@ export const getUpsellRecommendations = async (itemName: string, availableMenuNa
 export const processNaturalLanguageOrder = async (transcript: string, menu: MenuItem[]): Promise<any[]> => {
     if (!checkAI()) return [];
     try {
-        const context = menu.map(m => `ID:${m.id} Name:${m.name}`).join('|');
+        // Enriched context with Category and Price to help disambiguation
+        const context = menu.map(m => `(ID:${m.id}) ${m.name} [${m.category}]`).join(' | ');
+        
         const response = await ai!.models.generateContent({
             model: 'gemini-3-flash-preview',
-            contents: `Voice Order: "${transcript}". Match to Menu: ${context}. Return JSON: [{id, quantity, notes}].`,
+            contents: `
+              User Audio Transcript: "${transcript}"
+              
+              Task: Map the transcript to the Menu Items provided below.
+              Menu: ${context}
+              
+              Instructions:
+              1. Fuzzy match the item names. e.g. "Two coffees" -> 2x "Hot Coffee" (or most popular coffee).
+              2. Extract quantities. Default to 1 if not specified.
+              3. Extract notes (e.g. "no sugar", "spicy").
+              4. Return ONLY a JSON array.
+            `,
             config: {
                 ...FAST_CONFIG,
                 responseMimeType: "application/json",
@@ -105,6 +117,7 @@ export const processNaturalLanguageOrder = async (transcript: string, menu: Menu
         });
         return JSON.parse(response.text || "[]");
     } catch (error) {
+        console.error("NLP Order Error:", error);
         return [];
     }
 };

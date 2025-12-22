@@ -87,45 +87,114 @@ export const POS: React.FC = () => {
   }, [currentTenant]);
 
   const handleVoiceCommand = () => {
-      if (isListening) { recognitionRef.current?.stop(); setIsListening(false); return; }
-      if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) { alert("Voice recognition is not supported."); return; }
+      // 1. Stop if already listening
+      if (isListening) { 
+          recognitionRef.current?.stop(); 
+          setIsListening(false); 
+          return; 
+      }
+
+      // 2. Browser Support Check
+      if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) { 
+          showToast("Voice recognition not supported in this browser.", 'error');
+          return; 
+      }
+
+      // 3. Initialize & Configure
       const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       const recognition = new SpeechRecognition();
+      recognition.continuous = false; // Stop after one command
+      recognition.interimResults = false;
+      recognition.lang = 'en-IN'; // Optimize for Indian English accents
+
       recognitionRef.current = recognition;
-      recognition.onstart = () => setIsListening(true);
-      recognition.onend = () => setIsListening(false);
-      recognition.onerror = () => setIsListening(false);
-      recognition.onresult = (event: any) => { const transcript = event.results[0][0].transcript; setSearchTerm(transcript); processMagicCommand(transcript); };
-      recognition.start();
+
+      recognition.onstart = () => {
+          setIsListening(true);
+          setSearchTerm(''); // Clear previous search to show transcript
+      };
+
+      recognition.onend = () => {
+          setIsListening(false);
+      };
+
+      recognition.onerror = (event: any) => {
+          console.error("Speech Error:", event.error);
+          setIsListening(false);
+          if (event.error === 'no-speech') {
+              showToast("No speech detected. Please try again.", 'info');
+          } else if (event.error === 'not-allowed') {
+              showToast("Microphone access denied.", 'error');
+          } else {
+              showToast(`Voice Error: ${event.error}`, 'error');
+          }
+      };
+
+      recognition.onresult = (event: any) => {
+          const transcript = event.results[0][0].transcript;
+          // Show user what was heard
+          setSearchTerm(transcript);
+          // Process intent
+          processMagicCommand(transcript);
+      };
+
+      // 4. Start
+      try {
+          recognition.start();
+      } catch (e) {
+          console.error("Mic start failed", e);
+          setIsListening(false);
+      }
   };
 
   const handleVoiceNote = () => {
       if (isListeningNote) { recognitionRef.current?.stop(); setIsListeningNote(false); return; }
-      if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) { alert("Voice recognition not supported."); return; }
+      
+      if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) return;
       const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       const recognition = new SpeechRecognition();
       recognitionRef.current = recognition;
+      
       recognition.onstart = () => setIsListeningNote(true);
       recognition.onend = () => setIsListeningNote(false);
       recognition.onerror = () => setIsListeningNote(false);
-      recognition.onresult = (event: any) => { const text = event.results[0][0].transcript; setItemNote(prev => prev ? prev + " " + text : text); };
-      recognition.start();
+      recognition.onresult = (event: any) => { 
+          const text = event.results[0][0].transcript; 
+          setItemNote(prev => prev ? prev + " " + text : text); 
+      };
+      
+      try { recognition.start(); } catch (e) {}
   };
 
   const processMagicCommand = async (command: string) => {
       if(!command.trim()) return;
+      
       setIsProcessingVoiceOrder(true);
+      // Give UI a moment to show the processing spinner
+      
       try {
           const orderedItems = await processNaturalLanguageOrder(command, menu);
+          
           if (orderedItems.length > 0) {
               orderedItems.forEach(match => {
                   const menuItem = menu.find(m => m.id === match.id);
-                  if (menuItem) { addToCartDirect(menuItem, match.quantity || 1, match.notes || ''); }
+                  if (menuItem) { 
+                      addToCartDirect(menuItem, match.quantity || 1, match.notes || ''); 
+                  }
               });
-              playSound('beep'); setSearchTerm(''); 
-              showToast("Items added from voice command");
+              playSound('beep');
+              setSearchTerm(''); // Clear transcript on success so menu isn't filtered
+              showToast(`Added ${orderedItems.length} items to cart`);
+          } else {
+              showToast("Couldn't match any items. Try saying 'Add 2 coffees'", 'error');
+              // We leave the transcript in searchTerm so user can correct it manually
           }
-      } catch (e) { console.error(e); } finally { setIsProcessingVoiceOrder(false); }
+      } catch (e) { 
+          console.error(e); 
+          showToast("AI processing failed.", 'error');
+      } finally { 
+          setIsProcessingVoiceOrder(false); 
+      }
   }
 
   const toggleModifier = (modOption: ModifierOption, groupName: string, selectionType: 'single' | 'multiple') => {
@@ -237,7 +306,7 @@ export const POS: React.FC = () => {
                   <div className="relative flex-1 group w-full">
                       <Search className={`absolute left-4 top-3.5 transition-colors ${isListening ? 'text-red-500' : 'text-gray-400'}`} size={20} />
                       <input type="text" placeholder={isListening ? "Listening..." : "Search item..."} className={`w-full pl-12 pr-12 py-3.5 rounded-2xl border-2 outline-none font-medium transition-all shadow-sm ${isListening ? 'border-red-400 bg-red-50' : 'border-gray-100 bg-white focus:border-indigo-500'}`} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
-                      <div className="absolute right-3 top-2.5 flex items-center gap-2"><button onClick={handleVoiceCommand} className={`p-1.5 rounded-xl transition-all ${isListening ? 'bg-red-500 text-white animate-pulse' : 'text-gray-400 hover:bg-gray-100'}`}>{isProcessingVoiceOrder ? <Loader2 size={20} className="animate-spin" /> : (isListening ? <MicOff size={20} /> : <Mic size={20} />)}</button></div>
+                      <div className="absolute right-3 top-2.5 flex items-center gap-2"><button onClick={handleVoiceCommand} className={`p-1.5 rounded-xl transition-all ${isListening ? 'bg-red-500 text-white animate-pulse shadow-md shadow-red-500/20' : 'text-gray-400 hover:bg-gray-100'}`}>{isProcessingVoiceOrder ? <Loader2 size={20} className="animate-spin" /> : (isListening ? <MicOff size={20} /> : <Mic size={20} />)}</button></div>
                   </div>
                   {isHnt && (
                       <div className="flex bg-white p-1 rounded-2xl shadow-sm border border-gray-100 shrink-0">

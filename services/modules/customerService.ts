@@ -1,4 +1,3 @@
-
 import { Customer, TenantId } from '../../types';
 import { supabase } from '../supabase';
 import { Cache } from '../../utils/cache';
@@ -12,7 +11,8 @@ export const getCustomers = async (tenantId: TenantId): Promise<Customer[]> => {
     const { data, error } = await supabase.from('customers').select('*').eq('tenant_id', tenantId);
     
     if (error) {
-        console.error("API Error (getCustomers):", error.message);
+        // Silently fail in offline/demo mode
+        if (error.code !== 'OFFLINE_MODE') console.error("API Error (getCustomers):", error.message);
         return [];
     }
     const customers = (data || []).map((c: any) => ({
@@ -44,7 +44,11 @@ export const addCustomer = async (customer: Customer): Promise<Customer> => {
     
     const { error } = await supabase.from('customers').insert(dbCust);
     
+    // OFFLINE MODE: Return local fallback if cloud fails
     if (error) {
+        if (error.code === 'OFFLINE_MODE' || error.code === '42P01') {
+            return { ...customer, loyaltyPoints: 0 };
+        }
         console.error("API Error (addCustomer):", error.message);
         throw error;
     }
@@ -59,7 +63,7 @@ export const deleteAllCustomers = async (tenantId: TenantId): Promise<void> => {
 
     // 2. Delete customers
     const { error } = await supabase.from('customers').delete().eq('tenant_id', tenantId);
-    if (error) throw error;
+    if (error && error.code !== 'OFFLINE_MODE' && error.code !== '42P01') throw error;
     
     Cache.remove(CUST_CACHE_KEY(tenantId));
 };

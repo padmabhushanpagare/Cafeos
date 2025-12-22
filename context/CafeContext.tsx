@@ -223,8 +223,18 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
               setView(AppView.LOGIN);
           }
       } else {
+          // Explicitly clear all data to prevent "ghost data" from previous user/tenant
           setCurrentUser(null);
           setCurrentTenant(null);
+          setMenu([]);
+          setOrders([]);
+          setInventory([]);
+          setCustomers([]);
+          setInventoryLogs([]);
+          setReservations([]);
+          setEmployees([]);
+          setTimeEntries([]);
+          setActiveShift(null);
           setView(AppView.LOGIN);
       }
       setIsLoading(false);

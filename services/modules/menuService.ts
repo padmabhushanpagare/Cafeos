@@ -1,4 +1,3 @@
-
 import { MenuItem, TenantId } from '../../types.ts';
 import { supabase } from '../supabase.ts';
 import { Cache } from '../../utils/cache.ts';
@@ -29,7 +28,15 @@ export const getMenu = async (tenantId: TenantId): Promise<MenuItem[]> => {
 export const addMenuItem = async (item: MenuItem): Promise<MenuItem> => {
     const dbItem = { id: item.id, tenant_id: item.tenantId, name: item.name, description: item.description, price: item.price, category: item.category, image: item.image, in_stock: item.inStock, recipe: item.recipe || [], modifier_groups: item.modifierGroups || [] };
     const { data, error } = await supabase.from('menu_items').insert(dbItem).select().single();
-    if (error) throw error;
+    
+    // OFFLINE MODE: Return local fallback if cloud fails
+    if (error) {
+        if (error.code === 'OFFLINE_MODE' || error.code === '42P01') {
+            return { ...item, id: 'local-' + Date.now() };
+        }
+        throw error;
+    }
+    
     Cache.remove(CACHE_KEY(item.tenantId));
     return { ...item, tenantId: data.tenant_id, inStock: data.in_stock };
 };
@@ -44,6 +51,6 @@ export const updateMenuItem = async (item: MenuItem): Promise<MenuItem> => {
 
 export const deleteMenuItem = async (itemId: string): Promise<void> => {
     const { error } = await supabase.from('menu_items').delete().eq('id', itemId);
-    if (error) throw error;
+    if (error && error.code !== 'OFFLINE_MODE' && error.code !== '42P01') throw error;
     Cache.invalidate('menu_');
 };

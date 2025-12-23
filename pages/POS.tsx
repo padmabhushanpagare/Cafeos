@@ -1,7 +1,7 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { usePOS } from '../hooks/usePOS.ts';
 import { Modifier, PaymentMethod, OrderSource, ModifierGroup, ModifierOption } from '../types.ts';
-import { ShoppingCart, Plus, Minus, X, ChevronRight, Check, Printer, Search, Mic, MicOff, Edit3, AlertTriangle, Coffee, Utensils, CreditCard, Banknote, Smartphone, Sparkles, User, ArrowRight, ArrowUp, LayoutGrid, Bike, ShoppingBag, UtensilsCrossed, Wand2, UserPlus, History, ChevronUp, Command, Loader2, Crown, CheckCircle2, Ticket, Percent, ToggleLeft, ToggleRight, Pizza, Sandwich, IceCream, Cigarette, Beer, Flame, Snowflake, Ban, MapPin, Globe, Heart, Lock } from 'lucide-react';
+import { ShoppingCart, Plus, Minus, X, ChevronRight, Check, Printer, Search, Mic, MicOff, Edit3, AlertTriangle, Coffee, Utensils, CreditCard, Banknote, Smartphone, Sparkles, User, ArrowRight, ArrowUp, LayoutGrid, Bike, ShoppingBag, UtensilsCrossed, Wand2, UserPlus, History, ChevronUp, Command, Loader2, Crown, CheckCircle2, Ticket, Percent, ToggleLeft, ToggleRight, Pizza, Sandwich, IceCream, Cigarette, Beer, Flame, Snowflake, Ban, MapPin, Globe, Heart, Lock, PenTool } from 'lucide-react';
 import { processNaturalLanguageOrder } from '../services/geminiService.ts';
 import { printReceipt } from '../utils/printService.ts';
 import { playSound } from '../utils/sound.ts';
@@ -52,13 +52,16 @@ export const POS: React.FC = () => {
   const [isProcessingVoiceOrder, setIsProcessingVoiceOrder] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [isListeningNote, setIsListeningNote] = useState(false);
-  const [custSearchTerm, setCustSearchTerm] = useState('');
-  const [showCustDropdown, setShowCustDropdown] = useState(false);
   const [showShiftModal, setShowShiftModal] = useState(false);
   const [availableTables, setAvailableTables] = useState<string[]>([]);
   const [showTableSelector, setShowTableSelector] = useState(false);
   const [discountInput, setDiscountInput] = useState('');
   const [showDiscountInput, setShowDiscountInput] = useState(false);
+  
+  // Custom Item State
+  const [showCustomItemModal, setShowCustomItemModal] = useState(false);
+  const [customItemName, setCustomItemName] = useState('');
+  const [customItemPrice, setCustomItemPrice] = useState('');
 
   useEffect(() => {
       if (currentTenant) {
@@ -87,114 +90,51 @@ export const POS: React.FC = () => {
   }, [currentTenant]);
 
   const handleVoiceCommand = () => {
-      // 1. Stop if already listening
-      if (isListening) { 
-          recognitionRef.current?.stop(); 
-          setIsListening(false); 
-          return; 
-      }
-
-      // 2. Browser Support Check
-      if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) { 
-          showToast("Voice recognition not supported in this browser.", 'error');
-          return; 
-      }
-
-      // 3. Initialize & Configure
+      if (isListening) { recognitionRef.current?.stop(); setIsListening(false); return; }
+      if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) { showToast("Voice recognition not supported.", 'error'); return; }
       const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       const recognition = new SpeechRecognition();
-      recognition.continuous = false; // Stop after one command
+      recognition.continuous = false; 
       recognition.interimResults = false;
-      recognition.lang = 'en-IN'; // Optimize for Indian English accents
-
+      recognition.lang = 'en-IN';
       recognitionRef.current = recognition;
-
-      recognition.onstart = () => {
-          setIsListening(true);
-          setSearchTerm(''); // Clear previous search to show transcript
-      };
-
-      recognition.onend = () => {
-          setIsListening(false);
-      };
-
-      recognition.onerror = (event: any) => {
-          console.error("Speech Error:", event.error);
-          setIsListening(false);
-          if (event.error === 'no-speech') {
-              showToast("No speech detected. Please try again.", 'info');
-          } else if (event.error === 'not-allowed') {
-              showToast("Microphone access denied.", 'error');
-          } else {
-              showToast(`Voice Error: ${event.error}`, 'error');
-          }
-      };
-
-      recognition.onresult = (event: any) => {
-          const transcript = event.results[0][0].transcript;
-          // Show user what was heard
-          setSearchTerm(transcript);
-          // Process intent
-          processMagicCommand(transcript);
-      };
-
-      // 4. Start
-      try {
-          recognition.start();
-      } catch (e) {
-          console.error("Mic start failed", e);
-          setIsListening(false);
-      }
+      recognition.onstart = () => { setIsListening(true); setSearchTerm(''); };
+      recognition.onend = () => setIsListening(false);
+      recognition.onerror = () => setIsListening(false);
+      recognition.onresult = (event: any) => { const transcript = event.results[0][0].transcript; setSearchTerm(transcript); processMagicCommand(transcript); };
+      try { recognition.start(); } catch (e) { setIsListening(false); }
   };
 
   const handleVoiceNote = () => {
       if (isListeningNote) { recognitionRef.current?.stop(); setIsListeningNote(false); return; }
-      
       if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) return;
       const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       const recognition = new SpeechRecognition();
       recognitionRef.current = recognition;
-      
       recognition.onstart = () => setIsListeningNote(true);
       recognition.onend = () => setIsListeningNote(false);
       recognition.onerror = () => setIsListeningNote(false);
-      recognition.onresult = (event: any) => { 
-          const text = event.results[0][0].transcript; 
-          setItemNote(prev => prev ? prev + " " + text : text); 
-      };
-      
+      recognition.onresult = (event: any) => { const text = event.results[0][0].transcript; setItemNote(prev => prev ? prev + " " + text : text); };
       try { recognition.start(); } catch (e) {}
   };
 
   const processMagicCommand = async (command: string) => {
       if(!command.trim()) return;
-      
       setIsProcessingVoiceOrder(true);
-      // Give UI a moment to show the processing spinner
-      
       try {
           const orderedItems = await processNaturalLanguageOrder(command, menu);
-          
           if (orderedItems.length > 0) {
               orderedItems.forEach(match => {
                   const menuItem = menu.find(m => m.id === match.id);
-                  if (menuItem) { 
-                      addToCartDirect(menuItem, match.quantity || 1, match.notes || ''); 
-                  }
+                  if (menuItem) { addToCartDirect(menuItem, match.quantity || 1, match.notes || ''); }
               });
               playSound('beep');
-              setSearchTerm(''); // Clear transcript on success so menu isn't filtered
-              showToast(`Added ${orderedItems.length} items to cart`);
+              setSearchTerm(''); 
+              showToast(`Added ${orderedItems.length} items`);
           } else {
-              showToast("Couldn't match any items. Try saying 'Add 2 coffees'", 'error');
-              // We leave the transcript in searchTerm so user can correct it manually
+              showToast("Couldn't match any items.", 'error');
           }
-      } catch (e) { 
-          console.error(e); 
-          showToast("AI processing failed.", 'error');
-      } finally { 
-          setIsProcessingVoiceOrder(false); 
-      }
+      } catch (e) { showToast("AI processing failed.", 'error'); } finally { setIsProcessingVoiceOrder(false); }
   }
 
   const toggleModifier = (modOption: ModifierOption, groupName: string, selectionType: 'single' | 'multiple') => {
@@ -229,6 +169,28 @@ export const POS: React.FC = () => {
       initiateCheckout();
   };
 
+  const handleAddCustomItem = (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!customItemName || !customItemPrice) return;
+      const price = parseFloat(customItemPrice);
+      if (isNaN(price)) return;
+      
+      const customItem: any = {
+          id: 'custom-' + Date.now(),
+          name: customItemName,
+          price: price,
+          category: 'food',
+          inStock: true,
+          quantity: 1,
+          description: 'Open Item'
+      };
+      
+      addToCartDirect(customItem, 1, 'Custom Item');
+      setCustomItemName('');
+      setCustomItemPrice('');
+      setShowCustomItemModal(false);
+  };
+
   const themeKey = isHnt ? (activeBrand === 'hnt' ? 'emerald' : 'rose') : 'orange';
   const theme = THEME_STYLES[themeKey as keyof typeof THEME_STYLES];
   const modifierGroups = customizingItem?.modifierGroups && customizingItem.modifierGroups.length > 0 
@@ -244,6 +206,30 @@ export const POS: React.FC = () => {
   return (
     <div className="flex h-screen bg-gray-50/50 overflow-hidden relative font-sans">
       {showShiftModal && <ShiftManager onClose={() => setShowShiftModal(false)} />}
+      
+      {/* CUSTOM ITEM MODAL */}
+      {showCustomItemModal && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden animate-in zoom-in-95">
+                  <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                      <h3 className="font-bold text-lg text-gray-900">Custom Amount</h3>
+                      <button onClick={() => setShowCustomItemModal(false)} className="p-1 hover:bg-gray-200 rounded-full"><X size={20} /></button>
+                  </div>
+                  <form onSubmit={handleAddCustomItem} className="p-6 space-y-4">
+                      <div>
+                          <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Item Description</label>
+                          <input autoFocus className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-gray-900 font-medium" placeholder="e.g. Misc Food" value={customItemName} onChange={e => setCustomItemName(e.target.value)} required />
+                      </div>
+                      <div>
+                          <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Price (₹)</label>
+                          <input type="number" className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-gray-900 font-bold text-lg" placeholder="0" value={customItemPrice} onChange={e => setCustomItemPrice(e.target.value)} required />
+                      </div>
+                      <button type="submit" className="w-full py-3 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition-colors">Add to Cart</button>
+                  </form>
+              </div>
+          </div>
+      )}
+
       <div className={`fixed inset-y-0 right-0 z-40 w-full md:w-96 bg-white shadow-2xl transform transition-transform duration-300 ease-in-out ${isMobileCartOpen ? 'translate-x-0' : 'translate-x-full md:translate-x-0'} md:border-l border-gray-100 flex flex-col`}>
             <div className="p-6 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
                 <div><h2 className="text-xl font-black text-gray-900 flex items-center gap-2"><ShoppingCart className={theme.text} /> Checkout</h2><p className={`text-[10px] font-bold uppercase tracking-widest ${theme.text}`}>{theme.brand}</p></div>
@@ -308,6 +294,7 @@ export const POS: React.FC = () => {
                       <input type="text" placeholder={isListening ? "Listening..." : "Search item..."} className={`w-full pl-12 pr-12 py-3.5 rounded-2xl border-2 outline-none font-medium transition-all shadow-sm ${isListening ? 'border-red-400 bg-red-50' : 'border-gray-100 bg-white focus:border-indigo-500'}`} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
                       <div className="absolute right-3 top-2.5 flex items-center gap-2"><button onClick={handleVoiceCommand} className={`p-1.5 rounded-xl transition-all ${isListening ? 'bg-red-500 text-white animate-pulse shadow-md shadow-red-500/20' : 'text-gray-400 hover:bg-gray-100'}`}>{isProcessingVoiceOrder ? <Loader2 size={20} className="animate-spin" /> : (isListening ? <MicOff size={20} /> : <Mic size={20} />)}</button></div>
                   </div>
+                  <button onClick={() => setShowCustomItemModal(true)} className="hidden md:flex px-4 py-3 bg-white border border-gray-200 text-gray-700 font-bold rounded-2xl hover:bg-gray-50 transition-colors items-center gap-2 whitespace-nowrap shadow-sm"><PenTool size={18} /> Custom Item</button>
                   {isHnt && (
                       <div className="flex bg-white p-1 rounded-2xl shadow-sm border border-gray-100 shrink-0">
                           <button onClick={() => setActiveBrand('hnt')} className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all ${activeBrand === 'hnt' ? 'bg-emerald-600 text-white shadow-lg' : 'text-gray-500'}`}>HNT Cafe</button>
@@ -316,6 +303,7 @@ export const POS: React.FC = () => {
                   )}
               </div>
               <div className="flex gap-3 overflow-x-auto pb-1 scrollbar-hide">
+                  <button onClick={() => setShowCustomItemModal(true)} className="md:hidden whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold bg-white text-gray-600 border flex items-center gap-2">Custom</button>
                   <button onClick={() => setSelectedCategory('all')} className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all border flex items-center gap-2 ${selectedCategory === 'all' ? `bg-gray-900 text-white shadow-md` : 'bg-white text-gray-600 hover:bg-gray-50'}`}>All Items</button>
                   {categories.map(cat => (<button key={cat} onClick={() => setSelectedCategory(cat)} className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all border capitalize flex items-center gap-2 ${selectedCategory === cat ? `${theme.bg} text-white shadow-md` : 'bg-white text-gray-600 hover:bg-gray-50'}`}>{CATEGORY_ICONS[cat as string] || null} {cat}</button>))}
               </div>
@@ -358,7 +346,7 @@ export const POS: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 flex flex-col max-h-[90vh]">
                 <div className="relative h-48 bg-gray-100">
-                    <img src={customizingItem.image} className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/400'; }} />
+                    <img src={customizingItem.image || 'https://placehold.co/400'} className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/400'; }} />
                     <button onClick={() => setCustomizingItem(null)} className="absolute top-4 right-4 p-2 bg-black/50 text-white rounded-full hover:bg-black/70 backdrop-blur-md"><X size={20} /></button>
                     <div className="absolute bottom-0 left-0 w-full p-4 bg-gradient-to-t from-black/80 to-transparent">
                         <h3 className="text-2xl font-bold text-white">{customizingItem.name}</h3>

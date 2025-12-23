@@ -7,7 +7,7 @@ import { Trash2, Printer, Server, Save, CloudUpload, Loader2, CheckCircle, Alert
 import { PinPad } from '../components/PinPad';
 
 export const Settings: React.FC = () => {
-  const { currentTenant, factoryReset, seedDatabase, dbConnectionStatus, clearAllCustomers, wipeData, menu, inventory, customers, orders, currentUser, taxEnabled, setTaxEnabled, employees } = useCafe();
+  const { currentTenant, factoryReset, seedDatabase, dbConnectionStatus, clearAllCustomers, wipeData, menu, inventory, customers, orders, currentUser, taxEnabled, setTaxEnabled, employees, receiptFooter, setReceiptFooter } = useCafe();
   const [seeding, setSeeding] = useState(false);
   const [seedSuccess, setSeedSuccess] = useState<boolean | null>(null);
   const [seedError, setSeedError] = useState('');
@@ -132,14 +132,27 @@ export const Settings: React.FC = () => {
               {/* Billing & Tax Settings */}
               <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
                   <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><Receipt size={20} /> Billing & Tax</h3>
-                  <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-100">
-                      <div className="flex items-center gap-4">
-                          <div className={`p-3 rounded-xl ${taxEnabled ? 'bg-green-100 text-green-600' : 'bg-gray-200 text-gray-400'}`}><Percent size={20} /></div>
-                          <div><p className="font-bold text-gray-900 text-sm">Apply GST (5%)</p><p className="text-[10px] text-gray-500">Default tax on all receipts.</p></div>
+                  <div className="space-y-4">
+                      <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-100">
+                          <div className="flex items-center gap-4">
+                              <div className={`p-3 rounded-xl ${taxEnabled ? 'bg-green-100 text-green-600' : 'bg-gray-200 text-gray-400'}`}><Percent size={20} /></div>
+                              <div><p className="font-bold text-gray-900 text-sm">Apply GST (5%)</p><p className="text-[10px] text-gray-500">Default tax on all receipts.</p></div>
+                          </div>
+                          <button onClick={() => setTaxEnabled(!taxEnabled)} className={`transition-colors ${taxEnabled ? 'text-green-600' : 'text-gray-400'}`}>
+                              {taxEnabled ? <ToggleRight size={44} /> : <ToggleLeft size={44} />}
+                          </button>
                       </div>
-                      <button onClick={() => setTaxEnabled(!taxEnabled)} className={`transition-colors ${taxEnabled ? 'text-green-600' : 'text-gray-400'}`}>
-                          {taxEnabled ? <ToggleRight size={44} /> : <ToggleLeft size={44} />}
-                      </button>
+                      
+                      <div>
+                          <label className="block text-xs font-bold text-gray-500 mb-2 uppercase tracking-wider">Receipt Footer Message</label>
+                          <input 
+                            type="text" 
+                            placeholder="Thank You! Visit Again." 
+                            value={receiptFooter} 
+                            onChange={(e) => setReceiptFooter(e.target.value)} 
+                            className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 text-sm" 
+                          />
+                      </div>
                   </div>
               </div>
 

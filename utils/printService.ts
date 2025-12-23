@@ -5,6 +5,9 @@ export type PrintType = 'bill' | 'kot-full' | 'kot-kitchen' | 'kot-bar' | 'z-rep
 
 const formatCurrency = (amount: number) => `₹${(amount || 0).toFixed(0)}`;
 
+// Helper to get custom footer from local storage to avoid prop drilling everywhere
+const getCustomFooter = () => localStorage.getItem('verve_receipt_footer') || 'Thank You! Visit Again.';
+
 const generateReceiptHTML = (data: Order | Order[] | any, type: PrintType, tenant: Tenant | null) => {
     const isKOT = type.includes('kot');
     const isZReport = type === 'z-report';
@@ -162,8 +165,7 @@ const generateReceiptHTML = (data: Order | Order[] | any, type: PrintType, tenan
             
             <div class="divider"></div>
             <div class="text-center text-xs">
-                THANK YOU! VISIT AGAIN.<br/>
-                ${tenant?.id === 'hnt' ? 'Hunger N Thirst' : 'Buzz Cafe'}
+                ${getCustomFooter().toUpperCase()}<br/>
             </div>
         ` : `
             <div class="text-center text-sm font-bold">

@@ -33,6 +33,8 @@ interface CafeContextType {
   // Settings
   taxEnabled: boolean;
   setTaxEnabled: (enabled: boolean) => void;
+  receiptFooter: string;
+  setReceiptFooter: (text: string) => void;
   
   // Pagination
   loadMoreOrders: () => Promise<void>;
@@ -110,10 +112,18 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       const saved = localStorage.getItem('verve_tax_enabled');
       return saved === null ? true : saved === 'true';
   });
+  
+  const [receiptFooter, setReceiptFooter] = useState<string>(() => {
+      return localStorage.getItem('verve_receipt_footer') || 'Thank You! Visit Again.';
+  });
 
   useEffect(() => {
       localStorage.setItem('verve_tax_enabled', String(taxEnabled));
   }, [taxEnabled]);
+  
+  useEffect(() => {
+      localStorage.setItem('verve_receipt_footer', receiptFooter);
+  }, [receiptFooter]);
   
   // Pagination State
   const [ordersPage, setOrdersPage] = useState(0);
@@ -161,7 +171,13 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           const queryPromise = supabase.from('menu_items').select('count', { count: 'exact', head: true });
           
           await Promise.race([queryPromise, timeoutPromise]);
-          setDbConnectionStatus('connected');
+          setDbConnectionStatus(prev => {
+              // RECOVERY TRIGGER: If we were disconnected and now are connected, refetch critical data
+              if (prev === 'disconnected') {
+                  fetchData(); 
+              }
+              return 'connected';
+          });
       } catch (e) {
           setDbConnectionStatus('disconnected');
       }
@@ -261,48 +277,50 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       handleUserSession(null);
   };
 
+  const fetchData = async () => {
+      if (!currentUser || !currentTenant) return;
+      setIsDataLoading(true);
+      try {
+          // Reset pagination on full reload
+          setOrdersPage(0);
+          setHasMoreOrders(true);
+
+          const results = await Promise.allSettled([
+              api.getMenu(currentTenant.id),
+              api.getOrders(currentTenant.id, 0, 50),
+              api.getInventory(currentTenant.id),
+              api.getCustomers(currentTenant.id),
+              api.getInventoryLogs(currentTenant.id, 0, 50),
+              api.getActiveShift(currentTenant.id),
+              api.getReservations(currentTenant.id),
+              api.getEmployees(currentTenant.id),
+              api.getTimeEntries(currentTenant.id)
+          ]);
+          
+          const getResult = <T,>(result: PromiseSettledResult<T>, defaultVal: T): T => {
+              return result.status === 'fulfilled' ? result.value : defaultVal;
+          };
+
+          setMenu(getResult(results[0], []));
+          setOrders(getResult(results[1], []));
+          setInventory(getResult(results[2], []));
+          setCustomers(getResult(results[3], []));
+          setInventoryLogs(getResult(results[4], []));
+          setActiveShift(getResult(results[5], null));
+          setReservations(getResult(results[6], []));
+          setEmployees(getResult(results[7], []));
+          setTimeEntries(getResult(results[8], []));
+
+      } catch (e) {
+          console.error("Failed to fetch tenant data", e);
+      } finally {
+          setIsDataLoading(false);
+      }
+  };
+
   // --- DATA FETCHING & REALTIME ---
   useEffect(() => {
     if (!currentUser || !currentTenant) return;
-
-    const fetchData = async () => {
-        setIsDataLoading(true);
-        try {
-            setOrdersPage(0);
-            setHasMoreOrders(true);
-
-            const results = await Promise.allSettled([
-                api.getMenu(currentTenant.id),
-                api.getOrders(currentTenant.id, 0, 50),
-                api.getInventory(currentTenant.id),
-                api.getCustomers(currentTenant.id),
-                api.getInventoryLogs(currentTenant.id, 0, 50),
-                api.getActiveShift(currentTenant.id),
-                api.getReservations(currentTenant.id),
-                api.getEmployees(currentTenant.id),
-                api.getTimeEntries(currentTenant.id)
-            ]);
-            
-            const getResult = <T,>(result: PromiseSettledResult<T>, defaultVal: T): T => {
-                return result.status === 'fulfilled' ? result.value : defaultVal;
-            };
-
-            setMenu(getResult(results[0], []));
-            setOrders(getResult(results[1], []));
-            setInventory(getResult(results[2], []));
-            setCustomers(getResult(results[3], []));
-            setInventoryLogs(getResult(results[4], []));
-            setActiveShift(getResult(results[5], null));
-            setReservations(getResult(results[6], []));
-            setEmployees(getResult(results[7], []));
-            setTimeEntries(getResult(results[8], []));
-
-        } catch (e) {
-            console.error("Failed to fetch tenant data", e);
-        } finally {
-            setIsDataLoading(false);
-        }
-    };
 
     fetchData();
 
@@ -578,7 +596,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   return (
     <CafeContext.Provider value={{
-      currentUser, currentTenant, isLoading, login, signup, logout, menu, orders, inventory, customers, inventoryLogs, salesData, currentView, isDataLoading, dbConnectionStatus, activeShift, reservations, employees, timeEntries, taxEnabled, setTaxEnabled, setView, addOrder, updateOrderStatus, recallOrder, cancelOrder, refundOrder, deleteOrder, remakeOrder, addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog, addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase, loadMoreOrders, hasMoreOrders, startShift, endShift, addReservation, updateReservationStatus, selectPosTable, addEmployee, updateEmployee, deleteEmployee, performClockAction, forceOfflineMode, showToast
+      currentUser, currentTenant, isLoading, login, signup, logout, menu, orders, inventory, customers, inventoryLogs, salesData, currentView, isDataLoading, dbConnectionStatus, activeShift, reservations, employees, timeEntries, taxEnabled, setTaxEnabled, receiptFooter, setReceiptFooter, setView, addOrder, updateOrderStatus, recallOrder, cancelOrder, refundOrder, deleteOrder, remakeOrder, addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog, addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase, loadMoreOrders, hasMoreOrders, startShift, endShift, addReservation, updateReservationStatus, selectPosTable, addEmployee, updateEmployee, deleteEmployee, performClockAction, forceOfflineMode, showToast
     }}>
       {children}
       

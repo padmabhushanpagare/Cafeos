@@ -1,9 +1,9 @@
+
 import React, { useRef, useEffect, useState } from 'react';
 import { usePOS } from '../hooks/usePOS.ts';
 import { Modifier, PaymentMethod, OrderSource, ModifierGroup, ModifierOption } from '../types.ts';
 import { ShoppingCart, Plus, Minus, X, ChevronRight, Check, Printer, Search, Mic, MicOff, Edit3, AlertTriangle, Coffee, Utensils, CreditCard, Banknote, Smartphone, Sparkles, User, ArrowRight, ArrowUp, LayoutGrid, Bike, ShoppingBag, UtensilsCrossed, Wand2, UserPlus, History, ChevronUp, Command, Loader2, Crown, CheckCircle2, Ticket, Percent, ToggleLeft, ToggleRight, Pizza, Sandwich, IceCream, Cigarette, Beer, Flame, Snowflake, Ban, MapPin, Globe, Heart, Lock, PenTool } from 'lucide-react';
 import { processNaturalLanguageOrder } from '../services/geminiService.ts';
-import { printReceipt } from '../utils/printService.ts';
 import { playSound } from '../utils/sound.ts';
 import { ShiftManager } from '../components/ShiftManager.tsx';
 import { useCafe } from '../context/CafeContext.tsx';
@@ -34,7 +34,7 @@ const CATEGORY_ICONS: Record<string, React.ReactNode> = {
 };
 
 export const POS: React.FC = () => {
-  const { activeShift, showToast } = useCafe();
+  const { activeShift, showToast, triggerPrint } = useCafe();
   const pos = usePOS();
   const {
     cart, menu, categories, currentTenant, isHnt, activeBrand, lastPlacedOrder, upsellRecommendations, loadingUpsell, currentTotal,
@@ -191,6 +191,13 @@ export const POS: React.FC = () => {
       setShowCustomItemModal(false);
   };
 
+  const handlePopupPrint = () => {
+      if (lastPlacedOrder) {
+          const url = `/?print=order&id=${lastPlacedOrder.id}`;
+          window.open(url, 'Receipt', 'width=400,height=600,scrollbars=yes');
+      }
+  };
+
   const themeKey = isHnt ? (activeBrand === 'hnt' ? 'emerald' : 'rose') : 'orange';
   const theme = THEME_STYLES[themeKey as keyof typeof THEME_STYLES];
   const modifierGroups = customizingItem?.modifierGroups && customizingItem.modifierGroups.length > 0 
@@ -287,6 +294,7 @@ export const POS: React.FC = () => {
             </div>
       </div>
       <div className="flex-1 mr-0 md:mr-96 p-6 h-full overflow-y-auto pb-32">
+          {/* ... (Existing Menu Grid Logic) ... */}
           <div className="sticky top-0 z-30 pt-2 glass space-y-4 mb-6 -mx-6 px-6 pb-4">
               <div className="flex flex-col md:flex-row gap-4 items-center pt-2">
                   <div className="relative flex-1 group w-full">
@@ -341,7 +349,7 @@ export const POS: React.FC = () => {
         </div>
       )}
 
-      {/* ITEM CUSTOMIZATION MODAL */}
+      {/* ITEM CUSTOMIZATION MODAL - (Unchanged) */}
       {customizingItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 flex flex-col max-h-[90vh]">
@@ -537,7 +545,7 @@ export const POS: React.FC = () => {
                   <p className="text-gray-500 font-medium mb-6">Order #{lastPlacedOrder?.id.slice(0,4).toUpperCase()} has been sent to the kitchen.</p>
                   
                   <div className="space-y-3">
-                      <button onClick={() => printReceipt(lastPlacedOrder, 'bill', currentTenant)} className="w-full py-3 bg-gray-900 text-white font-bold rounded-xl hover:bg-black flex items-center justify-center gap-2">
+                      <button onClick={handlePopupPrint} className="w-full py-3 bg-gray-900 text-white font-bold rounded-xl hover:bg-black flex items-center justify-center gap-2">
                           <Printer size={18} /> Print Receipt
                       </button>
                       <button onClick={() => setShowSuccessModal(false)} className="w-full py-3 bg-gray-100 text-gray-700 font-bold rounded-xl hover:bg-gray-200">

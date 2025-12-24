@@ -1,8 +1,6 @@
-
 import React, { useState, useEffect } from 'react';
 import { useCafe } from '../context/CafeContext';
 import { DollarSign, Lock, AlertTriangle, CheckCircle, X, Printer, Loader2, Calculator, Info } from 'lucide-react';
-import { printReceipt } from '../utils/printService';
 import { api } from '../services/api';
 import { Shift } from '../types';
 
@@ -11,7 +9,7 @@ interface ShiftManagerProps {
 }
 
 export const ShiftManager: React.FC<ShiftManagerProps> = ({ onClose }) => {
-    const { activeShift, startShift, endShift, currentTenant } = useCafe();
+    const { activeShift, startShift, endShift, currentTenant, triggerPrint } = useCafe();
     const [step, setStep] = useState<'open' | 'close' | 'summary'>(activeShift ? 'close' : 'open');
     const [floatAmount, setFloatAmount] = useState('');
     const [closingCash, setClosingCash] = useState('');
@@ -71,7 +69,7 @@ export const ShiftManager: React.FC<ShiftManagerProps> = ({ onClose }) => {
 
     const handlePrintZReport = () => {
         if (closedShiftData && currentTenant) {
-            printReceipt(closedShiftData, 'z-report', currentTenant);
+            triggerPrint(closedShiftData, 'z-report');
         }
     };
 

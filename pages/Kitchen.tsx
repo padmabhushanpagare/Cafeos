@@ -1,18 +1,21 @@
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
-import { FileText, RotateCcw, LayoutGrid, ShoppingBag, Bike, RefreshCw, Filter, List, ChefHat, Coffee, Monitor, Volume2, VolumeX } from 'lucide-react';
+import { FileText, RotateCcw, LayoutGrid, ShoppingBag, Bike, RefreshCw, Filter, List, ChefHat, Coffee, Monitor, Volume2, VolumeX, AlertCircle, Clock, CheckCircle } from 'lucide-react';
 import { playSound } from '../utils/sound.ts';
+import { supabase } from '../services/supabase.ts';
 
 type StationType = 'all' | 'kitchen' | 'bar';
 
 export const Kitchen: React.FC = () => {
-  const { orders, updateOrderStatus, recallOrder, remakeOrder } = useCafe();
+  const { orders, updateOrderStatus, recallOrder, remakeOrder, currentTenant, showToast } = useCafe();
   const [now, setNow] = useState(Date.now());
   const [activeTab, setActiveTab] = useState<'active' | 'completed'>('active');
   const [filterType, setFilterType] = useState<'all' | 'dine-in' | 'takeaway' | 'delivery'>('all');
   const [viewMode, setViewMode] = useState<'tickets' | 'summary'>('tickets');
   const [muted, setMuted] = useState(false);
+  const [newOrderAlert, setNewOrderAlert] = useState<string | null>(null);
+  const [newlyAddedIds, setNewlyAddedIds] = useState<Set<string>>(new Set());
   
   const [station, setStation] = useState<StationType>(() => (localStorage.getItem('verve_kds_station') as StationType) || 'all');
 
@@ -24,6 +27,54 @@ export const Kitchen: React.FC = () => {
     const interval = setInterval(() => setNow(Date.now()), 10000); 
     return () => clearInterval(interval);
   }, []);
+
+  // --- REALTIME SUBSCRIPTION ---
+  useEffect(() => {
+      if (!currentTenant) return;
+
+      const channel = supabase.channel('kds-orders')
+          .on(
+              'postgres_changes',
+              {
+                  event: '*', 
+                  schema: 'public',
+                  table: 'orders',
+                  filter: `tenant_id=eq.${currentTenant.id}`
+              },
+              (payload) => {
+                  if (payload.eventType === 'INSERT') {
+                      const newOrder = payload.new;
+                      
+                      // 1. Audio Cue
+                      if (!muted) {
+                          playSound('ding');
+                      }
+                      
+                      // 2. Visual Alert
+                      const orderId = newOrder.id.slice(0, 4).toUpperCase();
+                      setNewOrderAlert(`New Order #${orderId}`);
+                      
+                      // 3. New Badge Tracking
+                      setNewlyAddedIds(prev => new Set(prev).add(newOrder.id));
+                      
+                      // Cleanup
+                      setTimeout(() => setNewOrderAlert(null), 5000);
+                      setTimeout(() => {
+                          setNewlyAddedIds(prev => {
+                              const next = new Set(prev);
+                              next.delete(newOrder.id);
+                              return next;
+                          });
+                      }, 60000); // Badge lasts 1 minute
+                  }
+              }
+          )
+          .subscribe();
+
+      return () => {
+          supabase.removeChannel(channel);
+      };
+  }, [currentTenant, muted]);
 
   const activeOrders = orders
     .filter(o => o.status !== 'completed' && o.status !== 'cancelled' && o.status !== 'refunded')
@@ -38,12 +89,6 @@ export const Kitchen: React.FC = () => {
       if (station === 'bar') return items.filter(i => barCategories.includes(i.category));
       return items.filter(i => !barCategories.includes(i.category));
   };
-
-  const prevCountRef = useRef(activeOrders.length);
-  useEffect(() => {
-      if (!muted && activeOrders.length > prevCountRef.current) playSound('ding');
-      prevCountRef.current = activeOrders.length;
-  }, [activeOrders.length, muted]);
 
   const categorySummary = useMemo(() => {
       const summary: Record<string, { qty: number, category: string }> = {};
@@ -64,10 +109,13 @@ export const Kitchen: React.FC = () => {
       return grouped;
   }, [activeOrders, station]);
 
-  const getUrgencyStyles = (timestamp: number) => {
+  const getUrgencyStyles = (timestamp: number, status: string) => {
+    // Only apply urgency styles to pending orders
+    if (status !== 'pending') return 'border-gray-200 bg-white';
+
     const elapsed = (now - timestamp) / 60000;
-    if (elapsed > 15) return 'border-red-500 bg-red-50';
-    if (elapsed > 8) return 'border-yellow-400 bg-yellow-50';
+    if (elapsed > 15) return 'border-red-500 border-2 bg-red-50/30'; // High urgency
+    if (elapsed > 8) return 'border-yellow-400 border-2 bg-yellow-50/30'; // Medium urgency
     return 'border-gray-200 bg-white';
   };
 
@@ -79,7 +127,14 @@ export const Kitchen: React.FC = () => {
   };
 
   return (
-    <div className="p-6 h-screen overflow-y-auto bg-gray-100 flex flex-col">
+    <div className="p-6 h-screen overflow-y-auto bg-gray-100 flex flex-col relative">
+      {newOrderAlert && (
+          <div className="absolute top-6 left-1/2 -translate-x-1/2 z-50 bg-gray-900 text-white px-6 py-3 rounded-full shadow-2xl animate-bounce flex items-center gap-3 font-bold border-2 border-white pointer-events-none">
+              <AlertCircle size={24} className="text-yellow-400" />
+              {newOrderAlert}
+          </div>
+      )}
+
       <header className="mb-6 flex flex-col lg:flex-row lg:justify-between lg:items-center gap-4 bg-white p-4 rounded-xl shadow-sm border border-gray-200 flex-shrink-0">
         <div className="flex flex-col md:flex-row items-start md:items-center gap-6">
           <h2 className="text-2xl font-black text-gray-900 uppercase tracking-tight flex items-center gap-3">
@@ -99,7 +154,7 @@ export const Kitchen: React.FC = () => {
         <div className="flex items-center gap-4 overflow-x-auto">
             {activeTab === 'active' && (
                 <>
-                    <button onClick={() => setMuted(!muted)} className={`p-2 rounded-full border transition-all ${muted ? 'bg-red-50 text-red-500 border-red-200' : 'bg-gray-50 text-gray-500 border-gray-200'}`} title="Toggle Sound">
+                    <button onClick={() => setMuted(!muted)} className={`p-2 rounded-full border transition-all ${muted ? 'bg-red-50 text-red-500 border-red-200' : 'bg-gray-50 text-gray-500 border-gray-200'}`} title={muted ? "Sound Off" : "Sound On"}>
                         {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
                     </button>
                     <div className="flex bg-gray-100 p-1 rounded-lg">
@@ -126,9 +181,17 @@ export const Kitchen: React.FC = () => {
                     {activeOrders.map((order) => {
                         const elapsedMinutes = Math.floor((now - order.timestamp) / 60000);
                         const relevantItems = filterItemsByStation(order.items);
+                        const isNew = newlyAddedIds.has(order.id);
                         if (relevantItems.length === 0) return null;
+                        
                         return (
-                            <div key={order.id} className={`shadow-sm border rounded-t-lg flex flex-col h-full relative group ${getUrgencyStyles(order.timestamp)}`} style={{ paddingBottom: '24px' }}>
+                            <div key={order.id} className={`shadow-sm border rounded-t-lg flex flex-col h-full relative group transition-all duration-500 ${getUrgencyStyles(order.timestamp, order.status)}`} style={{ paddingBottom: '24px' }}>
+                                {isNew && (
+                                    <span className="absolute -top-3 -right-3 bg-red-600 text-white text-[10px] font-black px-3 py-1 rounded-full shadow-lg z-10 animate-pulse border-2 border-white uppercase tracking-wider">
+                                        New Ticket
+                                    </span>
+                                )}
+                                
                                 <div className="absolute -bottom-3 left-0 w-full h-3 bg-inherit" style={{ background: 'inherit', maskImage: 'linear-gradient(45deg, transparent 50%, black 50%), linear-gradient(-45deg, transparent 50%, black 50%)', maskSize: '16px 16px', maskRepeat: 'repeat-x', WebkitMaskImage: 'linear-gradient(45deg, transparent 50%, black 50%), linear-gradient(-45deg, transparent 50%, black 50%)', WebkitMaskSize: '16px 16px', WebkitMaskRepeat: 'repeat-x' }}></div>
                                 <div className="p-4 border-b border-black/5 flex justify-between items-start">
                                     <div>
@@ -138,7 +201,12 @@ export const Kitchen: React.FC = () => {
                                         </div>
                                         <span className="text-xs font-bold text-gray-500 uppercase">{order.customerName}</span>
                                     </div>
-                                    <div className="text-right"><span className={`text-xl font-mono font-bold ${elapsedMinutes > 15 ? 'text-red-600' : 'text-gray-700'}`}>{elapsedMinutes}m</span><span className="block text-[10px] text-gray-400 uppercase font-bold">Elapsed</span></div>
+                                    <div className="text-right">
+                                        <div className={`text-xl font-mono font-bold flex items-center gap-1 justify-end ${elapsedMinutes > 15 ? 'text-red-600' : 'text-gray-700'}`}>
+                                            <Clock size={16} /> {elapsedMinutes}m
+                                        </div>
+                                        <span className="block text-[10px] text-gray-400 uppercase font-bold">Elapsed</span>
+                                    </div>
                                 </div>
                                 <div className="p-4 flex-1">
                                     <ul className="space-y-4">
@@ -156,7 +224,7 @@ export const Kitchen: React.FC = () => {
                                 </div>
                                 <div className="p-3 bg-black/5 border-t border-black/5 mt-2 rounded-b-lg">
                                     {order.status === 'ready' ? (
-                                        <button onClick={() => updateOrderStatus(order.id, 'completed')} className="w-full py-3 bg-green-600 text-white rounded-lg font-bold text-lg hover:bg-green-700 shadow-lg shadow-green-600/20 uppercase tracking-widest transition-all">Complete</button>
+                                        <button onClick={() => updateOrderStatus(order.id, 'completed')} className="w-full py-3 bg-green-600 text-white rounded-lg font-bold text-lg hover:bg-green-700 shadow-lg shadow-green-600/20 uppercase tracking-widest transition-all flex items-center justify-center gap-2"><CheckCircle size={20} /> Complete</button>
                                     ) : (
                                         <button onClick={() => updateOrderStatus(order.id, order.status === 'pending' ? 'preparing' : 'ready')} className={`w-full py-3 rounded-lg font-bold text-lg uppercase tracking-widest transition-all ${order.status === 'pending' ? 'bg-yellow-400 hover:bg-yellow-500 text-yellow-900' : 'bg-gray-900 hover:bg-black text-white'}`}>
                                             {order.status === 'pending' ? 'Start Prep' : 'Mark Ready'}

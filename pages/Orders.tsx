@@ -1,15 +1,13 @@
-
 import React, { useState, useEffect } from 'react';
 import { useCafe } from '../context/CafeContext';
 import { PageLayout } from '../components/PageLayout';
 import { Search, Circle, CheckCircle2, Check, Printer, Filter, LayoutGrid, Bike, ShoppingBag, XCircle, Trash2, RotateCcw, AlertOctagon, Loader2, ArrowUpRight, FileText, Coffee, UtensilsCrossed, ArrowDown, User, Globe, Zap } from 'lucide-react';
 import { Order, OrderSource } from '../types';
-import { printReceipt } from '../utils/printService';
 import { PinPad } from '../components/PinPad';
 import { api } from '../services/api';
 
 export const Orders: React.FC = () => {
-  const { orders: contextOrders, updateOrderStatus, cancelOrder, refundOrder, deleteOrder, recallOrder, currentTenant, loadMoreOrders, hasMoreOrders } = useCafe();
+  const { orders: contextOrders, updateOrderStatus, cancelOrder, refundOrder, deleteOrder, recallOrder, currentTenant, loadMoreOrders, hasMoreOrders, triggerPrint } = useCafe();
   const [activeTab, setActiveTab] = useState<'active' | 'completed'>('active');
   const [filterSource, setFilterSource] = useState<OrderSource | 'all'>('all');
   const [searchTerm, setSearchTerm] = useState('');
@@ -21,6 +19,7 @@ export const Orders: React.FC = () => {
   const [showPin, setShowPin] = useState(false);
   const [secureAction, setSecureAction] = useState<{ type: 'refund' | 'cancel' | 'delete', id: string } | null>(null);
   
+  // ... (Effect logic same as before) ...
   useEffect(() => {
       if(toast) {
           const timer = setTimeout(() => setToast(null), 3000);
@@ -100,7 +99,7 @@ export const Orders: React.FC = () => {
 
   const handlePrint = (e: React.MouseEvent, order: Order, type: 'bill' | 'kot-full' | 'kot-kitchen' | 'kot-bar') => {
     e.stopPropagation();
-    printReceipt(order, type, currentTenant);
+    triggerPrint(order, type);
   };
 
   const initiateSecureAction = (e: React.MouseEvent, type: 'refund' | 'cancel' | 'delete', id: string) => {

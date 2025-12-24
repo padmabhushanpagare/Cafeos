@@ -1,11 +1,9 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import { useCafe } from '../context/CafeContext';
 import { PageLayout } from '../components/PageLayout';
 import { Calendar, Plus, Users, X, CheckCircle2, Utensils, Timer, ArrowRight, LayoutGrid, Move, Trash2, RotateCw, Save, MousePointer2, Receipt, Coffee, CreditCard, Banknote, FileText, CheckSquare, Square } from 'lucide-react';
 import { Reservation, Order } from '../types';
 import { api } from '../services/api';
-import { printReceipt } from '../utils/printService';
 
 interface TableNode {
     id: string;
@@ -18,7 +16,7 @@ interface TableNode {
 }
 
 export const Tables: React.FC = () => {
-  const { orders, reservations, addReservation, updateReservationStatus, selectPosTable, currentTenant } = useCafe();
+  const { orders, reservations, addReservation, updateReservationStatus, selectPosTable, currentTenant, triggerPrint } = useCafe();
   const [showResModal, setShowResModal] = useState(false);
   const [editMode, setEditMode] = useState(false);
   
@@ -449,7 +447,7 @@ export const Tables: React.FC = () => {
                               <button onClick={() => { selectPosTable(tableDetailId); setTableDetailId(null); }} className="py-3 bg-white border border-gray-300 text-gray-700 font-bold rounded-xl hover:bg-gray-50 flex items-center justify-center gap-2">
                                   <Plus size={18} /> Order More
                               </button>
-                              <button onClick={() => printReceipt(activeTableOrders.filter(o => selectedOrderIds.includes(o.id)), 'consolidated-bill', currentTenant)} disabled={selectedOrderIds.length === 0} className="py-3 bg-white border border-gray-300 text-gray-700 font-bold rounded-xl hover:bg-gray-50 flex items-center justify-center gap-2 disabled:opacity-50">
+                              <button onClick={() => triggerPrint(activeTableOrders.filter(o => selectedOrderIds.includes(o.id)), 'consolidated-bill')} disabled={selectedOrderIds.length === 0} className="py-3 bg-white border border-gray-300 text-gray-700 font-bold rounded-xl hover:bg-gray-50 flex items-center justify-center gap-2 disabled:opacity-50">
                                   <Receipt size={18} /> Print Bill
                               </button>
                           </div>

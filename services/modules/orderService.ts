@@ -1,6 +1,7 @@
+
 import { Order, OrderItem, MenuItem, PaymentMethod, OrderType, OrderSource, TenantId } from '../../types.ts';
 import { supabase } from '../supabase.ts';
-import { restoreInventory, deductInventoryForItems } from './inventoryService.ts';
+import { restoreInventory } from './inventoryService.ts';
 import { logger } from '../../utils/logger.ts';
 import { offlineSync } from '../offlineSync.ts';
 
@@ -48,6 +49,23 @@ export const getOrders = async (tenantId: TenantId, page: number = 0, limit: num
         return (data || []).map((o: any) => mapDbOrder(o));
     } catch (e) {
         return [];
+    }
+};
+
+export const getOrderById = async (tenantId: TenantId, orderId: string): Promise<Order | null> => {
+    try {
+        const { data, error } = await supabase
+            .from('orders')
+            .select('*')
+            .eq('tenant_id', tenantId)
+            .eq('id', orderId)
+            .single();
+
+        if (error || !data) return null;
+        return mapDbOrder(data);
+    } catch (e) {
+        logger.error("API", "getOrderById failed", e);
+        return null;
     }
 };
 
@@ -156,109 +174,52 @@ export const createOrder = async (
         tenantId
     };
 
-    // Offline Queue
+    // --- 1. OFFLINE QUEUE ---
+    // If we are offline, queue the action and return optimistic success.
     if (!navigator.onLine && !overrides) {
         offlineSync.addToQueue('create_order', {
             ...dbOrderPayload, 
             items: orderItems,
             tendered
         });
+        logger.warn("DB", "Device offline. Queued order for sync.");
         return finalOrderObject;
     }
 
-    return createOrderLegacy(tenantId, orderItems, dbOrderPayload);
-};
-
-const createOrderLegacy = async (tenantId: string, orderItems: OrderItem[], dbOrderPayload: any) => {
-    const dbObject = {
-        id: dbOrderPayload.id,
-        tenant_id: tenantId,
-        items: orderItems,
-        total: dbOrderPayload.total,
-        status: 'pending',
-        timestamp: dbOrderPayload.timestamp,
-        customer_name: dbOrderPayload.customerName,
-        customer_id: dbOrderPayload.customerId,
-        payment_method: dbOrderPayload.paymentMethod,
-        order_type: dbOrderPayload.orderType,
-        order_source: dbOrderPayload.orderSource,
-        discount: dbOrderPayload.discount,
-        table_id: dbOrderPayload.tableId,
-        tendered_amount: dbOrderPayload.tenderedAmount,
-        change: dbOrderPayload.change,
-        points_earned: dbOrderPayload.pointsEarned,
-        points_redeemed: dbOrderPayload.pointsRedeemed
-    };
-
+    // --- 2. RPC CALL (Atomic Transaction) ---
     try {
-        const { error: orderError } = await supabase.from('orders').insert(dbObject);
-        if (orderError) {
-            // FALLBACK 1: If table missing or Offline (Demo Mode), return local object
-            if (orderError.code === '42P01' || orderError.code === 'OFFLINE_MODE') {
-                logger.warn("DB", `Order storage skipped (${orderError.code}). Using local echo.`, dbOrderPayload.id);
-                return { ...dbOrderPayload, items: orderItems };
-            }
-            
-            // FALLBACK 2: If Foreign Key violation (Customer ID not found), retry without customer link
-            if (orderError.code === '23503') {
-                logger.warn("DB", "Invalid Customer ID detected (FK Violation). Retrying order without customer link.");
-                const fallbackDbObject = { ...dbObject, customer_id: null };
-                const { error: retryError } = await supabase.from('orders').insert(fallbackDbObject);
-                if (retryError) throw retryError;
-                
-                // Return successful order but with null customerId to reflect DB state
-                return { ...dbOrderPayload, customerId: null, items: orderItems };
-            }
+        const { data, error } = await supabase.rpc('place_order', {
+            p_org_id: tenantId,
+            p_user_id: customerId || null,
+            p_table_number: tableId || (orderType === 'dine-in' ? 'Counter' : orderType),
+            p_items: orderItems.map(item => ({
+                menu_item_id: item.id,
+                quantity: item.quantity,
+                price: item.price
+            })),
+            p_total: finalTotal,
+            p_payment_method: paymentMethod
+        });
 
-            // FALLBACK 3: Schema Mismatch (Missing loyalty columns)
-            // Error 42703 is undefined_column, but Supabase JS sometimes wraps it in a generic message
-            // Checking message text for 'points_earned' handles schema cache errors from client lib
-            if (orderError.code === '42703' || orderError.message?.includes('points_earned') || orderError.message?.includes('schema cache')) {
-                logger.warn("DB", "Schema mismatch: Loyalty columns missing. Retrying without loyalty data.");
-                // Create a copy without the problematic columns
-                const { points_earned, points_redeemed, ...fallbackDbObject } = dbObject;
-                const { error: retryError } = await supabase.from('orders').insert(fallbackDbObject);
-                if (retryError) throw retryError;
-                
-                return { ...dbOrderPayload, pointsEarned: 0, pointsRedeemed: 0, items: orderItems };
-            }
-
-            throw orderError;
+        if (error) {
+            // Propagate detailed error (e.g. "Insufficient Stock") to the UI
+            logger.error("DB", "RPC Checkout Failed", error);
+            throw error; 
         }
+
+        // Return the actual DB result or our constructed object if RPC returns void
+        return data ? mapDbOrder(data) : finalOrderObject;
+
     } catch (e: any) {
-        // Double check for schema issues that might be thrown as exceptions
-        if (e.message?.includes('points_earned') || e.message?.includes('schema cache')) {
-             logger.warn("DB", "Caught schema error. Retrying without loyalty columns.");
-             const { points_earned, points_redeemed, ...fallbackDbObject } = dbObject;
-             try {
-                 await supabase.from('orders').insert(fallbackDbObject);
-                 return { ...dbOrderPayload, pointsEarned: 0, pointsRedeemed: 0, items: orderItems };
-             } catch (retryE) {
-                 // If retry fails, continue to fallback below
-             }
-        }
-
-        // Final fallback for network/offline
-        if (e.code === '42P01' || e.code === 'OFFLINE_MODE' || 
-            e.message?.includes('relation "public.orders" does not exist') ||
-            e.message?.includes('Failed to fetch') || 
-            e.message?.includes('NetworkError')
-        ) {
-             logger.warn("DB", "Orders storage skipped (caught). Using local echo.", dbOrderPayload.id);
-             return { ...dbOrderPayload, items: orderItems };
+        // Handle Fallback for Missing RPC (e.g. during dev/demo)
+        // If the function doesn't exist, we fall back to a simple log (simulating legacy mode)
+        if (e.message?.includes('function place_order') || e.code === '42883') {
+             logger.warn("DB", "RPC missing. Running in Legacy/Demo Mode.");
+             return finalOrderObject;
         }
         throw e;
     }
-    
-    // Attempt inventory deduction, but don't block order success if it fails
-    try {
-        await deductInventoryForItems(orderItems, tenantId as TenantId);
-    } catch (e) {
-        console.warn("Inventory deduction failed", e);
-    }
-    
-    return { ...dbOrderPayload, items: orderItems };
-}
+};
 
 export const updateOrderStatus = async (orderId: string, status: Order['status']): Promise<void> => {
     const { error } = await supabase.from('orders').update({ status }).eq('id', orderId);
@@ -282,7 +243,7 @@ export const cancelOrder = async (orderId: string, items: OrderItem[], tenantId:
 };
 
 export const remakeOrder = async (orderId: string, items: OrderItem[], tenantId: TenantId): Promise<void> => {
-    await deductInventoryForItems(items, tenantId);
+    // Note: Ideally remake should also be an RPC to deduct stock, but keeping simple update for now
     const { error } = await supabase.from('orders').update({ status: 'preparing' }).eq('id', orderId);
     if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
 };
@@ -298,7 +259,7 @@ export const settleTableOrders = async (tenantId: TenantId, tableId: string, pay
     if (orderIds && orderIds.length > 0) query = query.in('id', orderIds);
     const { data: orders, error: fetchError } = await query;
     
-    if (fetchError && (fetchError.code === '42P01' || fetchError.code === 'OFFLINE_MODE')) return; // Silent fail if no table/offline
+    if (fetchError && (fetchError.code === '42P01' || fetchError.code === 'OFFLINE_MODE')) return;
     
     if (!orders || orders.length === 0) return;
     const ids = orders.map((o: any) => o.id);

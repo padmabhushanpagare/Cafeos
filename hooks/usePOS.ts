@@ -4,7 +4,7 @@ import { getUpsellRecommendations } from '../services/geminiService.ts';
 import { MenuItem, Modifier, OrderItem, PaymentMethod, Order, OrderType, OrderSource } from '../types.ts';
 
 export const usePOS = () => {
-  const { menu, addOrder, customers, currentTenant, inventory, taxEnabled, setTaxEnabled } = useCafe();
+  const { menu, addOrder, customers, currentTenant, inventory, taxEnabled, setTaxEnabled, showToast } = useCafe();
   const [cart, setCart] = useState<OrderItem[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<string>('');
   const [guestName, setGuestName] = useState('');
@@ -60,7 +60,7 @@ export const usePOS = () => {
 
   const initiateAddToCart = async (item: MenuItem) => {
     const stock = checkStockStatus(item, 1);
-    if (!stock.inStock) { alert(stock.reason); return; }
+    if (!stock.inStock) { showToast(stock.reason, 'error'); return; }
     setCustomizingItem(item); setSelectedModifiers([]); setItemNote(''); setCustomQuantity(1); setEditingCartIndex(null); 
     setLoadingUpsell(true); setUpsellRecommendations([]);
     const availableItems = menu.filter(m => m.inStock).map(m => m.name);
@@ -70,7 +70,7 @@ export const usePOS = () => {
 
   const addToCartDirect = (item: MenuItem, quantity: number, notes: string = '') => {
       const stock = checkStockStatus(item, quantity);
-      if (!stock.inStock) { alert(`Cannot add ${item.name}: ${stock.reason}`); return; }
+      if (!stock.inStock) { showToast(`Cannot add ${item.name}: ${stock.reason}`, 'error'); return; }
       const idx = cart.findIndex(c => c.id === item.id && (c.notes || '') === notes && (!c.modifiers || c.modifiers.length === 0));
       if (idx > -1) {
           setCart(prev => {
@@ -122,7 +122,6 @@ export const usePOS = () => {
     setIsSubmitting(true);
     try {
         // ROBUSTNESS FIX: Validate selectedCustomer exists in current tenant context
-        // If ID is in local storage but not in valid customers list, it causes Foreign Key violations in Supabase.
         const customerObj = customers.find(c => c.id === selectedCustomer);
         const finalName = customerObj ? customerObj.name : (guestName || 'Guest');
         // Only pass customerId if we actually found the object, otherwise it's a guest order
@@ -130,10 +129,19 @@ export const usePOS = () => {
 
         const newOrder = await addOrder(cart, finalName, paymentMethod, orderType, selectedTable, validCustomerId, tenderedAmount, changeDue, orderSource, discount);
         if (newOrder) {
-            setLastPlacedOrder(newOrder); setShowPaymentModal(false); setShowSuccessModal(true);
+            setLastPlacedOrder(newOrder); 
+            setShowPaymentModal(false); 
+            setShowSuccessModal(true);
+            showToast("Order placed successfully!", "success");
+            // Only clear cart on success
             setTimeout(() => { setCart([]); setGuestName(''); setSelectedCustomer(''); setSelectedTable(''); setOrderType('dine-in'); setDiscount(undefined); }, 300); 
         }
-    } catch (e: any) { alert(`Checkout Failed: ${e.message}`); } finally { setIsSubmitting(false); }
+    } catch (e: any) { 
+        console.error("Checkout Error:", e);
+        // Display specific RPC error messages (e.g. "Insufficient Stock")
+        showToast(e.message || "Checkout Failed. Please try again.", 'error'); 
+        // Cart is NOT cleared, allowing user to fix the issue
+    } finally { setIsSubmitting(false); }
   };
 
   const isHnt = currentTenant?.id === 'hnt';

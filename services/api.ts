@@ -23,6 +23,7 @@ export const api = {
 
   // Orders
   getOrders: OrderService.getOrders,
+  getOrderById: OrderService.getOrderById,
   searchOrders: OrderService.searchOrders,
   getCustomerOrders: OrderService.getCustomerOrders,
   createOrder: async (tenantId: TenantId, items: MenuItem[], customerName: string, paymentMethod: PaymentMethod, orderType: OrderType, tableId?: string, customerId?: string, orderSource?: OrderSource, tendered?: number, change?: number, discount?: any, overrides?: any): Promise<Order> => {

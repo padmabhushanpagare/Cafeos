@@ -1,6 +1,6 @@
 
 export type TenantId = 'buzz' | 'hnt';
-export type UserRole = 'owner' | 'counter' | 'kitchen';
+export type UserRole = 'owner' | 'manager' | 'staff' | 'counter' | 'kitchen';
 
 export interface Tenant {
   id: TenantId;

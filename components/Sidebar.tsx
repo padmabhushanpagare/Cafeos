@@ -1,14 +1,16 @@
 
 import React, { useState, useEffect } from 'react';
-import { Coffee, LayoutDashboard, UtensilsCrossed, ChefHat, Sparkles, LogOut, Package, Users, Settings, ClipboardList, Cloud, CloudOff, Lock, Unlock, LayoutGrid, UserCircle, DollarSign, Wifi, WifiOff, UploadCloud, Menu, X, Download } from 'lucide-react';
+import { Coffee, LayoutDashboard, UtensilsCrossed, ChefHat, Sparkles, LogOut, Package, Users, Settings, ClipboardList, Cloud, Lock, Unlock, LayoutGrid, UserCircle, DollarSign, WifiOff, UploadCloud, Menu, X, Download, Loader2 } from 'lucide-react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { AppView, UserRole } from '../types.ts';
 import { ShiftManager } from './ShiftManager.tsx';
 import { ExpenseModal } from './ExpenseModal.tsx';
 import { offlineSync } from '../services/offlineSync.ts';
+import { useUserRole } from '../hooks/useUserRole.ts';
 
 export const Sidebar: React.FC = () => {
   const { currentView, setView, logout, currentUser, currentTenant, dbConnectionStatus, activeShift } = useCafe();
+  const userRole = useUserRole();
   const [showShiftManager, setShowShiftManager] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
@@ -69,25 +71,28 @@ export const Sidebar: React.FC = () => {
 
   const getNavItems = (role: UserRole) => {
     const items = [];
+    const isManagement = role === 'owner' || role === 'manager';
+    const isFrontHouse = isManagement || role === 'counter' || role === 'staff';
+    
     // Core Operations
-    if (role === 'owner' || role === 'counter') {
+    if (isFrontHouse) {
         items.push({ view: AppView.POS, label: 'POS', icon: Coffee });
         items.push({ view: AppView.ORDERS, label: 'Orders', icon: ClipboardList });
     }
     
-    // Kitchen
-    if (role === 'owner' || role === 'kitchen') {
+    // Kitchen (Everyone can see kitchen view generally, or just kitchen staff/management)
+    if (isManagement || role === 'kitchen' || isFrontHouse) {
         items.push({ view: AppView.KITCHEN, label: 'KDS', icon: ChefHat });
     }
 
-    // Management
-    if (role === 'owner' || role === 'counter') {
+    // Management (Front House)
+    if (isFrontHouse) {
         items.push({ view: AppView.CUSTOMERS, label: 'People', icon: Users });
         items.push({ view: AppView.TABLES, label: 'Tables', icon: LayoutGrid });
     }
 
-    // Admin
-    if (role === 'owner') {
+    // Admin / Back Office (Strictly Owner/Manager)
+    if (isManagement) {
         items.push({ view: AppView.DASHBOARD, label: 'Stats', icon: LayoutDashboard });
         items.push({ view: AppView.MENU, label: 'Menu', icon: UtensilsCrossed });
         items.push({ view: AppView.INVENTORY, label: 'Stock', icon: Package });
@@ -98,7 +103,7 @@ export const Sidebar: React.FC = () => {
     return items;
   };
 
-  const navItems = getNavItems(currentUser.role);
+  const navItems = getNavItems(userRole);
   const isEmerald = currentTenant.themeColor === 'emerald';
   const sidebarBg = isEmerald ? 'bg-slate-900' : 'bg-zinc-900'; 
   const activeClass = isEmerald 
@@ -106,12 +111,14 @@ export const Sidebar: React.FC = () => {
     : 'bg-orange-500/10 text-orange-400 border-r-2 border-orange-400';
   const logoColor = isEmerald ? 'text-emerald-400' : 'text-orange-400';
 
-  const roleStyles = {
+  const roleStyles: Record<string, { bg: string, text: string }> = {
       owner: { bg: 'bg-blue-100', text: 'text-blue-600' },
+      manager: { bg: 'bg-purple-100', text: 'text-purple-600' },
       counter: { bg: 'bg-orange-100', text: 'text-orange-600' },
+      staff: { bg: 'bg-orange-100', text: 'text-orange-600' },
       kitchen: { bg: 'bg-red-100', text: 'text-red-600' }
   };
-  const roleStyle = roleStyles[currentUser.role] || roleStyles.counter;
+  const roleStyle = roleStyles[userRole] || roleStyles.counter;
 
   return (
     <>
@@ -178,16 +185,16 @@ export const Sidebar: React.FC = () => {
 
         <div className="mb-4 px-1 space-y-2">
             <div className="flex justify-between items-center flex-wrap gap-2">
-                 {dbConnectionStatus === 'connected' ? (
+                 {dbConnectionStatus === 'checking' ? (
+                    <div className="flex items-center gap-1.5 text-[10px] font-bold text-gray-400 bg-gray-800/50 px-2 py-1 rounded-full border border-gray-700 animate-pulse">
+                        <Loader2 size={10} className="animate-spin" /> <span className="block md:hidden lg:inline">CONNECTING</span>
+                    </div>
+                 ) : (
                     <div title="Connected to Production DB" className="flex items-center gap-1.5 text-[10px] font-bold text-green-400 bg-green-900/30 px-2 py-1 rounded-full border border-green-800/50 cursor-help">
                         <Cloud size={10} /> <span className="block md:hidden lg:inline">CLOUD</span>
                     </div>
-                ) : (
-                    <div title="Offline Demo Mode. Data stored locally." className="flex items-center gap-1.5 text-[10px] font-bold text-amber-400 bg-amber-900/30 px-2 py-1 rounded-full border border-amber-800/50 cursor-help">
-                        <CloudOff size={10} /> <span className="block md:hidden lg:inline">DEMO</span>
-                    </div>
                 )}
-                {currentUser.role !== 'kitchen' && (
+                {userRole !== 'kitchen' && (
                     <button 
                         onClick={() => setShowShiftManager(true)}
                         className={`flex items-center gap-1.5 text-[10px] font-bold px-2 py-1 rounded-full border transition-colors ${activeShift ? 'bg-blue-900/30 text-blue-400 border-blue-800/50 hover:bg-blue-900/50' : 'bg-gray-800 text-gray-400 border-gray-700 hover:bg-gray-700'}`}
@@ -197,7 +204,7 @@ export const Sidebar: React.FC = () => {
                     </button>
                 )}
             </div>
-            {activeShift && currentUser.role !== 'kitchen' && (
+            {activeShift && userRole !== 'kitchen' && (
                 <button 
                     onClick={() => setShowExpenseModal(true)}
                     className="w-full flex items-center justify-center gap-2 px-2 py-1.5 bg-red-900/20 text-red-400 hover:bg-red-900/40 border border-red-800/50 rounded-lg text-[10px] font-bold transition-colors"

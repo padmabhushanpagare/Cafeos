@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { useCafe, TENANTS } from '../context/CafeContext.tsx';
-import { Coffee, ArrowRight, Loader2, Mail, Lock, User, Store, ShieldCheck, AlertCircle, Wand2, CheckCircle2, Leaf, Flame, Command } from 'lucide-react';
+import { ArrowRight, Loader2, Mail, Lock, User, ShieldCheck, AlertCircle, Wand2, CheckCircle2, Command } from 'lucide-react';
 import { TenantId, UserRole } from '../types.ts';
 
 export const Login: React.FC = () => {
@@ -44,17 +44,6 @@ export const Login: React.FC = () => {
         else if (msg.includes("Invalid login credentials")) msg = "Invalid email or password.";
         setError(msg);
     }
-  };
-
-  const handleDemoLogin = async (tenant: 'buzz' | 'hnt') => {
-      const demoEmail = tenant === 'hnt' ? 'hnt@verve.com' : 'demo@verve.com';
-      setEmail(demoEmail);
-      setPassword('password');
-      try {
-          await login(demoEmail, 'password');
-      } catch (err: any) {
-          setError("Demo login failed: " + err.message);
-      }
   };
 
   const toggleMode = () => {
@@ -161,16 +150,7 @@ export const Login: React.FC = () => {
                 </form>
 
                 <div className="mt-10 pt-8 border-t border-gray-100">
-                    {isLoginMode && (
-                        <div>
-                            <p className="text-xs font-black text-gray-400 uppercase tracking-widest mb-4 text-center">Instant Demo Access</p>
-                            <div className="grid grid-cols-2 gap-4">
-                                <button onClick={() => handleDemoLogin('buzz')} className="py-3 bg-orange-50 text-orange-700 rounded-xl text-xs font-bold hover:bg-orange-100 transition-all flex items-center justify-center gap-2 group"><span className="w-6 h-6 bg-white rounded-full flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform"><Flame size={12} className="fill-orange-500 text-orange-500" /></span> Buzz Café</button>
-                                <button onClick={() => handleDemoLogin('hnt')} className="py-3 bg-emerald-50 text-emerald-700 rounded-xl text-xs font-bold hover:bg-emerald-100 transition-all flex items-center justify-center gap-2 group"><span className="w-6 h-6 bg-white rounded-full flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform"><Leaf size={12} className="fill-emerald-500 text-emerald-500" /></span> HnT Cafe</button>
-                            </div>
-                        </div>
-                    )}
-                    <p className="text-sm text-gray-500 font-medium text-center mt-6">
+                    <p className="text-sm text-gray-500 font-medium text-center">
                         {isLoginMode ? "New here?" : "Already have an account?"}
                         <button onClick={toggleMode} className="ml-2 font-black text-black hover:underline transition-all">{isLoginMode ? "Create Account" : "Log In"}</button>
                     </p>

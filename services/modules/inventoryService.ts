@@ -34,6 +34,47 @@ export const updateInventoryItem = async (itemId: string, quantity: number): Pro
     Cache.invalidate('inventory_');
 };
 
+/**
+ * Performs a Stock In operation with Weighted Average Cost (WAC) calculation.
+ * Formula: ((CurrentQty * CurrentCost) + (AddedQty * BuyPrice)) / (CurrentQty + AddedQty)
+ */
+export const stockInItem = async (itemId: string, addedQty: number, buyPrice: number): Promise<void> => {
+    // 1. Fetch latest state to ensure atomic-like accuracy
+    const { data: currentItem, error: fetchError } = await supabase
+        .from('inventory')
+        .select('quantity, cost_per_unit')
+        .eq('id', itemId)
+        .single();
+
+    if (fetchError || !currentItem) throw new Error("Failed to fetch current inventory state.");
+
+    const currentQty = currentItem.quantity || 0;
+    const currentCost = currentItem.cost_per_unit || 0;
+
+    // 2. Calculate Weighted Average Cost
+    const totalNewQty = currentQty + addedQty;
+    let newCostPerUnit = currentCost;
+
+    if (totalNewQty > 0) {
+        const currentValue = currentQty * currentCost;
+        const newValue = addedQty * buyPrice;
+        newCostPerUnit = (currentValue + newValue) / totalNewQty;
+    }
+
+    // 3. Update Database
+    const { error: updateError } = await supabase
+        .from('inventory')
+        .update({ 
+            quantity: totalNewQty,
+            cost_per_unit: newCostPerUnit
+        })
+        .eq('id', itemId);
+
+    if (updateError && updateError.code !== 'OFFLINE_MODE') throw updateError;
+    
+    Cache.invalidate('inventory_');
+};
+
 export const getInventoryLogs = async (tenantId: TenantId, page: number = 0, limit: number = 50): Promise<InventoryLog[]> => {
     const from = page * limit;
     const to = from + limit - 1;

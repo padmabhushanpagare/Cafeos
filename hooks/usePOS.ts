@@ -1,3 +1,4 @@
+
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { getUpsellRecommendations } from '../services/geminiService.ts';
@@ -5,7 +6,22 @@ import { MenuItem, Modifier, OrderItem, PaymentMethod, Order, OrderType, OrderSo
 
 export const usePOS = () => {
   const { menu, addOrder, customers, currentTenant, inventory, taxEnabled, setTaxEnabled, showToast } = useCafe();
-  const [cart, setCart] = useState<OrderItem[]>([]);
+  
+  // Lazy Initialization for Persistence
+  const [cart, setCart] = useState<OrderItem[]>(() => {
+      try {
+          const saved = localStorage.getItem('verve_cart');
+          return saved ? JSON.parse(saved) : [];
+      } catch (e) {
+          return [];
+      }
+  });
+
+  // Auto-Save Cart
+  useEffect(() => {
+      localStorage.setItem('verve_cart', JSON.stringify(cart));
+  }, [cart]);
+
   const [selectedCustomer, setSelectedCustomer] = useState<string>('');
   const [guestName, setGuestName] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
@@ -133,6 +149,10 @@ export const usePOS = () => {
             setShowPaymentModal(false); 
             setShowSuccessModal(true);
             showToast("Order placed successfully!", "success");
+            
+            // Clear Persistence on Success
+            localStorage.removeItem('verve_cart');
+            
             // Only clear cart on success
             setTimeout(() => { setCart([]); setGuestName(''); setSelectedCustomer(''); setSelectedTable(''); setOrderType('dine-in'); setDiscount(undefined); }, 300); 
         }

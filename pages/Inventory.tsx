@@ -1,11 +1,13 @@
-import React, { useState, useEffect } from 'react';
+
+import React, { useState, useEffect, useMemo } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { PageLayout } from '../components/PageLayout.tsx';
-import { AlertTriangle, Search, Plus, ArrowDownLeft, Package, DollarSign, History, Trash2, Loader2, User, Filter, CheckCircle2, Sparkles, BrainCircuit, X, ChevronRight, TrendingUp } from 'lucide-react';
+import { AlertTriangle, Search, Plus, ArrowDownLeft, Package, DollarSign, History, Trash2, Loader2, User, Filter, CheckCircle2, Sparkles, BrainCircuit, X, ChevronRight, TrendingUp, Info } from 'lucide-react';
 import { generateRestockSuggestion } from '../services/geminiService.ts';
+import { api } from '../services/api.ts';
 
 export const Inventory: React.FC = () => {
-  const { inventory, updateInventory, addInventoryLog, currentUser, currentTenant, inventoryLogs, orders } = useCafe();
+  const { inventory, updateInventory, addInventoryLog, currentUser, currentTenant, inventoryLogs, orders, showToast } = useCafe();
   const [searchTerm, setSearchTerm] = useState('');
   const [showStockModal, setShowStockModal] = useState(false);
   const [modalType, setModalType] = useState<'in' | 'waste'>('in');
@@ -17,7 +19,7 @@ export const Inventory: React.FC = () => {
   // Stock Modal State
   const [selectedItemId, setSelectedItemId] = useState('');
   const [stockQty, setStockQty] = useState('');
-  const [stockCost, setStockCost] = useState('');
+  const [stockCost, setStockCost] = useState(''); // Total Cost Input
   const [supplierName, setSupplierName] = useState('');
   const [reason, setReason] = useState('');
   
@@ -34,6 +36,27 @@ export const Inventory: React.FC = () => {
   const totalStockValue = inventory.reduce((sum, item) => sum + (item.quantity * item.costPerUnit), 0);
   const lowStockCount = inventory.filter(i => i.quantity <= i.threshold).length;
 
+  // Calculate Weighted Average Cost Preview
+  const costPreview = useMemo(() => {
+      if (modalType !== 'in' || !selectedItemId || !stockQty || !stockCost) return null;
+      const item = inventory.find(i => i.id === selectedItemId);
+      if (!item) return null;
+
+      const addedQty = parseFloat(stockQty) || 0;
+      const totalBuyCost = parseFloat(stockCost) || 0;
+      
+      const currentVal = item.quantity * item.costPerUnit;
+      const newTotalQty = item.quantity + addedQty;
+      
+      if (newTotalQty === 0) return 0;
+      
+      const newAvgCost = (currentVal + totalBuyCost) / newTotalQty;
+      return {
+          old: item.costPerUnit,
+          new: newAvgCost
+      };
+  }, [selectedItemId, stockQty, stockCost, modalType, inventory]);
+
   const openModal = (type: 'in' | 'waste', itemId?: string) => {
       setModalType(type);
       if (itemId) setSelectedItemId(itemId);
@@ -47,29 +70,42 @@ export const Inventory: React.FC = () => {
     e.preventDefault();
     if(!selectedItemId || !stockQty || !currentTenant) return;
     const item = inventory.find(i => i.id === selectedItemId);
+    
     if(item) {
         const qty = parseFloat(stockQty);
-        let newQty = item.quantity + (modalType === 'in' ? qty : -qty);
-        newQty = Math.max(0, newQty);
         
-        await updateInventory(item.id, newQty);
-        await addInventoryLog({
-            tenantId: currentTenant.id,
-            itemName: item.name,
-            qty: qty,
-            type: modalType,
-            user: currentUser?.name || 'Staff',
-            supplier: modalType === 'in' ? supplierName : reason
-        });
-        
-        setShowStockModal(false);
+        try {
+            if (modalType === 'in') {
+                // Use new WAC logic
+                const totalCost = parseFloat(stockCost) || 0;
+                const buyPrice = qty > 0 ? totalCost / qty : 0;
+                await api.stockInItem(item.id, qty, buyPrice);
+                showToast(`Stock added & average cost updated.`, 'success');
+            } else {
+                // Simple deduction for waste
+                const newQty = Math.max(0, item.quantity - qty);
+                await updateInventory(item.id, newQty);
+            }
+
+            await addInventoryLog({
+                tenantId: currentTenant.id,
+                itemName: item.name,
+                qty: qty,
+                type: modalType,
+                user: currentUser?.name || 'Staff',
+                supplier: modalType === 'in' ? supplierName : reason
+            });
+            
+            setShowStockModal(false);
+        } catch (error: any) {
+            showToast("Failed to update inventory", 'error');
+        }
     }
   };
 
   const generateForecast = async () => {
       setLoadingForecast(true);
       try {
-          // Flatten orders to string for context
           const salesHistory = orders.slice(0, 50).map(o => `${o.items.map(i => i.name).join(', ')}`).join('. ');
           const suggestions = await generateRestockSuggestion(inventory, salesHistory);
           setForecast(suggestions);
@@ -102,6 +138,18 @@ export const Inventory: React.FC = () => {
 
   return (
     <PageLayout title="Inventory Management" subtitle="Track raw materials and stock purchases" actions={actions}>
+      {/* CRITICAL UNIT WARNING BANNER */}
+      <div className="bg-amber-100 border-l-4 border-amber-500 text-amber-900 p-4 mb-6 rounded-r-xl flex items-start gap-3 shadow-sm">
+          <AlertTriangle className="flex-shrink-0 mt-0.5" size={20} />
+          <div>
+              <p className="font-bold text-sm">⚠️ Important: Unit Consistency Required</p>
+              <p className="text-xs mt-1 leading-relaxed opacity-90">
+                  Ensure your Inventory Units (e.g., ml, g) match your Recipe Units exactly. 
+                  <strong> Do not mix Liters and Milliliters.</strong> If recipes use 'ml', stock must be tracked in 'ml' (e.g., 1 Liter = 1000 quantity).
+              </p>
+          </div>
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4">
               <div className="p-3 bg-blue-50 text-blue-600 rounded-xl"><Package size={24} /></div>
@@ -178,6 +226,7 @@ export const Inventory: React.FC = () => {
         </div>
       )}
 
+      {/* ... (History & Forecast Tabs Unchanged) ... */}
       {activeTab === 'history' && (
           <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
               <div className="flex gap-2 p-4 border-b border-gray-100 bg-gray-50/50">
@@ -285,7 +334,7 @@ export const Inventory: React.FC = () => {
                       
                       <div className="grid grid-cols-2 gap-4">
                           <div>
-                              <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Quantity</label>
+                              <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Added Quantity</label>
                               <input type="number" step="0.01" required className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 font-bold" placeholder="0.00" value={stockQty} onChange={e => setStockQty(e.target.value)} />
                           </div>
                           {modalType === 'in' && (
@@ -295,6 +344,17 @@ export const Inventory: React.FC = () => {
                               </div>
                           )}
                       </div>
+
+                      {/* WEIGHTED AVERAGE COST PREVIEW */}
+                      {modalType === 'in' && costPreview && (
+                          <div className="bg-blue-50 p-3 rounded-xl border border-blue-100 flex justify-between items-center text-sm">
+                              <span className="text-blue-800 font-bold">New Average Cost:</span>
+                              <div className="flex items-center gap-2">
+                                  <span className="text-gray-400 line-through text-xs">₹{Number(costPreview.old).toFixed(2)}</span>
+                                  <span className="text-blue-600 font-black">₹{costPreview.new.toFixed(2)}</span>
+                              </div>
+                          </div>
+                      )}
 
                       {modalType === 'in' ? (
                           <div>

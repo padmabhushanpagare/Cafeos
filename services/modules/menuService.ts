@@ -57,6 +57,11 @@ const mapDbMenuItem = (m: any, recipes: any[]): MenuItem => ({
 });
 
 export const addMenuItem = async (item: MenuItem): Promise<MenuItem> => {
+    // 0. Validation: Ensure Tenant ID is present to avoid Row Level Security (RLS) blocks
+    if (!item.tenantId) {
+        throw new Error("System Error: Tenant ID is missing for new Menu Item.");
+    }
+
     // STEP 1: Insert the menu_item into Supabase
     const dbItem = { 
         tenant_id: item.tenantId, 
@@ -83,7 +88,7 @@ export const addMenuItem = async (item: MenuItem): Promise<MenuItem> => {
             return { ...item, id: 'local-' + Date.now() };
         }
         // Critical: Throw exact error for UI to catch
-        throw new Error(`DB Insert Failed: ${itemError.message} (${itemError.code})`);
+        throw new Error(`Item Insert Failed: ${itemError.message} (Code: ${itemError.code})`);
     }
 
     if (!newItemData) {
@@ -97,7 +102,7 @@ export const addMenuItem = async (item: MenuItem): Promise<MenuItem> => {
             menu_item_id: newItemData.id,
             inventory_item_id: r.inventoryItemId,
             quantity_required: r.quantity,
-            tenant_id: item.tenantId
+            tenant_id: item.tenantId // CRITICAL: This field is typically Not Null in DB schema
         }));
 
         const { error: recipeError } = await supabase
@@ -105,11 +110,14 @@ export const addMenuItem = async (item: MenuItem): Promise<MenuItem> => {
             .insert(recipePayload);
 
         if (recipeError) {
-            // Warn but do not fail the whole operation if just the recipe link fails (e.g. missing table)
-            console.warn("Recipe Link Failed (Non-Critical):", recipeError.message);
-            if (recipeError.code !== '42P01') {
-                 // For non-missing-table errors, we might want to alert, but keeping item is better than crash
-            }
+            console.error("Recipe Link Failed:", recipeError);
+            
+            // ROLLBACK: Delete the orphan item to ensure atomicity
+            // Since we can't use SQL transactions from client easily, we do a manual compensation
+            await supabase.from('menu_items').delete().eq('id', newItemData.id);
+
+            // Fail loudly so the user knows something went wrong
+            throw new Error(`Recipe Creation Failed: ${recipeError.message}. Item was not saved.`);
         }
     }
     
@@ -125,6 +133,10 @@ export const addMenuItem = async (item: MenuItem): Promise<MenuItem> => {
 };
 
 export const updateMenuItem = async (item: MenuItem): Promise<MenuItem> => {
+    if (!item.tenantId) {
+        throw new Error("System Error: Tenant ID is missing during update.");
+    }
+
     const dbItem = { 
         name: item.name, 
         description: item.description, 
@@ -136,27 +148,28 @@ export const updateMenuItem = async (item: MenuItem): Promise<MenuItem> => {
     };
     
     const { data, error } = await supabase.from('menu_items').update(dbItem).eq('id', item.id).select().single();
-    if (error) throw error;
+    if (error) throw new Error(`Update Failed: ${error.message}`);
 
     // Sync Recipes: Delete old, Insert new
     try {
-        // We use a try/catch block here specifically to handle 42P01 (missing table) gracefully
-        // If item_recipes doesn't exist, we skip recipe sync but allow item update
         const { error: delError } = await supabase.from('item_recipes').delete().eq('menu_item_id', item.id);
+        if (delError && delError.code !== '42P01') throw delError;
         
-        if (delError && delError.code === '42P01') {
-            console.warn("Skipping recipe sync: item_recipes table missing.");
-        } else if (item.recipe && item.recipe.length > 0) {
+        if (item.recipe && item.recipe.length > 0) {
             const recipes = item.recipe.map(r => ({
                 menu_item_id: item.id,
                 inventory_item_id: r.inventoryItemId,
                 quantity_required: r.quantity,
                 tenant_id: item.tenantId
             }));
-            await supabase.from('item_recipes').insert(recipes);
+            const { error: insertError } = await supabase.from('item_recipes').insert(recipes);
+            if (insertError) throw insertError;
         }
-    } catch (e) {
-        console.warn("Recipe sync failed", e);
+    } catch (e: any) {
+        // If just recipe sync fails on update, we warn but don't crash the whole update
+        // unless it's a critical logic error
+        console.warn("Recipe sync failed during update:", e.message);
+        // Optionally we could throw here too if strictness is required
     }
 
     Cache.remove(CACHE_KEY(item.tenantId));

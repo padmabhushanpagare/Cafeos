@@ -57,13 +57,17 @@ const mapDbMenuItem = (m: any, recipes: any[]): MenuItem => ({
 });
 
 export const addMenuItem = async (item: MenuItem): Promise<MenuItem> => {
-    // 0. Validation: Ensure Tenant ID is present to avoid Row Level Security (RLS) blocks
+    // 0. Validation: Ensure Tenant ID is present
     if (!item.tenantId) {
         throw new Error("System Error: Tenant ID is missing for new Menu Item.");
     }
 
-    // STEP 1: Insert the menu_item into Supabase
+    // Generate ID client-side to ensure it is not null and available for Step 3 immediately
+    const newId = crypto.randomUUID();
+
+    // STEP 1: Insert the menu_item into Supabase with explicit ID
     const dbItem = { 
+        id: newId,
         tenant_id: item.tenantId, 
         name: item.name, 
         description: item.description, 
@@ -74,32 +78,25 @@ export const addMenuItem = async (item: MenuItem): Promise<MenuItem> => {
         modifier_groups: item.modifierGroups || [] 
     };
     
-    const { data: newItemData, error: itemError } = await supabase
+    const { error: itemError } = await supabase
         .from('menu_items')
-        .insert(dbItem)
-        .select()
-        .single();
+        .insert(dbItem);
     
     // STEP 2: Check response. If failed, STOP and throw error.
     if (itemError) {
         // Fallback for offline mode/demo environment
         if (itemError.code === 'OFFLINE_MODE' || itemError.code === '42P01') {
             console.warn("Offline/Demo Mode: Adding item locally.");
-            return { ...item, id: 'local-' + Date.now() };
+            return { ...item, id: newId };
         }
         // Critical: Throw exact error for UI to catch
         throw new Error(`Item Insert Failed: ${itemError.message} (Code: ${itemError.code})`);
     }
 
-    if (!newItemData) {
-        throw new Error("Critical: Item insert succeeded but returned no data ID.");
-    }
-
-    // STEP 3: Insert Recipes (Bulk)
-    // Only proceed if we have a valid newItemData.id
+    // STEP 3: Insert Recipes (Bulk) using the pre-generated newId
     if (item.recipe && item.recipe.length > 0) {
         const recipePayload = item.recipe.map(r => ({
-            menu_item_id: newItemData.id,
+            menu_item_id: newId,
             inventory_item_id: r.inventoryItemId,
             quantity_required: r.quantity,
             tenant_id: item.tenantId // CRITICAL: This field is typically Not Null in DB schema
@@ -113,8 +110,7 @@ export const addMenuItem = async (item: MenuItem): Promise<MenuItem> => {
             console.error("Recipe Link Failed:", recipeError);
             
             // ROLLBACK: Delete the orphan item to ensure atomicity
-            // Since we can't use SQL transactions from client easily, we do a manual compensation
-            await supabase.from('menu_items').delete().eq('id', newItemData.id);
+            await supabase.from('menu_items').delete().eq('id', newId);
 
             // Fail loudly so the user knows something went wrong
             throw new Error(`Recipe Creation Failed: ${recipeError.message}. Item was not saved.`);
@@ -123,12 +119,12 @@ export const addMenuItem = async (item: MenuItem): Promise<MenuItem> => {
     
     Cache.remove(CACHE_KEY(item.tenantId));
     
-    // Return constructed object with the REAL DB ID
+    // Return constructed object with the ID we generated
     return { 
         ...item, 
-        id: newItemData.id, 
-        tenantId: newItemData.tenant_id, 
-        inStock: newItemData.in_stock 
+        id: newId, 
+        tenantId: item.tenantId, 
+        inStock: item.inStock 
     };
 };
 
@@ -167,9 +163,7 @@ export const updateMenuItem = async (item: MenuItem): Promise<MenuItem> => {
         }
     } catch (e: any) {
         // If just recipe sync fails on update, we warn but don't crash the whole update
-        // unless it's a critical logic error
         console.warn("Recipe sync failed during update:", e.message);
-        // Optionally we could throw here too if strictness is required
     }
 
     Cache.remove(CACHE_KEY(item.tenantId));

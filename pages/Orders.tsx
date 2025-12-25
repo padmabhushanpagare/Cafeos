@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect } from 'react';
 import { useCafe } from '../context/CafeContext';
 import { PageLayout } from '../components/PageLayout';
@@ -76,6 +77,7 @@ export const Orders: React.FC = () => {
     if (!source || source === 'direct') return <span className="text-[10px] font-bold bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full uppercase tracking-wider border border-gray-200">In-Store</span>;
     if (source === 'zomato') return <span className="flex items-center gap-1 text-[10px] font-black bg-red-600 text-white px-2 py-0.5 rounded-full uppercase tracking-wider shadow-sm"><span className="italic">Zomato</span></span>;
     if (source === 'swiggy') return <span className="flex items-center gap-1 text-[10px] font-black bg-orange-500 text-white px-2 py-0.5 rounded-full uppercase tracking-wider shadow-sm"><span>Swiggy</span></span>;
+    if (source === 'uber-eats') return <span className="flex items-center gap-1 text-[10px] font-black bg-green-600 text-white px-2 py-0.5 rounded-full uppercase tracking-wider shadow-sm"><span>Uber</span></span>;
     return <span className="text-[10px] font-black bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full uppercase tracking-wider">{source}</span>;
   }
 
@@ -167,11 +169,12 @@ export const Orders: React.FC = () => {
             <input type="text" placeholder="Search Database (ID or Name)..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} className="w-full pl-10 pr-4 py-3 bg-white border border-gray-200 rounded-xl focus:ring-2 focus:ring-gray-200 outline-none shadow-sm" />
             {isSearching && <Loader2 size={16} className="absolute right-3 top-4 animate-spin text-gray-400" />}
         </div>
-        <div className="flex bg-white border border-gray-200 rounded-xl p-1 shadow-sm">
-            <button onClick={() => setFilterSource('all')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${filterSource === 'all' ? 'bg-gray-900 text-white' : 'text-gray-500 hover:bg-gray-50'}`}><Globe size={14} /> All</button>
-            <button onClick={() => setFilterSource('direct')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${filterSource === 'direct' ? 'bg-gray-900 text-white' : 'text-gray-500 hover:bg-gray-50'}`}><User size={14} /> In-Store</button>
-            <button onClick={() => setFilterSource('zomato')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${filterSource === 'zomato' ? 'bg-red-600 text-white' : 'text-gray-500 hover:bg-gray-50'}`}>Zomato</button>
-            <button onClick={() => setFilterSource('swiggy')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition-all ${filterSource === 'swiggy' ? 'bg-orange-500 text-white' : 'text-gray-500 hover:bg-gray-50'}`}>Swiggy</button>
+        <div className="flex bg-white border border-gray-200 rounded-xl p-1 shadow-sm overflow-x-auto">
+            <button onClick={() => setFilterSource('all')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition-all whitespace-nowrap ${filterSource === 'all' ? 'bg-gray-900 text-white' : 'text-gray-500 hover:bg-gray-50'}`}><Globe size={14} /> All</button>
+            <button onClick={() => setFilterSource('direct')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition-all whitespace-nowrap ${filterSource === 'direct' ? 'bg-gray-900 text-white' : 'text-gray-500 hover:bg-gray-50'}`}><User size={14} /> In-Store</button>
+            <button onClick={() => setFilterSource('zomato')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition-all whitespace-nowrap ${filterSource === 'zomato' ? 'bg-red-600 text-white' : 'text-gray-500 hover:bg-gray-50'}`}>Zomato</button>
+            <button onClick={() => setFilterSource('swiggy')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition-all whitespace-nowrap ${filterSource === 'swiggy' ? 'bg-orange-500 text-white' : 'text-gray-500 hover:bg-gray-50'}`}>Swiggy</button>
+            <button onClick={() => setFilterSource('uber-eats')} className={`px-3 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition-all whitespace-nowrap ${filterSource === 'uber-eats' ? 'bg-green-600 text-white' : 'text-gray-500 hover:bg-gray-50'}`}>Uber</button>
         </div>
       </div>
 
@@ -190,6 +193,9 @@ export const Orders: React.FC = () => {
               } else if (order.orderSource === 'swiggy') {
                   borderClass = 'border-orange-200';
                   headerClass = 'bg-orange-50';
+              } else if (order.orderSource === 'uber-eats') {
+                  borderClass = 'border-green-200';
+                  headerClass = 'bg-green-50';
               }
 
               return (

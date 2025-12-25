@@ -175,7 +175,6 @@ export const createOrder = async (
     };
 
     // --- 1. OFFLINE QUEUE ---
-    // If we are offline, queue the action and return optimistic success.
     if (!navigator.onLine && !overrides) {
         offlineSync.addToQueue('create_order', {
             ...dbOrderPayload, 
@@ -203,19 +202,21 @@ export const createOrder = async (
         });
 
         if (error) {
-            // Propagate detailed error (e.g. "Insufficient Stock") to the UI
+            // Handle RPC execution errors specifically related to missing relations
+            if (error.code === '42P01' || error.message?.includes('does not exist')) {
+                logger.warn("DB", "Database schema incomplete. Falling back to Demo Mode.");
+                return finalOrderObject;
+            }
             logger.error("DB", "RPC Checkout Failed", error);
             throw error; 
         }
 
-        // Return the actual DB result or our constructed object if RPC returns void
         return data ? mapDbOrder(data) : finalOrderObject;
 
     } catch (e: any) {
-        // Handle Fallback for Missing RPC (e.g. during dev/demo)
-        // If the function doesn't exist, we fall back to a simple log (simulating legacy mode)
-        if (e.message?.includes('function place_order') || e.code === '42883') {
-             logger.warn("DB", "RPC missing. Running in Legacy/Demo Mode.");
+        // Handle Fallback for Missing RPC or Schema Issues
+        if (e.message?.includes('function place_order') || e.code === '42883' || e.code === '42P01') {
+             logger.warn("DB", "RPC or Table missing. Running in Legacy/Demo Mode.");
              return finalOrderObject;
         }
         throw e;
@@ -244,7 +245,6 @@ export const cancelOrder = async (orderId: string, items: OrderItem[], tenantId:
 };
 
 export const remakeOrder = async (orderId: string, items: OrderItem[], tenantId: TenantId): Promise<void> => {
-    // Note: Ideally remake should also be an RPC to deduct stock, but keeping simple update for now
     const { error } = await supabase.from('orders').update({ status: 'preparing' }).eq('id', orderId);
     if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
 };

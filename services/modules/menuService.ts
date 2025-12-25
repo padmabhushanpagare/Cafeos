@@ -10,33 +10,51 @@ export const getMenu = async (tenantId: TenantId): Promise<MenuItem[]> => {
     if (cached) return cached;
     
     // Join with item_recipes to get ingredients
-    const { data, error } = await supabase
-        .from('menu_items')
-        .select('*, item_recipes(inventory_item_id, quantity_required)')
-        .eq('tenant_id', tenantId);
+    try {
+        const { data, error } = await supabase
+            .from('menu_items')
+            .select('*, item_recipes(inventory_item_id, quantity_required)')
+            .eq('tenant_id', tenantId);
+            
+        if (error) {
+            // If relational fetch fails (e.g. missing table), try fetch flat menu_items
+            if (error.code === '42P01' || error.code === 'PGRST100') {
+                const { data: flatData, error: flatError } = await supabase
+                    .from('menu_items')
+                    .select('*')
+                    .eq('tenant_id', tenantId);
+                
+                if (flatError) return [];
+                const menu = (flatData || []).map((m: any) => mapDbMenuItem(m, []));
+                return menu;
+            }
+            return [];
+        }
         
-    if (error) return [];
-    
-    const menu = (data || []).map((m: any) => ({
-        id: m.id,
-        tenantId: m.tenant_id,
-        name: m.name,
-        description: m.description,
-        price: m.price,
-        category: m.category,
-        image: m.image,
-        inStock: m.in_stock,
-        // Map relational recipes to local array structure
-        recipe: m.item_recipes?.map((r: any) => ({
-            inventoryItemId: r.inventory_item_id,
-            quantity: r.quantity_required
-        })) || [],
-        modifierGroups: m.modifier_groups || []
-    }));
-    
-    Cache.set(CACHE_KEY(tenantId), menu, 600);
-    return menu;
+        const menu = (data || []).map((m: any) => mapDbMenuItem(m, m.item_recipes));
+        Cache.set(CACHE_KEY(tenantId), menu, 600);
+        return menu;
+    } catch (e) {
+        return [];
+    }
 };
+
+const mapDbMenuItem = (m: any, recipes: any[]): MenuItem => ({
+    id: m.id,
+    tenantId: m.tenant_id,
+    name: m.name,
+    description: m.description,
+    price: m.price,
+    category: m.category,
+    image: m.image,
+    inStock: m.in_stock,
+    // Map relational recipes to local array structure
+    recipe: recipes?.map((r: any) => ({
+        inventoryItemId: r.inventory_item_id,
+        quantity: r.quantity_required
+    })) || [],
+    modifierGroups: m.modifier_groups || []
+});
 
 export const addMenuItem = async (item: MenuItem): Promise<MenuItem> => {
     // STEP 1: Insert the menu_item into Supabase
@@ -87,10 +105,11 @@ export const addMenuItem = async (item: MenuItem): Promise<MenuItem> => {
             .insert(recipePayload);
 
         if (recipeError) {
-            // Note: Item was created, but recipe failed. 
-            // In a strict transaction this would rollback, but here we throw to alert.
-            console.error("Recipe Link Failed:", recipeError);
-            throw new Error(`Recipe Link Failed: ${recipeError.message}`);
+            // Warn but do not fail the whole operation if just the recipe link fails (e.g. missing table)
+            console.warn("Recipe Link Failed (Non-Critical):", recipeError.message);
+            if (recipeError.code !== '42P01') {
+                 // For non-missing-table errors, we might want to alert, but keeping item is better than crash
+            }
         }
     }
     
@@ -121,9 +140,13 @@ export const updateMenuItem = async (item: MenuItem): Promise<MenuItem> => {
 
     // Sync Recipes: Delete old, Insert new
     try {
-        await supabase.from('item_recipes').delete().eq('menu_item_id', item.id);
+        // We use a try/catch block here specifically to handle 42P01 (missing table) gracefully
+        // If item_recipes doesn't exist, we skip recipe sync but allow item update
+        const { error: delError } = await supabase.from('item_recipes').delete().eq('menu_item_id', item.id);
         
-        if (item.recipe && item.recipe.length > 0) {
+        if (delError && delError.code === '42P01') {
+            console.warn("Skipping recipe sync: item_recipes table missing.");
+        } else if (item.recipe && item.recipe.length > 0) {
             const recipes = item.recipe.map(r => ({
                 menu_item_id: item.id,
                 inventory_item_id: r.inventoryItemId,

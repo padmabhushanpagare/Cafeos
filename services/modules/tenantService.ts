@@ -27,25 +27,17 @@ export const wipeTenantData = async (tenantId: TenantId): Promise<void> => {
         }
     };
 
-    // 1. Delete Time Entries (FK to Employees)
+    // Delete in order of dependencies (Child -> Parent)
     await safeDelete('time_entries');
-
-    // 2. Delete Employees
-    await safeDelete('employees');
-
-    // 3. Delete Inventory Logs
+    await safeDelete('item_recipes'); // FK to Menu & Inventory
     await safeDelete('inventory_logs');
-
-    // 4. Delete Orders
     await safeDelete('orders');
-
-    // 5. Delete Menu
+    await safeDelete('expenses');
+    await safeDelete('shifts');
+    await safeDelete('reservations');
+    await safeDelete('employees');
     await safeDelete('menu_items');
-
-    // 6. Delete Inventory
     await safeDelete('inventory');
-
-    // 7. Delete Customers
     await safeDelete('customers');
     
     if (errors.length > 0) {
@@ -75,8 +67,10 @@ export const seedDatabase = async (tenantId: TenantId) => {
           if (invError) throw new Error(`Inventory Seed Failed: ${invError.message}`);
         }
 
-        // 2. Seed Menu
-        const menuData = SEED_MENU.filter(i => i.tenantId === tenantId).map(i => ({
+        // 2. Seed Menu Items (Excluding recipe array which is not a column)
+        const rawMenuData = SEED_MENU.filter(i => i.tenantId === tenantId);
+        
+        const menuData = rawMenuData.map(i => ({
           id: i.id,
           tenant_id: i.tenantId,
           name: i.name,
@@ -84,15 +78,41 @@ export const seedDatabase = async (tenantId: TenantId) => {
           price: i.price,
           category: i.category,
           image: i.image,
-          in_stock: i.inStock,
-          recipe: i.recipe
+          in_stock: i.inStock
         }));
+        
         if (menuData.length > 0) {
           const { error: menuError } = await supabase.from('menu_items').upsert(menuData);
           if (menuError) throw new Error(`Menu Seed Failed: ${menuError.message}`);
         }
 
-        // 3. Seed Employees
+        // 3. Seed Recipes (Into item_recipes)
+        const recipeData = [];
+        for (const item of rawMenuData) {
+            if (item.recipe && item.recipe.length > 0) {
+                for (const ing of item.recipe) {
+                    recipeData.push({
+                        tenant_id: tenantId,
+                        menu_item_id: item.id,
+                        inventory_item_id: ing.inventoryItemId,
+                        quantity_required: ing.quantity
+                    });
+                }
+            }
+        }
+        
+        if (recipeData.length > 0) {
+            // We ignore duplicates or just insert. Since item_recipes usually has auto-generated ID, we assume clean slate or append.
+            // For seed stability, we might want to delete old recipes for these items first? 
+            // But upserting purely is hard without known recipe IDs. 
+            // We'll rely on wipeTenantData being called before seed generally, or just insert.
+            const { error: recipeError } = await supabase.from('item_recipes').insert(recipeData);
+            if (recipeError && recipeError.code !== '42P01') {
+                 logger.warn("SYSTEM", `Recipe Seed Failed: ${recipeError.message}`);
+            }
+        }
+
+        // 4. Seed Employees
         const empData = SEED_EMPLOYEES.filter(i => i.tenantId === tenantId).map(i => ({
             id: i.id,
             tenant_id: i.tenantId,
@@ -109,7 +129,7 @@ export const seedDatabase = async (tenantId: TenantId) => {
             }
         }
 
-        // 4. Seed Customers
+        // 5. Seed Customers
         const custData = SEED_CUSTOMERS.filter(i => i.tenantId === tenantId).map(i => ({
           id: i.id,
           tenant_id: i.tenantId,

@@ -49,7 +49,7 @@ export const authService = {
     }
   },
 
-  signup: async ({ email, password, name, role, tenantId }: SignupCredentials): Promise<User> => {
+  signup: async ({ email, password, name, role, tenantId, organizationName }: SignupCredentials): Promise<User> => {
     // Dynamically determine the redirect URL based on the current window location
     const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/` : undefined;
     
@@ -57,7 +57,7 @@ export const authService = {
         email, 
         password, 
         options: { 
-            data: { name, role, tenantId },
+            data: { name, role, tenantId, organizationName },
             emailRedirectTo: redirectTo
         } 
     });
@@ -103,6 +103,7 @@ const mapSupabaseUser = (sbUser: any): User => {
         name: metadata.name || sbUser.email?.split('@')[0] || 'User',
         role: metadata.role || 'counter',
         tenantId: metadata.tenantId || 'buzz',
+        organizationName: metadata.organizationName, // Capture the dynamic name
         token: sbUser.access_token
     };
 };

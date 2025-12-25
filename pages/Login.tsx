@@ -1,8 +1,8 @@
 
 import React, { useState } from 'react';
-import { useCafe, TENANTS } from '../context/CafeContext.tsx';
-import { ArrowRight, Loader2, Mail, Lock, User, ShieldCheck, AlertCircle, Wand2, CheckCircle2, Command } from 'lucide-react';
-import { TenantId, UserRole } from '../types.ts';
+import { useCafe } from '../context/CafeContext.tsx';
+import { ArrowRight, Loader2, Mail, Lock, User, ShieldCheck, AlertCircle, Wand2, CheckCircle2, Command, Coffee } from 'lucide-react';
+import { UserRole } from '../types.ts';
 
 export const Login: React.FC = () => {
   const { login, signup, isLoading } = useCafe();
@@ -14,7 +14,9 @@ export const Login: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  const [selectedTenant, setSelectedTenant] = useState<TenantId>('buzz');
+  
+  // Replaced dropdown with text input
+  const [workspaceName, setWorkspaceName] = useState(''); 
   const [selectedRole, setSelectedRole] = useState<UserRole>('owner');
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -32,7 +34,20 @@ export const Login: React.FC = () => {
             await login(email, password);
         } else {
             if (!name) { setError("Name is required for sign up."); return; }
-            await signup({ email, password, name, tenantId: selectedTenant, role: selectedRole });
+            if (!workspaceName) { setError("Workspace Name is required."); return; }
+            
+            // Generate a fresh UUID for the new tenant
+            const newTenantId = crypto.randomUUID();
+            
+            await signup({ 
+                email, 
+                password, 
+                name, 
+                tenantId: newTenantId, 
+                organizationName: workspaceName,
+                role: selectedRole 
+            });
+            
             setIsLoginMode(true);
             setSuccessMsg("Account created! Please verify your email via the link sent to your inbox before logging in.");
             setPassword('');
@@ -113,19 +128,25 @@ export const Login: React.FC = () => {
                                 <input type="text" placeholder="Full Name" value={name} onChange={e => setName(e.target.value)} className="w-full pl-12 pr-4 py-4 bg-gray-50 border-2 border-transparent focus:border-indigo-100 rounded-2xl focus:bg-white outline-none transition-all font-bold text-gray-900 placeholder:font-medium placeholder:text-gray-400" required={!isLoginMode} />
                             </div>
                             <div className="grid grid-cols-2 gap-4">
-                                <div>
-                                    <label className="block text-xs font-black text-gray-400 mb-2 uppercase tracking-widest ml-1">Workspace</label>
-                                    <select value={selectedTenant} onChange={e => setSelectedTenant(e.target.value as TenantId)} className="w-full p-4 bg-gray-50 border-2 border-transparent rounded-2xl outline-none font-bold focus:bg-white focus:border-indigo-100 transition-all appearance-none text-gray-900">
-                                        {TENANTS.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-                                    </select>
+                                <div className="relative group">
+                                    <Coffee className="absolute left-4 top-4 text-gray-400 group-focus-within:text-indigo-600 transition-colors" size={20} />
+                                    <input 
+                                        type="text" 
+                                        placeholder="Workspace Name" 
+                                        value={workspaceName} 
+                                        onChange={e => setWorkspaceName(e.target.value)} 
+                                        className="w-full pl-12 pr-4 py-4 bg-gray-50 border-2 border-transparent focus:border-indigo-100 rounded-2xl focus:bg-white outline-none transition-all font-bold text-gray-900 placeholder:font-medium placeholder:text-gray-400" 
+                                        required={!isLoginMode} 
+                                    />
                                 </div>
                                 <div>
-                                    <label className="block text-xs font-black text-gray-400 mb-2 uppercase tracking-widest ml-1">Role</label>
-                                    <select value={selectedRole} onChange={e => setSelectedRole(e.target.value as UserRole)} className="w-full p-4 bg-gray-50 border-2 border-transparent rounded-2xl outline-none font-bold focus:bg-white focus:border-indigo-100 transition-all appearance-none text-gray-900">
-                                        <option value="owner">Owner</option>
-                                        <option value="counter">Counter</option>
-                                        <option value="kitchen">Kitchen</option>
-                                    </select>
+                                    <div className="relative">
+                                        <select value={selectedRole} onChange={e => setSelectedRole(e.target.value as UserRole)} className="w-full p-4 pl-4 bg-gray-50 border-2 border-transparent rounded-2xl outline-none font-bold focus:bg-white focus:border-indigo-100 transition-all appearance-none text-gray-900">
+                                            <option value="owner">Owner</option>
+                                            <option value="counter">Counter</option>
+                                            <option value="kitchen">Kitchen</option>
+                                        </select>
+                                    </div>
                                 </div>
                             </div>
                         </div>

@@ -1,5 +1,5 @@
 
-export type TenantId = 'buzz' | 'hnt';
+export type TenantId = string; // Changed from union to string to support UUIDs
 export type UserRole = 'owner' | 'manager' | 'staff' | 'counter' | 'kitchen';
 
 export interface Tenant {
@@ -15,6 +15,7 @@ export interface User {
   email?: string;
   role: UserRole;
   tenantId: TenantId;
+  organizationName?: string; // Added to support dynamic workspace names
   token?: string;
 }
 
@@ -26,6 +27,7 @@ export interface AuthCredentials {
 export interface SignupCredentials extends AuthCredentials {
   name: string;
   tenantId: TenantId;
+  organizationName?: string; // Added to capture input during signup
   role: UserRole;
 }
 
@@ -44,12 +46,12 @@ export interface ModifierOption {
   name: string;
   price: number;
   inStock?: boolean;
-  recipe?: RecipeIngredient[]; // ADDED: Link modifier to inventory
+  recipe?: RecipeIngredient[];
 }
 
 export interface ModifierGroup {
   id: string;
-  name: string; // e.g. "Choice of Milk", "Toppings"
+  name: string;
   selectionType: 'single' | 'multiple';
   required?: boolean;
   options: ModifierOption[];
@@ -72,7 +74,7 @@ export interface Modifier {
   name: string;
   price: number;
   category: 'milk' | 'syrup' | 'option';
-  recipe?: RecipeIngredient[]; // ADDED: Carry recipe to order
+  recipe?: RecipeIngredient[];
 }
 
 export interface OrderItem extends MenuItem {
@@ -111,7 +113,7 @@ export interface InventoryItem {
   name: string;
   quantity: number;
   unit: 'kg' | 'ltr' | 'pcs' | 'packets' | 'cartons';
-  threshold: number; // Low stock alert level
+  threshold: number;
   costPerUnit: number;
 }
 
@@ -144,7 +146,7 @@ export interface Reservation {
   phone: string;
   tableId?: string;
   guests: number;
-  time: number; // Unix timestamp
+  time: number;
   notes?: string;
   status: 'confirmed' | 'seated' | 'cancelled';
 }
@@ -171,18 +173,16 @@ export interface Shift {
   openedBy: string;
   startTime: number;
   endTime?: number;
-  openingFloat: number; // Starting cash
-  cashSales: number;    // Calculated from orders
-  expectedCash: number; // Float + Cash Sales - Expenses
-  actualCash?: number;  // Entered by user at close
-  variance?: number;    // Actual - Expected
+  openingFloat: number;
+  cashSales: number;
+  expectedCash: number;
+  actualCash?: number;
+  variance?: number;
   status: 'open' | 'closed';
   notes?: string;
-  
-  // Reporting fields
-  totalSales?: number; // All payment methods
+  totalSales?: number;
   orderCount?: number;
-  totalExpenses?: number; // Petty cash used
+  totalExpenses?: number;
 }
 
 export interface Employee {
@@ -190,7 +190,7 @@ export interface Employee {
   tenantId: TenantId;
   name: string;
   role: 'Manager' | 'Server' | 'Chef' | 'Barista';
-  pin: string; // 4 digit access code
+  pin: string;
   hourlyRate: number;
   isClockedIn: boolean;
   lastClockIn?: number;
@@ -203,7 +203,7 @@ export interface TimeEntry {
   employeeName: string;
   clockIn: number;
   clockOut?: number;
-  duration?: number; // minutes
+  duration?: number;
   earned?: number;
 }
 

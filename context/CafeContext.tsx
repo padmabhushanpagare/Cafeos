@@ -235,7 +235,17 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const handleUserSession = (user: User | null) => {
       if (user) {
-          const tenant = authService.getTenantDetails(user.tenantId);
+          let tenant = authService.getTenantDetails(user.tenantId);
+          // Handle Dynamic Tenant (Custom Workspace)
+          if (!tenant && user.organizationName) {
+              tenant = {
+                  id: user.tenantId,
+                  name: user.organizationName,
+                  type: 'Custom Workspace',
+                  themeColor: 'orange' // Default theme for new workspaces
+              };
+          }
+
           if (tenant) {
               setCurrentUser(user);
               setCurrentTenant(tenant);

@@ -1,3 +1,4 @@
+
 import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
 import { MenuItem, Order, AppView, Tenant, User, UserRole, InventoryItem, Customer, TenantId, PaymentMethod, OrderType, OrderSource, InventoryLog, SignupCredentials, Shift, Reservation, Employee, TimeEntry } from '../types.ts';
 import { authService, TENANTS } from '../services/auth.ts';
@@ -55,8 +56,8 @@ interface CafeContextType {
   refundOrder: (orderId: string) => Promise<void>;
   deleteOrder: (orderId: string) => Promise<void>;
   remakeOrder: (orderId: string) => Promise<void>;
-  addMenuItem: (item: Omit<MenuItem, 'tenantId'>) => void;
-  editMenuItem: (item: MenuItem) => void;
+  addMenuItem: (item: Omit<MenuItem, 'tenantId'>) => Promise<void>;
+  editMenuItem: (item: MenuItem) => Promise<void>;
   removeMenuItem: (id: string) => void;
   updateInventory: (id: string, quantity: number) => void;
   addInventoryLog: (log: Omit<InventoryLog, 'id' | 'timestamp'> & { supplier?: string }) => Promise<void>;
@@ -166,9 +167,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setPrintState({ data, type });
   };
 
-  // ... (Existing health check, auth init, data fetching logic omitted for brevity, it remains the same) ...
-  // [KEEP THE REST OF THE COMPONENT LOGIC AS IS]
-  
   const checkConnection = async () => {
       if (!isConfigured()) {
           setDbConnectionStatus('disconnected');
@@ -360,8 +358,33 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const cancelOrder = async (orderId: string) => { const order = orders.find(o => o.id === orderId); setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'cancelled' } : o)); try { if (order && order.items && currentTenant) await api.cancelOrder(orderId, order.items, currentTenant.id); else await api.updateOrderStatus(orderId, 'cancelled'); } catch (e) { throw e; } };
   const refundOrder = async (orderId: string) => { setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'refunded' } : o)); try { await api.refundOrder(orderId); } catch (e) { throw e; } };
   const deleteOrder = async (orderId: string) => { setOrders(prev => prev.filter(o => o.id !== orderId)); try { await api.deleteOrder(orderId); } catch (e) { throw e; } }
-  const addMenuItem = async (item: Omit<MenuItem, 'tenantId'>) => { if (!currentTenant) return; try { const newItem = await api.addMenuItem({ ...item, tenantId: currentTenant.id }); setMenu(prev => [...prev, newItem]); showToast('Menu item added'); } catch (e) { showToast("Failed to add item", 'error'); } };
-  const editMenuItem = async (item: MenuItem) => { if (!currentTenant) return; const updatedItem = await api.updateMenuItem(item); setMenu(prev => prev.map(m => m.id === item.id ? updatedItem : m)); showToast('Item updated'); }
+  
+  // UPDATED: Async and Re-Throwing Error
+  const addMenuItem = async (item: Omit<MenuItem, 'tenantId'>) => { 
+      if (!currentTenant) return; 
+      try { 
+          const newItem = await api.addMenuItem({ ...item, tenantId: currentTenant.id }); 
+          setMenu(prev => [...prev, newItem]); 
+          showToast('Menu item added successfully'); 
+      } catch (e: any) { 
+          console.error("Add Item Error:", e);
+          showToast(`Failed: ${e.message}`, 'error'); 
+          throw e; // Allow UI to handle error state
+      } 
+  };
+  
+  const editMenuItem = async (item: MenuItem) => { 
+      if (!currentTenant) return; 
+      try {
+          const updatedItem = await api.updateMenuItem(item); 
+          setMenu(prev => prev.map(m => m.id === item.id ? updatedItem : m)); 
+          showToast('Item updated'); 
+      } catch (e: any) {
+          showToast(`Update Failed: ${e.message}`, 'error');
+          throw e;
+      }
+  }
+  
   const removeMenuItem = async (id: string) => { setMenu(prev => prev.filter(item => item.id !== id)); await api.deleteMenuItem(id); showToast('Item deleted'); };
   const updateInventory = async (id: string, quantity: number) => { setInventory(prev => prev.map(item => item.id === id ? { ...item, quantity } : item)); await api.updateInventoryItem(id, quantity); };
   const addInventoryLog = async (log: Omit<InventoryLog, 'id' | 'timestamp'> & { supplier?: string }) => { await api.addInventoryLog(log); }

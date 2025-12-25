@@ -39,8 +39,8 @@ export const getMenu = async (tenantId: TenantId): Promise<MenuItem[]> => {
 };
 
 export const addMenuItem = async (item: MenuItem): Promise<MenuItem> => {
+    // STEP 1: Insert the menu_item into Supabase
     const dbItem = { 
-        id: item.id, 
         tenant_id: item.tenantId, 
         name: item.name, 
         description: item.description, 
@@ -51,30 +51,58 @@ export const addMenuItem = async (item: MenuItem): Promise<MenuItem> => {
         modifier_groups: item.modifierGroups || [] 
     };
     
-    const { data, error } = await supabase.from('menu_items').insert(dbItem).select().single();
+    const { data: newItemData, error: itemError } = await supabase
+        .from('menu_items')
+        .insert(dbItem)
+        .select()
+        .single();
     
-    // OFFLINE MODE: Return local fallback if cloud fails
-    if (error) {
-        if (error.code === 'OFFLINE_MODE' || error.code === '42P01') {
+    // STEP 2: Check response. If failed, STOP and throw error.
+    if (itemError) {
+        // Fallback for offline mode/demo environment
+        if (itemError.code === 'OFFLINE_MODE' || itemError.code === '42P01') {
+            console.warn("Offline/Demo Mode: Adding item locally.");
             return { ...item, id: 'local-' + Date.now() };
         }
-        throw error;
+        // Critical: Throw exact error for UI to catch
+        throw new Error(`DB Insert Failed: ${itemError.message} (${itemError.code})`);
     }
 
-    // Save Recipes to item_recipes table
+    if (!newItemData) {
+        throw new Error("Critical: Item insert succeeded but returned no data ID.");
+    }
+
+    // STEP 3: Insert Recipes (Bulk)
+    // Only proceed if we have a valid newItemData.id
     if (item.recipe && item.recipe.length > 0) {
-        const recipes = item.recipe.map(r => ({
-            menu_item_id: data.id,
+        const recipePayload = item.recipe.map(r => ({
+            menu_item_id: newItemData.id,
             inventory_item_id: r.inventoryItemId,
             quantity_required: r.quantity,
             tenant_id: item.tenantId
         }));
-        const { error: recipeError } = await supabase.from('item_recipes').insert(recipes);
-        if (recipeError && recipeError.code !== '42P01') console.warn("Failed to save recipe", recipeError);
+
+        const { error: recipeError } = await supabase
+            .from('item_recipes')
+            .insert(recipePayload);
+
+        if (recipeError) {
+            // Note: Item was created, but recipe failed. 
+            // In a strict transaction this would rollback, but here we throw to alert.
+            console.error("Recipe Link Failed:", recipeError);
+            throw new Error(`Recipe Link Failed: ${recipeError.message}`);
+        }
     }
     
     Cache.remove(CACHE_KEY(item.tenantId));
-    return { ...item, tenantId: data.tenant_id, inStock: data.in_stock };
+    
+    // Return constructed object with the REAL DB ID
+    return { 
+        ...item, 
+        id: newItemData.id, 
+        tenantId: newItemData.tenant_id, 
+        inStock: newItemData.in_stock 
+    };
 };
 
 export const updateMenuItem = async (item: MenuItem): Promise<MenuItem> => {
@@ -92,7 +120,6 @@ export const updateMenuItem = async (item: MenuItem): Promise<MenuItem> => {
     if (error) throw error;
 
     // Sync Recipes: Delete old, Insert new
-    // Note: In a real prod env, we might want diffing, but delete/insert is safe for small recipe lists
     try {
         await supabase.from('item_recipes').delete().eq('menu_item_id', item.id);
         
@@ -106,7 +133,7 @@ export const updateMenuItem = async (item: MenuItem): Promise<MenuItem> => {
             await supabase.from('item_recipes').insert(recipes);
         }
     } catch (e) {
-        console.warn("Recipe sync failed (table might be missing in demo mode)", e);
+        console.warn("Recipe sync failed", e);
     }
 
     Cache.remove(CACHE_KEY(item.tenantId));

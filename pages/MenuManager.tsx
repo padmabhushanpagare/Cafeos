@@ -21,6 +21,7 @@ export const MenuManager: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const itemImageInputRef = useRef<HTMLInputElement>(null);
   const [isEditMode, setIsEditMode] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false); // Add Loading State
   
   // Item Form State
   const [newItem, setNewItem] = useState<Partial<MenuItem>>({ name: '', description: '', price: 0, category: 'coffee', image: 'https://picsum.photos/200/200', recipe: [], modifierGroups: [] });
@@ -87,9 +88,11 @@ export const MenuManager: React.FC = () => {
   const addOptionToGroup = () => { if (!newOption.name) return; setNewGroup(prev => ({ ...prev, options: [...(prev.options || []), { name: newOption.name!, price: newOption.price || 0, recipe: newOption.recipe || [] }] })); setNewOption({ name: '', price: 0, recipe: [] }); };
   const linkInventoryToOption = (invItemId: string) => { setNewOption(prev => ({ ...prev, recipe: [{ inventoryItemId: invItemId, quantity: 1 }] })); setShowInvDropdown(false); };
   
-  const handleSubmit = (e: React.FormEvent) => { 
+  const handleSubmit = async (e: React.FormEvent) => { 
       e.preventDefault(); 
-      if (!newItem.name || !newItem.price) return; 
+      if (!newItem.name || !newItem.price) return;
+      
+      setIsSubmitting(true);
       
       const itemData = { 
           name: newItem.name, 
@@ -102,15 +105,21 @@ export const MenuManager: React.FC = () => {
           modifierGroups: newItem.modifierGroups 
       }; 
       
-      if (isEditMode && newItem.id && currentTenant) { 
-          editMenuItem({ ...itemData, id: newItem.id, tenantId: currentTenant.id }); 
-      } else { 
-          addMenuItem({ ...itemData, id: Date.now().toString() }); 
-      } 
-      
-      setIsModalOpen(false); 
-      setActiveTab('details'); 
-      setIsEditMode(false); 
+      try {
+          if (isEditMode && newItem.id && currentTenant) { 
+              await editMenuItem({ ...itemData, id: newItem.id, tenantId: currentTenant.id }); 
+          } else { 
+              await addMenuItem({ ...itemData, id: Date.now().toString() }); 
+          } 
+          
+          setIsModalOpen(false); 
+          setActiveTab('details'); 
+          setIsEditMode(false); 
+      } catch (e) {
+          // Toast shows error from context, we just keep modal open
+      } finally {
+          setIsSubmitting(false);
+      }
   };
 
   const filteredInventory = inventory.filter(i => i.name.toLowerCase().includes(recipeSearch.toLowerCase()));
@@ -297,8 +306,8 @@ export const MenuManager: React.FC = () => {
                 </div>
                 
                 <div className="p-6 border-t border-gray-100 bg-gray-50 shrink-0 flex gap-3">
-                    <button onClick={handleSubmit} className="w-full py-3 bg-green-600 text-white font-bold rounded-xl hover:bg-green-700 shadow-lg transition-all flex items-center justify-center gap-2">
-                        <Save size={18} /> {isEditMode ? 'Update Item' : 'Save Item'}
+                    <button onClick={handleSubmit} disabled={isSubmitting} className="w-full py-3 bg-green-600 text-white font-bold rounded-xl hover:bg-green-700 shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50">
+                        {isSubmitting ? <Loader2 className="animate-spin" size={18} /> : <><Save size={18} /> {isEditMode ? 'Update Item' : 'Save Item'}</>}
                     </button>
                 </div>
             </div>

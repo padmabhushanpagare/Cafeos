@@ -7,7 +7,7 @@ export interface DashboardMetrics {
     ordersCount: number;
     avgTicket: number;
     topItems: { name: string; quantity: number; revenue: number }[];
-    hourlyTraffic: { hour: string; orders: number; sales: number }[];
+    weeklySales: { day: string; revenue: number }[];
     categorySplit: { name: string; value: number }[];
     sourceSplit: { name: string; value: number }[];
     typeSplit: { name: string; value: number }[];
@@ -20,28 +20,36 @@ export const getDashboardMetrics = async (tenantId: TenantId, range: 'today' | '
     else if (range === 'week') startTime.setDate(now.getDate() - 7);
     else startTime.setDate(now.getDate() - 30);
 
+    // 1. Fetch Key Stats & Top Items (Raw fetch still required for specifics until further RPC optimization)
+    // We optimize by selecting only needed fields
     const { data: orders, error } = await supabase
         .from('orders')
-        .select('id, total, items, timestamp, status, order_source, order_type')
+        .select('total, items, status, order_source, order_type')
         .eq('tenant_id', tenantId)
         .gte('timestamp', startTime.getTime())
         .neq('status', 'cancelled')
         .neq('status', 'refunded');
 
-    if (error || !orders) return { revenue: 0, ordersCount: 0, avgTicket: 0, topItems: [], hourlyTraffic: [], categorySplit: [], sourceSplit: [], typeSplit: [] };
+    // 2. Fetch Chart Data via RPC (Server-Side Aggregation)
+    let weeklySales: { day: string; revenue: number }[] = [];
+    try {
+        const { data: chartData, error: chartError } = await supabase.rpc('get_weekly_sales', { p_tenant_id: tenantId });
+        if (!chartError && chartData) {
+            weeklySales = chartData;
+        }
+    } catch (e) {
+        console.warn("RPC get_weekly_sales failed (likely missing function), falling back to empty chart.");
+    }
+
+    if (error || !orders) return { revenue: 0, ordersCount: 0, avgTicket: 0, topItems: [], weeklySales: [], categorySplit: [], sourceSplit: [], typeSplit: [] };
 
     const revenue = orders.reduce((sum, o) => sum + o.total, 0);
     const itemMap: Record<string, { qty: number; rev: number }> = {};
     const catMap: Record<string, number> = {};
-    const hourMap: Record<number, { orders: number; sales: number }> = {};
     const sourceMap: Record<string, number> = {};
     const typeMap: Record<string, number> = {};
 
-    for (let i = 9; i <= 23; i++) hourMap[i] = { orders: 0, sales: 0 };
-
     orders.forEach(o => {
-        const hour = new Date(o.timestamp).getHours();
-        if (hourMap[hour]) { hourMap[hour].orders += 1; hourMap[hour].sales += o.total; }
         sourceMap[o.order_source || 'direct'] = (sourceMap[o.order_source || 'direct'] || 0) + o.total;
         typeMap[o.order_type || 'dine-in'] = (typeMap[o.order_type || 'dine-in'] || 0) + o.total;
         (o.items as any[]).forEach(item => {
@@ -58,7 +66,7 @@ export const getDashboardMetrics = async (tenantId: TenantId, range: 'today' | '
         ordersCount: orders.length,
         avgTicket: orders.length > 0 ? revenue / orders.length : 0,
         topItems: Object.entries(itemMap).map(([name, stats]) => ({ name, quantity: stats.qty, revenue: stats.rev })).sort((a,b) => b.quantity - a.quantity).slice(0, 5),
-        hourlyTraffic: Object.entries(hourMap).map(([h, stats]) => ({ hour: `${h}:00`, orders: stats.orders, sales: stats.sales })),
+        weeklySales, // From RPC
         categorySplit: Object.entries(catMap).map(([name, value]) => ({ name, value })).sort((a,b) => b.value - a.value),
         sourceSplit: Object.entries(sourceMap).map(([name, value]) => ({ name, value })).sort((a,b) => b.value - a.value),
         typeSplit: Object.entries(typeMap).map(([name, value]) => ({ name, value })).sort((a,b) => b.value - a.value)

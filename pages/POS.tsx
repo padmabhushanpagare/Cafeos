@@ -299,8 +299,24 @@ export const POS: React.FC = () => {
               <div className="flex flex-col md:flex-row gap-4 items-center pt-2">
                   <div className="relative flex-1 group w-full">
                       <Search className={`absolute left-4 top-3.5 transition-colors ${isListening ? 'text-red-500' : 'text-gray-400'}`} size={20} />
-                      <input type="text" placeholder={isListening ? "Listening..." : "Search item..."} className={`w-full pl-12 pr-12 py-3.5 rounded-2xl border-2 outline-none font-medium transition-all shadow-sm ${isListening ? 'border-red-400 bg-red-50' : 'border-gray-100 bg-white focus:border-indigo-500'}`} value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
-                      <div className="absolute right-3 top-2.5 flex items-center gap-2"><button onClick={handleVoiceCommand} className={`p-1.5 rounded-xl transition-all ${isListening ? 'bg-red-500 text-white animate-pulse shadow-md shadow-red-500/20' : 'text-gray-400 hover:bg-gray-100'}`}>{isProcessingVoiceOrder ? <Loader2 size={20} className="animate-spin" /> : (isListening ? <MicOff size={20} /> : <Mic size={20} />)}</button></div>
+                      <input 
+                        ref={searchInputRef}
+                        type="text" 
+                        placeholder={isListening ? "Listening..." : "Search item..."} 
+                        className={`w-full pl-12 pr-20 py-3.5 rounded-2xl border-2 outline-none font-medium transition-all shadow-sm ${isListening ? 'border-red-400 bg-red-50' : 'border-gray-100 bg-white focus:border-indigo-500'}`} 
+                        value={searchTerm} 
+                        onChange={(e) => setSearchTerm(e.target.value)} 
+                      />
+                      <div className="absolute right-3 top-2.5 flex items-center gap-2">
+                          {searchTerm && (
+                              <button onClick={() => { setSearchTerm(''); searchInputRef.current?.focus(); }} className="p-1.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 transition-colors">
+                                  <X size={18} />
+                              </button>
+                          )}
+                          <button onClick={handleVoiceCommand} className={`p-1.5 rounded-xl transition-all ${isListening ? 'bg-red-500 text-white animate-pulse shadow-md shadow-red-500/20' : 'text-gray-400 hover:bg-gray-100'}`}>
+                              {isProcessingVoiceOrder ? <Loader2 size={20} className="animate-spin" /> : (isListening ? <MicOff size={20} /> : <Mic size={20} />)}
+                          </button>
+                      </div>
                   </div>
                   <button onClick={() => setShowCustomItemModal(true)} className="hidden md:flex px-4 py-3 bg-white border border-gray-200 text-gray-700 font-bold rounded-2xl hover:bg-gray-50 transition-colors items-center gap-2 whitespace-nowrap shadow-sm"><PenTool size={18} /> Custom Item</button>
                   {isHnt && (

@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { PageLayout } from '../components/PageLayout.tsx';
 import { AlertTriangle, Search, Plus, ArrowDownLeft, Package, DollarSign, History, Trash2, Loader2, User, Filter, CheckCircle2, Sparkles, BrainCircuit, X, ChevronRight, TrendingUp, Info } from 'lucide-react';
@@ -11,6 +11,7 @@ export const Inventory: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [showStockModal, setShowStockModal] = useState(false);
   const [modalType, setModalType] = useState<'in' | 'waste'>('in');
+  const searchInputRef = useRef<HTMLInputElement>(null);
   
   const [activeTab, setActiveTab] = useState<'stock' | 'history' | 'forecast'>('stock');
   const [viewFilter, setViewFilter] = useState<'all' | 'low'>('all');
@@ -176,12 +177,21 @@ export const Inventory: React.FC = () => {
               <div className="relative w-full md:w-64 mb-2">
                   <Search className="absolute left-3 top-2.5 text-gray-400" size={16} />
                   <input 
+                    ref={searchInputRef}
                     type="text" 
                     placeholder="Search items..." 
-                    className="w-full pl-9 pr-4 py-2 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-indigo-500"
+                    className="w-full pl-9 pr-8 py-2 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:border-indigo-500"
                     value={searchTerm}
                     onChange={e => setSearchTerm(e.target.value)}
                   />
+                  {searchTerm && (
+                      <button 
+                          onClick={() => { setSearchTerm(''); searchInputRef.current?.focus(); }} 
+                          className="absolute right-2 top-2 text-gray-400 hover:text-gray-600 p-0.5 rounded-full hover:bg-gray-100 transition-colors"
+                      >
+                          <X size={14} />
+                      </button>
+                  )}
               </div>
           )}
       </div>

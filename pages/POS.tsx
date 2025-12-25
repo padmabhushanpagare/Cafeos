@@ -239,7 +239,12 @@ export const POS: React.FC = () => {
 
       <div className={`fixed inset-y-0 right-0 z-40 w-full md:w-96 bg-white shadow-2xl transform transition-transform duration-300 ease-in-out ${isMobileCartOpen ? 'translate-x-0' : 'translate-x-full md:translate-x-0'} md:border-l border-gray-100 flex flex-col`}>
             <div className="p-6 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
-                <div><h2 className="text-xl font-black text-gray-900 flex items-center gap-2"><ShoppingCart className={theme.text} /> Checkout</h2><p className={`text-[10px] font-bold uppercase tracking-widest ${theme.text}`}>{theme.brand}</p></div>
+                <div>
+                    <h2 className="text-xl font-black text-gray-900 flex items-center gap-2"><ShoppingCart className={theme.text} /> Checkout</h2>
+                    <p className={`text-[10px] font-bold uppercase tracking-widest ${theme.text}`}>
+                        {isHnt ? theme.brand : (currentTenant?.name ? `${currentTenant.name.toUpperCase()} POS` : 'VERVE POS')}
+                    </p>
+                </div>
                 <button onClick={() => setIsMobileCartOpen(false)} className="md:hidden p-2 bg-gray-200 rounded-full"><X size={20} /></button>
             </div>
             {selectedCustomer && (

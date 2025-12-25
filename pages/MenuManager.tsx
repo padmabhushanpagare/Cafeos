@@ -55,7 +55,29 @@ export const MenuManager: React.FC = () => {
   const handleGenerateSpecial = async () => { setIsGenerating(true); const special = await generateDailySpecial(); setNewItem({ name: special.name, description: special.description, price: special.price, category: 'coffee', image: `https://picsum.photos/200/200?random=${Math.random()}`, recipe: [], modifierGroups: [] }); setIsGenerating(false); setActiveTab('details'); setIsModalOpen(true); setIsEditMode(false); };
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => { const file = e.target.files?.[0]; if (!file) return; setUploadingImage(true); try { const fileExt = file.name.split('.').pop(); const fileName = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}.${fileExt}`; const { error } = await supabase.storage.from('menu-images').upload(fileName, file); if (error) throw error; const { data: { publicUrl } } = supabase.storage.from('menu-images').getPublicUrl(fileName); setNewItem(prev => ({ ...prev, image: publicUrl })); } catch (error: any) { const reader = new FileReader(); reader.onloadend = () => { setNewItem(prev => ({ ...prev, image: reader.result as string })); }; reader.readAsDataURL(file); } finally { setUploadingImage(false); } };
   const handleScanMenu = async (e: React.ChangeEvent<HTMLInputElement>) => { const file = e.target.files?.[0]; if (!file) return; setIsScanning(true); const reader = new FileReader(); reader.onloadend = async () => { const items = await parseMenuImage(reader.result as string); setScannedItems(items.map(i => ({...i, inStock: true, image: 'https://placehold.co/200x200?text=Menu+Scan'}))); setIsScanning(false); }; reader.readAsDataURL(file); };
-  const handleImportScanned = async () => { if(!currentTenant) return; for (const item of scannedItems) { addMenuItem({ id: Date.now().toString() + Math.random(), name: item.name || 'Unknown', description: item.description || '', price: item.price || 0, category: (item.category as any) || 'food', inStock: true, image: item.image, recipe: [], modifierGroups: [] }); } setIsScanModalOpen(false); setScannedItems([]); };
+  
+  const handleImportScanned = async () => { 
+      if(!currentTenant) return; 
+      
+      for (const item of scannedItems) { 
+          // We intentionally pass EMPTY RECIPES to avoid AI Hallucinations crashing the DB
+          // The AI cannot know the UUIDs of your Inventory Items
+          await addMenuItem({ 
+              id: crypto.randomUUID(), // Generate valid UUID
+              name: item.name || 'Unknown', 
+              description: item.description || '', 
+              price: item.price || 0, 
+              category: (item.category as any) || 'food', 
+              inStock: true, 
+              image: item.image, 
+              recipe: [], // Force empty recipe
+              modifierGroups: item.modifierGroups || [] // Pass structured modifiers from AI
+          }); 
+      } 
+      
+      setIsScanModalOpen(false); 
+      setScannedItems([]); 
+  };
   
   // RECIPE LOGIC
   const handleAddIngredient = () => {
@@ -109,7 +131,7 @@ export const MenuManager: React.FC = () => {
           if (isEditMode && newItem.id && currentTenant) { 
               await editMenuItem({ ...itemData, id: newItem.id, tenantId: currentTenant.id }); 
           } else { 
-              await addMenuItem({ ...itemData, id: Date.now().toString() }); 
+              await addMenuItem({ ...itemData, id: crypto.randomUUID() }); 
           } 
           
           setIsModalOpen(false); 

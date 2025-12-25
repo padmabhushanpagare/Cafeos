@@ -230,7 +230,14 @@ export default async function handler(req: Request) {
           contents: {
             parts: [
               { inlineData: { data: base64Data, mimeType: 'image/jpeg' } },
-              { text: "Extract all menu items from this image including their name, description, price, and category. Return as a JSON array." }
+              { text: `
+                Extract menu items.
+                1. Look for Name, Description, Price, and Category.
+                2. Look for 'Add-ons' or 'Options' listed with the item. Extract these as 'modifierGroups'.
+                3. DO NOT guess ingredients or recipes. Leave recipe empty.
+                4. Categorize items into: 'coffee', 'tea', 'pastry', 'food', 'beverage'.
+                5. Return JSON only.
+              ` }
             ]
           },
           config: {
@@ -244,7 +251,27 @@ export default async function handler(req: Request) {
                   name: { type: Type.STRING },
                   description: { type: Type.STRING },
                   price: { type: Type.NUMBER },
-                  category: { type: Type.STRING }
+                  category: { type: Type.STRING },
+                  modifierGroups: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        name: { type: Type.STRING }, // e.g. "Choice of Milk"
+                        selectionType: { type: Type.STRING }, // "single" or "multiple"
+                        options: {
+                          type: Type.ARRAY,
+                          items: {
+                            type: Type.OBJECT,
+                            properties: {
+                              name: { type: Type.STRING },
+                              price: { type: Type.NUMBER }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
                 },
                 required: ["name", "price"]
               }

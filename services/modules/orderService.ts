@@ -198,7 +198,8 @@ export const createOrder = async (
                 price: item.price
             })),
             p_total: finalTotal,
-            p_payment_method: paymentMethod
+            p_payment_method: paymentMethod,
+            p_order_source: orderSource || 'direct'
         });
 
         if (error) {

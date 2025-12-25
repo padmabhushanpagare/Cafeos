@@ -83,7 +83,7 @@ export interface OrderItem extends MenuItem {
 
 export type PaymentMethod = 'cash' | 'upi' | 'card';
 export type OrderType = 'dine-in' | 'takeaway' | 'delivery';
-export type OrderSource = 'direct' | 'zomato' | 'swiggy' | 'magicpin';
+export type OrderSource = 'direct' | 'zomato' | 'swiggy' | 'magicpin' | 'uber-eats';
 
 export interface Order {
   id: string;

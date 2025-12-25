@@ -207,6 +207,16 @@ export interface TimeEntry {
   earned?: number;
 }
 
+export interface TableNode {
+    id: string;
+    label: string;
+    x: number;
+    y: number;
+    type: 'square' | 'round' | 'rect';
+    seats: number;
+    rotation: number;
+}
+
 export enum AppView {
   LOGIN = 'LOGIN',
   POS = 'POS',

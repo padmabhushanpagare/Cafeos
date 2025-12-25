@@ -1,24 +1,17 @@
+
 import React, { useState, useEffect, useRef } from 'react';
 import { useCafe } from '../context/CafeContext';
 import { PageLayout } from '../components/PageLayout';
-import { Calendar, Plus, Users, X, CheckCircle2, Utensils, Timer, ArrowRight, LayoutGrid, Move, Trash2, RotateCw, Save, MousePointer2, Receipt, Coffee, CreditCard, Banknote, FileText, CheckSquare, Square } from 'lucide-react';
-import { Reservation, Order } from '../types';
+import { Calendar, Plus, Users, X, CheckCircle2, Utensils, Timer, ArrowRight, LayoutGrid, Move, Trash2, RotateCw, Save, MousePointer2, Receipt, Coffee, CreditCard, Banknote, FileText, CheckSquare, Square, Loader2 } from 'lucide-react';
+import { Reservation, Order, TableNode } from '../types';
 import { api } from '../services/api';
 
-interface TableNode {
-    id: string;
-    label: string;
-    x: number;
-    y: number;
-    type: 'square' | 'round' | 'rect';
-    seats: number;
-    rotation: number;
-}
-
 export const Tables: React.FC = () => {
-  const { orders, reservations, addReservation, updateReservationStatus, selectPosTable, currentTenant, triggerPrint } = useCafe();
+  const { orders, reservations, addReservation, updateReservationStatus, selectPosTable, currentTenant, triggerPrint, showToast } = useCafe();
   const [showResModal, setShowResModal] = useState(false);
   const [editMode, setEditMode] = useState(false);
+  const [isLoadingLayout, setIsLoadingLayout] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
   
   // Floor Plan State
   const [tables, setTables] = useState<TableNode[]>([]);
@@ -46,26 +39,28 @@ export const Tables: React.FC = () => {
   // Load Layout
   useEffect(() => {
       if (!currentTenant) return;
-      const saved = localStorage.getItem(`verve_layout_${currentTenant.id}`);
-      if (saved) {
-          setTables(JSON.parse(saved));
-      } else {
-          setTables([
-              { id: 't1', label: 'T1', x: 100, y: 100, type: 'square', seats: 2, rotation: 0 },
-              { id: 't2', label: 'T2', x: 250, y: 100, type: 'square', seats: 2, rotation: 0 },
-              { id: 't3', label: 'T3', x: 400, y: 100, type: 'square', seats: 4, rotation: 0 },
-              { id: 't4', label: 'T4', x: 100, y: 250, type: 'round', seats: 4, rotation: 0 },
-              { id: 't5', label: 'T5', x: 250, y: 250, type: 'round', seats: 4, rotation: 0 },
-          ]);
-      }
+      setIsLoadingLayout(true);
+      api.getLayout(currentTenant.id)
+         .then(data => {
+             setTables(data);
+         })
+         .finally(() => setIsLoadingLayout(false));
   }, [currentTenant]);
 
   // Save Layout
-  const saveLayout = () => {
+  const saveLayout = async () => {
       if (!currentTenant) return;
-      localStorage.setItem(`verve_layout_${currentTenant.id}`, JSON.stringify(tables));
-      setEditMode(false);
-      setSelectedTableId(null);
+      setIsSaving(true);
+      try {
+          await api.saveLayout(currentTenant.id, tables);
+          setEditMode(false);
+          setSelectedTableId(null);
+          showToast("Floor plan saved successfully.", "success");
+      } catch (e) {
+          showToast("Failed to save layout.", "error");
+      } finally {
+          setIsSaving(false);
+      }
   };
 
   // Get Active Orders Map (for visuals)
@@ -74,6 +69,16 @@ export const Tables: React.FC = () => {
       if (o.status !== 'completed' && o.status !== 'cancelled' && o.status !== 'refunded' && o.orderType === 'dine-in' && o.tableId) {
           const existing = activeOrdersMap.get(o.tableId) || [];
           activeOrdersMap.set(o.tableId, [...existing, o]);
+      }
+  });
+
+  // Get Upcoming Reservations Map
+  const upcomingReservationsMap = new Map<string, Reservation>();
+  const now = Date.now();
+  reservations.forEach(r => {
+      if (r.status === 'confirmed' && r.tableId && r.time > now && r.time < now + (2 * 60 * 60 * 1000)) {
+          // If reserved within next 2 hours
+          upcomingReservationsMap.set(r.tableId, r);
       }
   });
 
@@ -199,9 +204,14 @@ export const Tables: React.FC = () => {
         .reduce((sum, o) => sum + o.total, 0);
 
   // --- RENDER HELPERS ---
-  const renderChairs = (table: TableNode, isOccupied: boolean) => {
+  const renderChairs = (table: TableNode, status: 'free' | 'occupied' | 'reserved') => {
       const chairs = [];
-      const chairStyle = `absolute w-8 h-8 rounded-full border shadow-sm transition-colors ${isOccupied ? 'bg-green-100 border-green-300' : 'bg-white border-gray-300'}`;
+      let chairColor = 'bg-white border-gray-300';
+      
+      if (status === 'occupied') chairColor = 'bg-red-50 border-red-300';
+      if (status === 'reserved') chairColor = 'bg-blue-50 border-blue-300';
+
+      const chairStyle = `absolute w-8 h-8 rounded-full border shadow-sm transition-colors ${chairColor}`;
       
       if (table.type === 'round') {
           const radius = 50; // Distance from center
@@ -214,25 +224,20 @@ export const Tables: React.FC = () => {
               chairs.push(<div key={i} className={chairStyle} style={{ left: x, top: y }}></div>);
           }
       } else if (table.type === 'square') {
-          // 2 or 4 seats usually
-          // Simplified: Just place around
           if (table.seats === 2) {
-              chairs.push(<div key={0} className={chairStyle} style={{ left: 24, top: -20 }}></div>); // Top
-              chairs.push(<div key={1} className={chairStyle} style={{ left: 24, bottom: -20 }}></div>); // Bottom
+              chairs.push(<div key={0} className={chairStyle} style={{ left: 24, top: -20 }}></div>);
+              chairs.push(<div key={1} className={chairStyle} style={{ left: 24, bottom: -20 }}></div>);
           } else {
-              chairs.push(<div key={0} className={chairStyle} style={{ left: 24, top: -20 }}></div>); // Top
-              chairs.push(<div key={1} className={chairStyle} style={{ left: 24, bottom: -20 }}></div>); // Bottom
-              chairs.push(<div key={2} className={chairStyle} style={{ top: 24, left: -20 }}></div>); // Left
-              chairs.push(<div key={3} className={chairStyle} style={{ top: 24, right: -20 }}></div>); // Right
+              chairs.push(<div key={0} className={chairStyle} style={{ left: 24, top: -20 }}></div>);
+              chairs.push(<div key={1} className={chairStyle} style={{ left: 24, bottom: -20 }}></div>);
+              chairs.push(<div key={2} className={chairStyle} style={{ top: 24, left: -20 }}></div>);
+              chairs.push(<div key={3} className={chairStyle} style={{ top: 24, right: -20 }}></div>);
           }
       } else if (table.type === 'rect') {
-          // 6 seats typically
           chairs.push(<div key={0} className={chairStyle} style={{ left: 20, top: -20 }}></div>); 
           chairs.push(<div key={1} className={chairStyle} style={{ left: 70, top: -20 }}></div>);
-          
           chairs.push(<div key={2} className={chairStyle} style={{ left: 20, bottom: -20 }}></div>);
           chairs.push(<div key={3} className={chairStyle} style={{ left: 70, bottom: -20 }}></div>);
-          
           chairs.push(<div key={4} className={chairStyle} style={{ top: 24, left: -20 }}></div>);
           chairs.push(<div key={5} className={chairStyle} style={{ top: 24, right: -20 }}></div>);
       }
@@ -249,7 +254,9 @@ export const Tables: React.FC = () => {
                   <button onClick={() => handleAddTable('square')} className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold hover:bg-gray-50">+ Square</button>
                   <button onClick={() => handleAddTable('round')} className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold hover:bg-gray-50">+ Round</button>
                   <button onClick={() => handleAddTable('rect')} className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold hover:bg-gray-50">+ Rect</button>
-                  <button onClick={saveLayout} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-bold shadow hover:bg-green-700 flex items-center gap-2 ml-2"><Save size={16}/> Save Layout</button>
+                  <button onClick={saveLayout} disabled={isSaving} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-bold shadow hover:bg-green-700 flex items-center gap-2 ml-2">
+                      {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16}/>} Save Layout
+                  </button>
               </>
           ) : (
               <button onClick={() => setEditMode(true)} className="px-4 py-2 bg-gray-900 text-white rounded-lg text-sm font-bold shadow hover:bg-black flex items-center gap-2"><Move size={16}/> Edit Floor Plan</button>
@@ -264,95 +271,117 @@ export const Tables: React.FC = () => {
           {/* LEFT: Interactive Floor Plan */}
           <div className="flex-1 bg-gray-100/50 p-8 overflow-hidden relative select-none">
               
-              <div 
-                ref={containerRef}
-                className={`w-full h-full bg-white rounded-3xl shadow-sm border border-gray-200 relative overflow-hidden ${editMode ? 'cursor-crosshair' : ''}`}
-                style={{ 
-                    backgroundImage: 'radial-gradient(#e5e7eb 1px, transparent 1px)', 
-                    backgroundSize: '20px 20px' 
-                }}
-                onMouseMove={handleMouseMove}
-                onMouseUp={handleMouseUp}
-                onMouseLeave={handleMouseUp}
-                onClick={() => { if(editMode) setSelectedTableId(null); }}
-              >
-                  {!editMode && tables.length === 0 && (
-                      <div className="absolute inset-0 flex items-center justify-center text-gray-400 pointer-events-none">
-                          <p>No tables configured. Click "Edit Floor Plan" to start.</p>
-                      </div>
-                  )}
-
-                  {tables.map(table => {
-                      const tableOrders = activeOrdersMap.get(table.label);
-                      const isOccupied = tableOrders && tableOrders.length > 0;
-                      const isSelected = selectedTableId === table.id;
-                      
-                      const tableTotal = isOccupied ? tableOrders.reduce((sum, o) => sum + o.total, 0) : 0;
-                      const startTime = isOccupied ? Math.min(...tableOrders.map(o => o.timestamp)) : 0;
-
-                      let width = 80;
-                      let height = 80;
-                      let borderRadius = '12px';
-                      if (table.type === 'rect') { width = 120; height = 80; }
-                      if (table.type === 'round') { borderRadius = '50%'; }
-
-                      let bg = 'bg-white';
-                      let border = 'border-gray-300';
-                      let text = 'text-gray-700';
-                      let shadow = 'shadow-md';
-                      
-                      if (isOccupied) {
-                          bg = 'bg-green-100';
-                          border = 'border-green-500';
-                          text = 'text-green-800';
-                          shadow = 'shadow-lg shadow-green-200';
-                      }
-                      
-                      if (isSelected && editMode) {
-                          border = 'border-blue-500 border-2';
-                          bg = 'bg-blue-50';
-                      }
-
-                      return (
-                          <div
-                            key={table.id}
-                            onMouseDown={(e) => handleMouseDown(e, table.id)}
-                            onClick={(e) => { e.stopPropagation(); handleTableClick(table); }}
-                            style={{
-                                position: 'absolute',
-                                left: table.x,
-                                top: table.y,
-                                width: width,
-                                height: height,
-                                borderRadius: borderRadius,
-                                transform: `rotate(${table.rotation}deg)`,
-                                transition: isDragging ? 'none' : 'transform 0.2s, box-shadow 0.2s',
-                                cursor: editMode ? (isDragging ? 'grabbing' : 'grab') : 'pointer',
-                                zIndex: isSelected ? 10 : 1
-                            }}
-                            className={`flex flex-col items-center justify-center border ${shadow} ${bg} ${border} ${text} ${!editMode && 'hover:scale-105 active:scale-95'}`}
-                          >
-                              {/* Chairs */}
-                              <div className="absolute inset-0 pointer-events-none">
-                                  {renderChairs(table, !!isOccupied)}
-                              </div>
-
-                              <span className="font-black text-lg z-10">{table.label}</span>
-                              
-                              {!editMode && isOccupied && (
-                                  <div className="text-[10px] font-bold bg-white/50 px-1.5 rounded mt-1 z-10 flex flex-col items-center border border-black/5">
-                                      <span>₹{Math.round(tableTotal)}</span>
-                                      <span className="text-[8px] opacity-75">{Math.floor((Date.now() - startTime)/60000)}m</span>
-                                  </div>
-                              )}
-                              
-                              {editMode && (
-                                  <div className="absolute bottom-1 text-[8px] text-gray-400 font-mono">{table.seats}</div>
-                              )}
+              {isLoadingLayout ? (
+                  <div className="flex h-full items-center justify-center">
+                      <Loader2 className="animate-spin text-gray-400" size={32} />
+                  </div>
+              ) : (
+                  <div 
+                    ref={containerRef}
+                    className={`w-full h-full bg-white rounded-3xl shadow-sm border border-gray-200 relative overflow-hidden ${editMode ? 'cursor-crosshair' : ''}`}
+                    style={{ 
+                        backgroundImage: 'radial-gradient(#e5e7eb 1px, transparent 1px)', 
+                        backgroundSize: '20px 20px' 
+                    }}
+                    onMouseMove={handleMouseMove}
+                    onMouseUp={handleMouseUp}
+                    onMouseLeave={handleMouseUp}
+                    onClick={() => { if(editMode) setSelectedTableId(null); }}
+                  >
+                      {!editMode && tables.length === 0 && (
+                          <div className="absolute inset-0 flex items-center justify-center text-gray-400 pointer-events-none">
+                              <p>No tables configured. Click "Edit Floor Plan" to start.</p>
                           </div>
-                      );
-                  })}
-              </div>
+                      )}
+
+                      {tables.map(table => {
+                          const tableOrders = activeOrdersMap.get(table.label);
+                          const reservation = upcomingReservationsMap.get(table.label);
+                          const isOccupied = tableOrders && tableOrders.length > 0;
+                          const isReserved = !!reservation;
+                          const isSelected = selectedTableId === table.id;
+                          
+                          const tableTotal = isOccupied ? tableOrders.reduce((sum, o) => sum + o.total, 0) : 0;
+                          const startTime = isOccupied ? Math.min(...tableOrders.map(o => o.timestamp)) : 0;
+
+                          let width = 80;
+                          let height = 80;
+                          let borderRadius = '12px';
+                          if (table.type === 'rect') { width = 120; height = 80; }
+                          if (table.type === 'round') { borderRadius = '50%'; }
+
+                          let bg = 'bg-white';
+                          let border = 'border-gray-300';
+                          let text = 'text-gray-700';
+                          let shadow = 'shadow-md';
+                          let status: 'free' | 'occupied' | 'reserved' = 'free';
+                          
+                          if (isOccupied) {
+                              status = 'occupied';
+                              bg = 'bg-red-50';
+                              border = 'border-red-500';
+                              text = 'text-red-800';
+                              shadow = 'shadow-lg shadow-red-200';
+                          } else if (isReserved) {
+                              status = 'reserved';
+                              bg = 'bg-blue-50';
+                              border = 'border-blue-500';
+                              text = 'text-blue-800';
+                              shadow = 'shadow-lg shadow-blue-200';
+                          }
+                          
+                          if (isSelected && editMode) {
+                              border = 'border-blue-500 border-2';
+                              bg = 'bg-blue-50';
+                          }
+
+                          return (
+                              <div
+                                key={table.id}
+                                onMouseDown={(e) => handleMouseDown(e, table.id)}
+                                onClick={(e) => { e.stopPropagation(); handleTableClick(table); }}
+                                style={{
+                                    position: 'absolute',
+                                    left: table.x,
+                                    top: table.y,
+                                    width: width,
+                                    height: height,
+                                    borderRadius: borderRadius,
+                                    transform: `rotate(${table.rotation}deg)`,
+                                    transition: isDragging ? 'none' : 'transform 0.2s, box-shadow 0.2s',
+                                    cursor: editMode ? (isDragging ? 'grabbing' : 'grab') : 'pointer',
+                                    zIndex: isSelected ? 10 : 1
+                                }}
+                                className={`flex flex-col items-center justify-center border ${shadow} ${bg} ${border} ${text} ${!editMode && 'hover:scale-105 active:scale-95'}`}
+                              >
+                                  {/* Chairs */}
+                                  <div className="absolute inset-0 pointer-events-none">
+                                      {renderChairs(table, status)}
+                                  </div>
+
+                                  <span className="font-black text-lg z-10">{table.label}</span>
+                                  
+                                  {!editMode && isOccupied && (
+                                      <div className="text-[10px] font-bold bg-white/80 px-1.5 rounded mt-1 z-10 flex flex-col items-center border border-black/5 shadow-sm">
+                                          <span>₹{Math.round(tableTotal)}</span>
+                                          <span className="text-[8px] opacity-75">{Math.floor((Date.now() - startTime)/60000)}m</span>
+                                      </div>
+                                  )}
+
+                                  {!editMode && !isOccupied && isReserved && (
+                                      <div className="text-[9px] font-bold bg-white/80 px-1.5 py-0.5 rounded mt-1 z-10 border border-blue-200 text-blue-600 shadow-sm">
+                                          {new Date(reservation!.time).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}
+                                      </div>
+                                  )}
+                                  
+                                  {editMode && (
+                                      <div className="absolute bottom-1 text-[8px] text-gray-400 font-mono">{table.seats}</div>
+                                  )}
+                              </div>
+                          );
+                      })}
+                  </div>
+              )}
           </div>
 
           {/* RIGHT: Reservation Sidebar */}
@@ -479,7 +508,7 @@ export const Tables: React.FC = () => {
                       <form onSubmit={handleAddReservation} className="p-6 space-y-4">
                           <div>
                               <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Customer Name</label>
-                              <input required className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-gray-900" value={resForm.customerName} onChange={e => setResForm({...resForm, customerName: e.target.value})} />
+                              <input required className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-gray-900" value={resForm.customerName} onChange={e => setResForm({...resForm,customerName: e.target.value})} />
                           </div>
                           <div className="grid grid-cols-2 gap-4">
                               <div>

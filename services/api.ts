@@ -1,5 +1,5 @@
 
-import { MenuItem, Order, InventoryItem, Customer, TenantId, PaymentMethod, OrderType, OrderSource, OrderItem, InventoryLog, User, Shift, Reservation, Employee } from '../types.ts';
+import { MenuItem, Order, InventoryItem, Customer, TenantId, PaymentMethod, OrderType, OrderSource, OrderItem, InventoryLog, User, Shift, Reservation, Employee, TableNode } from '../types.ts';
 import * as OrderService from './modules/orderService.ts';
 import * as InventoryService from './modules/inventoryService.ts';
 import * as MenuService from './modules/menuService.ts';
@@ -9,6 +9,7 @@ import * as AnalyticsService from './modules/analyticsService.ts';
 import * as ShiftService from './modules/shiftService.ts';
 import * as ReservationService from './modules/reservationService.ts';
 import * as StaffService from './modules/staffService.ts';
+import * as TableService from './modules/tableService.ts';
 
 /**
  * MAIN API FACADE
@@ -73,6 +74,10 @@ export const api = {
   clockIn: StaffService.clockIn,
   clockOut: StaffService.clockOut,
   getTimeEntries: StaffService.getTimeEntries,
+
+  // Tables
+  getLayout: TableService.getLayout,
+  saveLayout: TableService.saveLayout,
 
   // System
   wipeTenantData: TenantService.wipeTenantData,

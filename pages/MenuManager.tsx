@@ -10,7 +10,7 @@ import { MenuItem, ModifierGroup, ModifierOption } from '../types.ts';
 type Tab = 'details' | 'recipe' | 'modifiers';
 
 export const MenuManager: React.FC = () => {
-  const { menu, inventory, addMenuItem, editMenuItem, removeMenuItem, currentTenant } = useCafe();
+  const { menu, inventory, addMenuItem, editMenuItem, removeMenuItem, currentTenant, showToast } = useCafe();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>('details');
@@ -54,7 +54,66 @@ export const MenuManager: React.FC = () => {
   const handleGenerateDescription = async () => { if (!newItem.name) return alert("Please enter a name first"); setIsGenerating(true); const desc = await generateMenuDescription(newItem.name, newItem.category || 'coffee'); setNewItem(prev => ({ ...prev, description: desc })); setIsGenerating(false); };
   const handleGenerateSpecial = async () => { setIsGenerating(true); const special = await generateDailySpecial(); setNewItem({ name: special.name, description: special.description, price: special.price, category: 'coffee', image: `https://picsum.photos/200/200?random=${Math.random()}`, recipe: [], modifierGroups: [] }); setIsGenerating(false); setActiveTab('details'); setIsModalOpen(true); setIsEditMode(false); };
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => { const file = e.target.files?.[0]; if (!file) return; setUploadingImage(true); try { const fileExt = file.name.split('.').pop(); const fileName = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}.${fileExt}`; const { error } = await supabase.storage.from('menu-images').upload(fileName, file); if (error) throw error; const { data: { publicUrl } } = supabase.storage.from('menu-images').getPublicUrl(fileName); setNewItem(prev => ({ ...prev, image: publicUrl })); } catch (error: any) { const reader = new FileReader(); reader.onloadend = () => { setNewItem(prev => ({ ...prev, image: reader.result as string })); }; reader.readAsDataURL(file); } finally { setUploadingImage(false); } };
-  const handleScanMenu = async (e: React.ChangeEvent<HTMLInputElement>) => { const file = e.target.files?.[0]; if (!file) return; setIsScanning(true); const reader = new FileReader(); reader.onloadend = async () => { const items = await parseMenuImage(reader.result as string); setScannedItems(items.map(i => ({...i, inStock: true, image: 'https://placehold.co/200x200?text=Menu+Scan'}))); setIsScanning(false); }; reader.readAsDataURL(file); };
+  
+  const handleScanMenu = async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      // 1. Immediate Feedback
+      setIsScanning(true);
+      showToast("Uploading & Analyzing Menu...", "info");
+
+      const reader = new FileReader();
+      
+      reader.onloadend = async () => {
+          try {
+              const base64 = reader.result as string;
+              console.log("Sending image to AI Agent...");
+
+              // 2. Call AI Service (Now throws on error)
+              const items = await parseMenuImage(base64);
+              
+              console.log("AI Raw Response:", items);
+
+              if (!items || items.length === 0) {
+                  throw new Error("AI could not identify any menu items. Please ensure the image text is clear.");
+              }
+
+              setScannedItems(items.map(i => ({
+                  ...i,
+                  inStock: true,
+                  image: 'https://placehold.co/200x200?text=Menu+Scan'
+              })));
+              
+              showToast(`Successfully recognized ${items.length} items!`, 'success');
+
+          } catch (error: any) {
+              console.error("Menu Scan Failed:", error);
+              
+              let msg = error.message || "Unknown scanning error";
+              
+              // 3. Specific Error Messages
+              if (msg.includes("API Key") || msg.includes("500")) {
+                  msg = "Server Config Error: Check VITE_GEMINI_API_KEY in .env";
+              } else if (msg.includes("401")) {
+                  msg = "Unauthorized: Please log in again.";
+              }
+              
+              showToast(msg, 'error');
+          } finally {
+              setIsScanning(false);
+              // Reset input so same file can be selected again if needed
+              if (fileInputRef.current) fileInputRef.current.value = '';
+          }
+      };
+
+      reader.onerror = () => {
+          showToast("Failed to read image file.", "error");
+          setIsScanning(false);
+      };
+
+      reader.readAsDataURL(file);
+  };
   
   const handleImportScanned = async () => { 
       if(!currentTenant) return; 
@@ -156,17 +215,69 @@ export const MenuManager: React.FC = () => {
 
   return (
     <PageLayout title="Menu Engineering" subtitle="Optimize catalog, pricing and margins" actions={actions}>
-      {/* SCAN MODAL - Unchanged */}
+      {/* SCAN MODAL */}
       {isScanModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
               <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col animate-in zoom-in-95 overflow-hidden">
-                  <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50"><div><h3 className="text-xl font-bold text-gray-900 flex items-center gap-2"><Sparkles className="text-purple-600" /> AI Menu Scanner</h3></div><button onClick={() => { setIsScanModalOpen(false); setScannedItems([]); setIsScanning(false); }} className="p-2 hover:bg-gray-200 rounded-full"><X size={20} /></button></div>
-                  <div className="flex-1 overflow-y-auto p-6"><div className="h-64 border-2 border-dashed border-gray-300 rounded-2xl flex flex-col items-center justify-center bg-gray-50/50 hover:bg-gray-50 transition-colors cursor-pointer" onClick={() => fileInputRef.current?.click()}><div className="w-16 h-16 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center mb-4"><Upload size={32} /></div><h3 className="font-bold text-gray-700">Click to Upload Menu Image</h3><input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleScanMenu} /></div>{scannedItems.length > 0 && <div className="mt-4"><button onClick={handleImportScanned} className="w-full py-3 bg-green-600 text-white font-bold rounded-xl">Import {scannedItems.length} Items</button></div>}</div>
+                  <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                      <div>
+                          <h3 className="text-xl font-bold text-gray-900 flex items-center gap-2"><Sparkles className="text-purple-600" /> AI Menu Scanner</h3>
+                      </div>
+                      <button onClick={() => { setIsScanModalOpen(false); setScannedItems([]); setIsScanning(false); }} className="p-2 hover:bg-gray-200 rounded-full"><X size={20} /></button>
+                  </div>
+                  
+                  <div className="flex-1 overflow-y-auto p-6">
+                      {isScanning ? (
+                          <div className="h-64 flex flex-col items-center justify-center bg-gray-50 rounded-2xl border-2 border-gray-100 animate-pulse">
+                              <div className="w-16 h-16 bg-purple-100 text-purple-600 rounded-full flex items-center justify-center mb-4 shadow-lg shadow-purple-200">
+                                  <Loader2 size={32} className="animate-spin" />
+                              </div>
+                              <h3 className="font-bold text-gray-900 text-lg">Analyzing Menu...</h3>
+                              <p className="text-gray-500 text-sm mt-2">Extracting items, prices, and modifiers.</p>
+                          </div>
+                      ) : scannedItems.length > 0 ? (
+                          <div className="space-y-4">
+                              <div className="flex justify-between items-center bg-green-50 p-4 rounded-xl border border-green-100">
+                                  <div className="flex items-center gap-2 text-green-800 font-bold">
+                                      <CheckCircle2 size={20} />
+                                      <span>Found {scannedItems.length} Items</span>
+                                  </div>
+                                  <button onClick={handleImportScanned} className="px-6 py-2 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 shadow-md transition-colors">
+                                      Import All
+                                  </button>
+                              </div>
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                  {scannedItems.map((item, i) => (
+                                      <div key={i} className="bg-white p-4 border border-gray-200 rounded-xl shadow-sm flex justify-between items-start">
+                                          <div>
+                                              <h4 className="font-bold text-gray-900">{item.name}</h4>
+                                              <p className="text-xs text-gray-500 line-clamp-1">{item.description}</p>
+                                              <div className="flex gap-2 mt-2">
+                                                  <span className="text-xs bg-gray-100 px-2 py-0.5 rounded font-bold uppercase text-gray-600">{item.category}</span>
+                                                  {item.modifierGroups && item.modifierGroups.length > 0 && <span className="text-xs bg-orange-100 text-orange-700 px-2 py-0.5 rounded font-bold">{item.modifierGroups.length} Mods</span>}
+                                              </div>
+                                          </div>
+                                          <span className="font-black text-lg text-gray-900">₹{item.price}</span>
+                                      </div>
+                                  ))}
+                              </div>
+                          </div>
+                      ) : (
+                          <div className="h-64 border-2 border-dashed border-gray-300 rounded-2xl flex flex-col items-center justify-center bg-gray-50/50 hover:bg-gray-50 transition-colors cursor-pointer group" onClick={() => fileInputRef.current?.click()}>
+                              <div className="w-16 h-16 bg-white text-gray-400 rounded-full flex items-center justify-center mb-4 shadow-sm border border-gray-200 group-hover:border-purple-200 group-hover:text-purple-500 transition-colors">
+                                  <Upload size={32} />
+                              </div>
+                              <h3 className="font-bold text-gray-700 group-hover:text-purple-700">Click to Upload Menu Image</h3>
+                              <p className="text-xs text-gray-400 mt-2">Supports JPG, PNG (Max 5MB)</p>
+                              <input type="file" ref={fileInputRef} className="hidden" accept="image/*" onChange={handleScanMenu} />
+                          </div>
+                      )}
+                  </div>
               </div>
           </div>
       )}
 
-      {/* EDIT MODAL */}
+      {/* EDIT MODAL - Unchanged */}
       {isModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
             <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-in zoom-in-95 flex flex-col max-h-[90vh]">

@@ -26,67 +26,116 @@ const callAIProxy = async (action: string, payload: any) => {
             body: JSON.stringify({ action, ...payload })
         });
 
+        const data = await response.json();
+
         if (!response.ok) {
-            throw new Error(`AI Proxy Error: ${response.statusText}`);
+            throw new Error(data.error || `AI Proxy Error: ${response.statusText}`);
         }
 
-        return await response.json();
+        return data;
     } catch (error) {
         console.error(`AI Action '${action}' failed:`, error);
-        return null;
+        // We re-throw here so specific functions can handle it or the UI can catch it
+        throw error;
     }
 };
 
 export const generateMenuDescription = async (itemName: string, ingredients: string): Promise<string> => {
-  const res = await callAIProxy('menu_description', { itemName, ingredients });
-  return res?.text || "Chef's special selection.";
+  try {
+      const res = await callAIProxy('menu_description', { itemName, ingredients });
+      return res?.text || "Chef's special selection.";
+  } catch (e) {
+      return "Description unavailable.";
+  }
 };
 
 export const getUpsellRecommendations = async (itemName: string, availableMenuNames: string[]): Promise<string[]> => {
     if (availableMenuNames.length === 0) return [];
-    const res = await callAIProxy('upsell_recommendations', { itemName, availableMenuNames });
-    return Array.isArray(res) ? res : [];
+    try {
+        const res = await callAIProxy('upsell_recommendations', { itemName, availableMenuNames });
+        return Array.isArray(res) ? res : [];
+    } catch (e) {
+        return [];
+    }
 };
 
 export const processNaturalLanguageOrder = async (transcript: string, menu: MenuItem[]): Promise<any[]> => {
     // Pass strictly necessary data to reduce payload size
     const menuContext = menu.map(m => `(ID:${m.id}) ${m.name} [${m.category}]`).join(' | ');
-    const res = await callAIProxy('nlp_order', { transcript, menuContext });
-    return Array.isArray(res) ? res : [];
+    try {
+        const res = await callAIProxy('nlp_order', { transcript, menuContext });
+        return Array.isArray(res) ? res : [];
+    } catch (e) {
+        return [];
+    }
 };
 
 export const generateBusinessInsights = async (stats: any): Promise<string> => {
-    const res = await callAIProxy('business_insights', { stats });
-    return res?.text || "Insights currently unavailable.";
+    try {
+        const res = await callAIProxy('business_insights', { stats });
+        return res?.text || "Insights currently unavailable.";
+    } catch (e) {
+        return "AI Service Unavailable.";
+    }
 };
 
 export const generateRestockSuggestion = async (inventory: InventoryItem[], recentSalesContext: string): Promise<any[]> => {
     const inventoryStr = inventory.map(i => `${i.name}:${i.quantity}`).join(',');
-    const res = await callAIProxy('restock_suggestion', { inventoryStr, salesContext: recentSalesContext });
-    return Array.isArray(res) ? res : [];
+    try {
+        const res = await callAIProxy('restock_suggestion', { inventoryStr, salesContext: recentSalesContext });
+        return Array.isArray(res) ? res : [];
+    } catch (e) {
+        return [];
+    }
 };
 
 export const runManagerAgent = async (query: string, context: any): Promise<any> => {
-    const res = await callAIProxy('manager_agent', { message: query, context });
-    if (!res) return { text: "Connection to Verve AI Server failed. Please check your internet or login status." };
-    return res;
+    try {
+        const res = await callAIProxy('manager_agent', { message: query, context });
+        return res;
+    } catch (e) {
+        return { text: "Connection to Verve AI Server failed. Please check your internet or login status." };
+    }
 };
 
 export const generateMenuItemImage = async (itemName: string, category: string): Promise<string | null> => {
-  const res = await callAIProxy('generate_image', { 
-      prompt: `A professional, appetizing studio food photograph of ${itemName} (${category}). White background, high resolution.` 
-  });
-  return res?.image || null;
+  try {
+      const res = await callAIProxy('generate_image', { 
+          prompt: `A professional, appetizing studio food photograph of ${itemName} (${category}). White background, high resolution.` 
+      });
+      return res?.image || null;
+  } catch (e) {
+      return null;
+  }
 };
 
 export const generateDailySpecial = async (): Promise<{ name: string, description: string, price: number }> => {
-  const res = await callAIProxy('daily_special', {});
-  return res || { name: "Chef's Catch", description: "Fresh seasonal special creation.", price: 150 };
+  try {
+      const res = await callAIProxy('daily_special', {});
+      return res || { name: "Chef's Catch", description: "Fresh seasonal special creation.", price: 150 };
+  } catch (e) {
+      return { name: "Special of the Day", description: "Ask your server.", price: 0 };
+  }
 };
 
 export const parseMenuImage = async (base64Image: string): Promise<Partial<MenuItem>[]> => {
   const base64Data = base64Image.includes(',') ? base64Image.split(',')[1] : base64Image;
-  // Note: Large images might hit payload limits on serverless functions (4.5MB on Vercel)
-  const res = await callAIProxy('parse_menu_image', { base64Data });
-  return Array.isArray(res) ? res : [];
+  
+  try {
+      const res = await callAIProxy('parse_menu_image', { base64Data });
+      
+      // Strict validation
+      if (!res) throw new Error("AI returned no data.");
+      if (res.error) throw new Error(res.error);
+      
+      if (!Array.isArray(res)) {
+          console.warn("AI Raw Response (Invalid Format):", res);
+          throw new Error("AI response was not a valid list of items.");
+      }
+      
+      return res;
+  } catch (error: any) {
+      console.error("Menu Parse Critical Failure:", error);
+      throw error; // Re-throw to let UI handle the error message
+  }
 };

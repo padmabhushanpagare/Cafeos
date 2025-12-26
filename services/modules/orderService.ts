@@ -211,7 +211,7 @@ export const createOrder = async (
         
         if (!orderData || !orderData.id) {
             console.error("RPC returned invalid data:", orderData);
-            throw new Error("Order creation failed: No ID returned.");
+            throw new Error("Order ID missing from database response");
         }
 
         return mapDbOrder(orderData);

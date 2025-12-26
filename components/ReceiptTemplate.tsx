@@ -30,7 +30,7 @@ export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, te
 
       window.addEventListener('afterprint', cleanup);
       
-      // Fallback: If user cancels print, some browsers don't fire afterprint reliably.
+      // Fallback: If user cancels print or browser doesn't support afterprint consistently
       // We rely on the user interface state reset in `onComplete` to handle subsequent prints.
       
       return () => {

@@ -118,24 +118,42 @@ export const MenuManager: React.FC = () => {
   const handleImportScanned = async () => { 
       if(!currentTenant) return; 
       
-      for (const item of scannedItems) { 
-          // We intentionally pass EMPTY RECIPES to avoid AI Hallucinations crashing the DB
-          // The AI cannot know the UUIDs of your Inventory Items
-          await addMenuItem({ 
-              id: crypto.randomUUID(), // Generate valid UUID
-              name: item.name || 'Unknown', 
-              description: item.description || '', 
-              price: item.price || 0, 
-              category: (item.category as any) || 'food', 
-              inStock: true, 
-              image: item.image, 
-              recipe: [], // Force empty recipe
-              modifierGroups: item.modifierGroups || [] // Pass structured modifiers from AI
-          }); 
-      } 
-      
-      setIsScanModalOpen(false); 
-      setScannedItems([]); 
+      setIsSubmitting(true);
+      showToast(`Saving ${scannedItems.length} items to database...`, 'info');
+
+      try {
+          // Transform items to DB Schema for Batch Insert
+          const dbItems = scannedItems.map(item => ({
+              id: crypto.randomUUID(),
+              tenant_id: currentTenant.id,
+              name: item.name || 'Unknown Item',
+              description: item.description || '',
+              price: Number(item.price) || 0,
+              category: item.category || 'food', // Default to food if unspecified
+              in_stock: true,
+              image: item.image || null,
+              modifier_groups: item.modifierGroups || []
+          }));
+
+          // Perform Batch Insert
+          const { error } = await supabase.from('menu_items').insert(dbItems);
+
+          if (error) throw error;
+
+          showToast(`Successfully imported ${dbItems.length} items! Refreshing...`, 'success');
+          
+          setIsScanModalOpen(false); 
+          setScannedItems([]); 
+          
+          // Refresh the page to reload data (since we bypassed the context cache)
+          setTimeout(() => window.location.reload(), 500);
+
+      } catch (e: any) {
+          console.error("Bulk Import Failed:", e);
+          showToast(`Import Failed: ${e.message}`, 'error');
+      } finally {
+          setIsSubmitting(false);
+      }
   };
   
   // RECIPE LOGIC
@@ -242,8 +260,8 @@ export const MenuManager: React.FC = () => {
                                       <CheckCircle2 size={20} />
                                       <span>Found {scannedItems.length} Items</span>
                                   </div>
-                                  <button onClick={handleImportScanned} className="px-6 py-2 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 shadow-md transition-colors">
-                                      Import All
+                                  <button onClick={handleImportScanned} disabled={isSubmitting} className="px-6 py-2 bg-green-600 text-white font-bold rounded-lg hover:bg-green-700 shadow-md transition-colors flex items-center gap-2 disabled:opacity-70">
+                                      {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : null} Import All
                                   </button>
                               </div>
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

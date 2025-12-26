@@ -22,10 +22,37 @@ export const getInventory = async (tenantId: TenantId): Promise<InventoryItem[]>
         quantity: i.quantity,
         unit: i.unit,
         threshold: i.threshold,
-        costPerUnit: i.cost_per_unit
+        costPerUnit: i.cost_per_unit,
+        category: i.category // Optional mapping
     }));
     Cache.set(INV_CACHE_KEY(tenantId), inventory, 60);
     return inventory;
+};
+
+export const createInventoryItem = async (item: Omit<InventoryItem, 'id'>): Promise<InventoryItem> => {
+    const newId = crypto.randomUUID();
+    const dbItem = {
+        id: newId,
+        tenant_id: item.tenantId,
+        name: item.name,
+        quantity: item.quantity,
+        unit: item.unit,
+        threshold: item.threshold,
+        cost_per_unit: item.costPerUnit,
+        category: item.category
+    };
+
+    const { error } = await supabase.from('inventory').insert(dbItem);
+    
+    if (error) {
+        if (error.code === 'OFFLINE_MODE' || error.code === '42P01') {
+            return { ...item, id: newId };
+        }
+        throw new Error(`Failed to create item: ${error.message}`);
+    }
+
+    Cache.invalidate('inventory_');
+    return { ...item, id: newId };
 };
 
 export const updateInventoryItem = async (itemId: string, quantity: number): Promise<void> => {

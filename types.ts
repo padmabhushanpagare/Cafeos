@@ -112,9 +112,10 @@ export interface InventoryItem {
   tenantId: TenantId;
   name: string;
   quantity: number;
-  unit: 'kg' | 'ltr' | 'pcs' | 'packets' | 'cartons';
+  unit: string;
   threshold: number;
   costPerUnit: number;
+  category?: string;
 }
 
 export interface InventoryLog {

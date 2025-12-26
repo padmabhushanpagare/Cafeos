@@ -2,16 +2,19 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { PageLayout } from '../components/PageLayout.tsx';
-import { AlertTriangle, Search, Plus, ArrowDownLeft, Package, DollarSign, History, Trash2, Loader2, User, Filter, CheckCircle2, Sparkles, BrainCircuit, X, ChevronRight, TrendingUp, Info } from 'lucide-react';
+import { AlertTriangle, Search, Plus, ArrowDownLeft, Package, DollarSign, History, Trash2, Loader2, User, Filter, CheckCircle2, Sparkles, BrainCircuit, X, ChevronRight, TrendingUp, Info, Box } from 'lucide-react';
 import { generateRestockSuggestion } from '../services/geminiService.ts';
 import { api } from '../services/api.ts';
+import { InventoryItem } from '../types.ts';
 
 export const Inventory: React.FC = () => {
-  const { inventory, updateInventory, addInventoryLog, currentUser, currentTenant, inventoryLogs, orders, showToast } = useCafe();
+  const { inventory, updateInventory, addInventoryLog, currentUser, currentTenant, inventoryLogs, orders, showToast, refreshData } = useCafe();
   const [searchTerm, setSearchTerm] = useState('');
   const [showStockModal, setShowStockModal] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(false); // NEW STATE
   const [modalType, setModalType] = useState<'in' | 'waste'>('in');
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   
   const [activeTab, setActiveTab] = useState<'stock' | 'history' | 'forecast'>('stock');
   const [viewFilter, setViewFilter] = useState<'all' | 'low'>('all');
@@ -23,6 +26,16 @@ export const Inventory: React.FC = () => {
   const [stockCost, setStockCost] = useState(''); // Total Cost Input
   const [supplierName, setSupplierName] = useState('');
   const [reason, setReason] = useState('');
+  
+  // New Item State
+  const [newItem, setNewItem] = useState<Partial<InventoryItem>>({
+      name: '',
+      category: 'Produce',
+      unit: 'kg',
+      costPerUnit: 0,
+      threshold: 5,
+      quantity: 0
+  });
   
   // Forecast State
   const [forecast, setForecast] = useState<any[]>([]);
@@ -74,7 +87,7 @@ export const Inventory: React.FC = () => {
     
     if(item) {
         const qty = parseFloat(stockQty);
-        
+        setIsSubmitting(true);
         try {
             if (modalType === 'in') {
                 // Use new WAC logic
@@ -97,11 +110,39 @@ export const Inventory: React.FC = () => {
                 supplier: modalType === 'in' ? supplierName : reason
             });
             
+            if (refreshData) await refreshData();
             setShowStockModal(false);
         } catch (error: any) {
             showToast("Failed to update inventory", 'error');
+        } finally {
+            setIsSubmitting(false);
         }
     }
+  };
+
+  const handleAddItem = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if (!newItem.name || !currentTenant) return;
+      setIsSubmitting(true);
+      try {
+          await api.createInventoryItem({
+              tenantId: currentTenant.id,
+              name: newItem.name,
+              category: newItem.category || 'Produce',
+              unit: newItem.unit || 'kg',
+              costPerUnit: Number(newItem.costPerUnit) || 0,
+              threshold: Number(newItem.threshold) || 5,
+              quantity: 0
+          });
+          showToast(`Added ${newItem.name} to inventory.`, 'success');
+          if (refreshData) await refreshData();
+          setShowAddModal(false);
+          setNewItem({ name: '', category: 'Produce', unit: 'kg', costPerUnit: 0, threshold: 5, quantity: 0 });
+      } catch (e: any) {
+          showToast(e.message || "Failed to create item", 'error');
+      } finally {
+          setIsSubmitting(false);
+      }
   };
 
   const generateForecast = async () => {
@@ -133,7 +174,8 @@ export const Inventory: React.FC = () => {
   const actions = (
       <div className="flex gap-2">
          <button onClick={() => openModal('waste')} className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-600 border border-red-100 rounded-xl hover:bg-red-100 transition-all font-bold text-sm"><Trash2 size={16} /> Report Wastage</button>
-         <button onClick={() => openModal('in')} className="flex items-center gap-2 px-5 py-2.5 bg-gray-900 text-white rounded-xl hover:bg-gray-800 transition-all shadow-lg font-medium"><ArrowDownLeft size={18} /> Stock In</button>
+         <button onClick={() => openModal('in')} className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-xl hover:bg-gray-50 transition-all shadow-sm font-bold text-sm"><ArrowDownLeft size={16} /> Stock In</button>
+         <button onClick={() => setShowAddModal(true)} className="flex items-center gap-2 px-5 py-2.5 bg-gray-900 text-white rounded-xl hover:bg-gray-800 transition-all shadow-lg font-medium"><Plus size={18} /> Add Item</button>
       </div>
   );
 
@@ -214,6 +256,7 @@ export const Inventory: React.FC = () => {
                             <tr key={item.id} className="hover:bg-gray-50 group transition-colors">
                                 <td className="p-5">
                                     <div className="font-bold text-gray-800">{item.name}</div>
+                                    <div className="text-[10px] text-gray-400">{item.category || 'General'}</div>
                                     {item.quantity <= item.threshold && <div className="text-[10px] text-red-600 font-bold flex items-center gap-1 mt-1"><AlertTriangle size={10} /> Low Stock</div>}
                                 </td>
                                 <td className="p-5"><span className={`font-bold text-lg ${item.quantity <= item.threshold ? 'text-red-600' : 'text-gray-800'}`}>{Number(item.quantity).toFixed(2)}</span></td>
@@ -322,6 +365,72 @@ export const Inventory: React.FC = () => {
           </div>
       )}
 
+      {/* ADD ITEM MODAL */}
+      {showAddModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md animate-in zoom-in-95 overflow-hidden">
+                  <div className="p-6 border-b flex justify-between items-center bg-gray-50">
+                      <h3 className="font-bold text-lg flex items-center gap-2 text-gray-900">
+                          <Box size={20} className="text-indigo-600"/> Add New Item
+                      </h3>
+                      <button onClick={() => setShowAddModal(false)} className="p-2 rounded-full hover:bg-gray-200 transition-colors"><X size={20} /></button>
+                  </div>
+                  <form onSubmit={handleAddItem} className="p-6 space-y-4">
+                      <div>
+                          <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Item Name</label>
+                          <input required className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" placeholder="e.g. Coffee Beans" value={newItem.name} onChange={e => setNewItem({...newItem, name: e.target.value})} />
+                      </div>
+                      
+                      <div className="grid grid-cols-2 gap-4">
+                          <div>
+                              <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Category</label>
+                              <select className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" value={newItem.category} onChange={e => setNewItem({...newItem, category: e.target.value})}>
+                                  <option value="Produce">Produce</option>
+                                  <option value="Dairy">Dairy</option>
+                                  <option value="Meat">Meat</option>
+                                  <option value="Dry Goods">Dry Goods</option>
+                                  <option value="Spices">Spices</option>
+                                  <option value="Frozen">Frozen</option>
+                                  <option value="Beverage">Beverage</option>
+                                  <option value="Packaging">Packaging</option>
+                                  <option value="Cleaning">Cleaning</option>
+                                  <option value="Other">Other</option>
+                              </select>
+                          </div>
+                          <div>
+                              <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Unit</label>
+                              <select className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" value={newItem.unit} onChange={e => setNewItem({...newItem, unit: e.target.value})}>
+                                  <option value="kg">kg (Kilogram)</option>
+                                  <option value="g">g (Gram)</option>
+                                  <option value="L">L (Liter)</option>
+                                  <option value="ml">ml (Milliliter)</option>
+                                  <option value="pcs">pcs (Pieces)</option>
+                                  <option value="packets">packets</option>
+                                  <option value="cartons">cartons</option>
+                                  <option value="box">box</option>
+                              </select>
+                          </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4">
+                          <div>
+                              <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Cost per Unit (₹)</label>
+                              <input type="number" step="0.01" className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" placeholder="0.00" value={newItem.costPerUnit} onChange={e => setNewItem({...newItem, costPerUnit: parseFloat(e.target.value)})} />
+                          </div>
+                          <div>
+                              <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Min Stock Alert</label>
+                              <input type="number" step="0.01" className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" placeholder="5" value={newItem.threshold} onChange={e => setNewItem({...newItem, threshold: parseFloat(e.target.value)})} />
+                          </div>
+                      </div>
+
+                      <button type="submit" disabled={isSubmitting} className="w-full py-4 bg-gray-900 text-white font-bold rounded-xl shadow-lg hover:bg-black transition-all flex justify-center items-center gap-2">
+                          {isSubmitting ? <Loader2 className="animate-spin" /> : 'Create Inventory Item'}
+                      </button>
+                  </form>
+              </div>
+          </div>
+      )}
+
       {/* STOCK ACTION MODAL */}
       {showStockModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
@@ -384,8 +493,8 @@ export const Inventory: React.FC = () => {
                           </div>
                       )}
 
-                      <button type="submit" className={`w-full py-4 font-bold text-white rounded-xl shadow-lg transition-all ${modalType === 'in' ? 'bg-gray-900 hover:bg-black' : 'bg-red-600 hover:bg-red-700'}`}>
-                          {modalType === 'in' ? 'Confirm Stock In' : 'Confirm Wastage'}
+                      <button type="submit" disabled={isSubmitting} className={`w-full py-4 font-bold text-white rounded-xl shadow-lg transition-all ${modalType === 'in' ? 'bg-gray-900 hover:bg-black' : 'bg-red-600 hover:bg-red-700'}`}>
+                          {isSubmitting ? <Loader2 className="animate-spin" /> : (modalType === 'in' ? 'Confirm Stock In' : 'Confirm Wastage')}
                       </button>
                   </form>
               </div>

@@ -40,8 +40,9 @@ export const api = {
   
   // Inventory
   getInventory: InventoryService.getInventory,
+  createInventoryItem: InventoryService.createInventoryItem, // NEW EXPORT
   updateInventoryItem: InventoryService.updateInventoryItem,
-  stockInItem: InventoryService.stockInItem, // NEW EXPORT
+  stockInItem: InventoryService.stockInItem, 
   restoreInventory: InventoryService.restoreInventory,
   getInventoryLogs: InventoryService.getInventoryLogs,
   addInventoryLog: InventoryService.addInventoryLog,

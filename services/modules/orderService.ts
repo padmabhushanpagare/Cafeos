@@ -1,7 +1,7 @@
 
 import { Order, OrderItem, MenuItem, PaymentMethod, OrderType, OrderSource, TenantId } from '../../types.ts';
 import { supabase } from '../supabase.ts';
-import { restoreInventory } from './inventoryService.ts';
+import { restoreInventory, deductInventoryForItems } from './inventoryService.ts'; // Import logic
 import { logger } from '../../utils/logger.ts';
 import { offlineSync } from '../offlineSync.ts';
 
@@ -121,14 +121,25 @@ export const createOrder = async (
     overrides?: { id?: string, timestamp?: number }
 ): Promise<Order> => {
     
-    const orderItems: OrderItem[] = items.map(i => ({
+    // 1. DATA HYGIENE: Sanitize items to remove heavy Base64 images
+    const sanitizedItems: OrderItem[] = items.map(i => ({
         ...i, 
+        image: undefined, // CRITICAL: Prevent DB Bloat
+        description: undefined,
         quantity: (i as any).quantity || 1, 
-        modifiers: (i as any).modifiers, 
+        // Explicitly map modifiers to pass new inventory keys to RPC
+        modifiers: (i as any).modifiers?.map((m: any) => ({
+            name: m.name,
+            price: m.price,
+            category: m.category,
+            recipe: m.recipe,
+            inventoryItemId: m.inventoryItemId,
+            deductQty: m.deductQty
+        })) || [], 
         notes: (i as any).notes
     }));
 
-    const total = orderItems.reduce((sum, item) => sum + ((item.price + (item.modifiers?.reduce((s, m) => s + m.price, 0) || 0)) * item.quantity), 0);
+    const total = sanitizedItems.reduce((sum, item) => sum + ((item.price + (item.modifiers?.reduce((s, m) => s + m.price, 0) || 0)) * item.quantity), 0);
     
     let finalTotal = total;
     if (discount) {
@@ -169,28 +180,28 @@ export const createOrder = async (
 
     const finalOrderObject: Order = { 
         ...dbOrderPayload, 
-        items: orderItems, 
+        items: sanitizedItems, 
         tenantId
     };
 
-    // --- 1. OFFLINE QUEUE ---
+    // --- OFFLINE QUEUE ---
     if (!navigator.onLine && !overrides) {
         offlineSync.addToQueue('create_order', {
             ...dbOrderPayload, 
-            items: orderItems,
+            items: sanitizedItems,
             tendered
         });
         logger.warn("DB", "Device offline. Queued order for sync.");
         return finalOrderObject;
     }
 
-    // --- 2. RPC CALL (Atomic Transaction) ---
+    // --- RPC CALL (Atomic Transaction) ---
     try {
         const { data, error } = await supabase.rpc('place_order', {
             p_org_id: tenantId,
             p_user_id: customerId || null,
             p_table_number: tableId || (orderType === 'dine-in' ? 'Counter' : orderType),
-            p_items: orderItems, // Send FULL item objects
+            p_items: sanitizedItems, 
             p_total: finalTotal,
             p_payment_method: paymentMethod,
             p_order_source: orderSource || 'direct'
@@ -205,19 +216,25 @@ export const createOrder = async (
             throw error; 
         }
 
-        // RPC returns the row as JSON. Parse it correctly.
-        // Data usually comes back as the direct object, but handle wrappers if any.
+        // RPC Response Parsing
         const orderData = data || null;
-        
         if (!orderData || !orderData.id) {
             console.error("RPC returned invalid data:", orderData);
             throw new Error("Order ID missing from database response");
         }
 
+        // --- SECONDARY INVENTORY DEDUCTION (Legacy Fallback) ---
+        // If RPC inventory deduction is limited, we might trigger this as backup.
+        // Currently, place_order handles this, so we rely on SQL mainly.
+        // We only use this for safety if complex nested modifier logic isn't fully in SQL yet.
+        const modifierItemsOnly = sanitizedItems.filter(i => i.modifiers && i.modifiers.length > 0 && !i.modifiers.some(m => m.inventoryItemId));
+        if (modifierItemsOnly.length > 0) {
+             deductInventoryForItems(modifierItemsOnly, tenantId).catch(console.warn);
+        }
+
         return mapDbOrder(orderData);
 
     } catch (e: any) {
-        // Fallback for Missing RPC
         if (e.message?.includes('function place_order') || e.code === '42883' || e.code === '42P01') {
              logger.warn("DB", "RPC or Table missing. Running in Legacy/Demo Mode.");
              return finalOrderObject;

@@ -41,7 +41,7 @@ interface CafeContextType {
   // Pagination
   loadMoreOrders: () => Promise<void>;
   hasMoreOrders: boolean;
-  refreshData: () => Promise<void>; // Added: Allow manual refresh
+  refreshData: () => Promise<void>; 
   
   // States
   currentView: AppView;
@@ -237,13 +237,12 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const handleUserSession = (user: User | null) => {
       if (user) {
           let tenant = authService.getTenantDetails(user.tenantId);
-          // Handle Dynamic Tenant (Custom Workspace)
           if (!tenant && user.organizationName) {
               tenant = {
                   id: user.tenantId,
                   name: user.organizationName,
                   type: 'Custom Workspace',
-                  themeColor: 'orange' // Default theme for new workspaces
+                  themeColor: 'orange' 
               };
           }
 
@@ -343,6 +342,8 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     try {
         const createdOrder = await api.createOrder(currentTenant.id, items, customerName, paymentMethod, orderType, tableId, customerId, orderSource, tendered, change, discount);
         setOrders(prev => { const exists = prev.some(o => o.id === createdOrder.id); if (exists) return prev.filter(o => o.id !== tempId); return prev.map(o => o.id === tempId ? createdOrder : o); });
+        
+        // Optimistic Inventory Update
         if (createdOrder) {
             setInventory(prevInv => {
                 const newInv = [...prevInv];
@@ -370,7 +371,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const refundOrder = async (orderId: string) => { setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'refunded' } : o)); try { await api.refundOrder(orderId); } catch (e) { throw e; } };
   const deleteOrder = async (orderId: string) => { setOrders(prev => prev.filter(o => o.id !== orderId)); try { await api.deleteOrder(orderId); } catch (e) { throw e; } }
   
-  // UPDATED: Async and Re-Throwing Error
   const addMenuItem = async (item: Omit<MenuItem, 'tenantId'>) => { 
       if (!currentTenant) return; 
       try { 
@@ -380,7 +380,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       } catch (e: any) { 
           console.error("Add Item Error:", e);
           showToast(`Failed: ${e.message}`, 'error'); 
-          throw e; // Allow UI to handle error state
+          throw e; 
       } 
   };
   
@@ -401,7 +401,35 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const addInventoryLog = async (log: Omit<InventoryLog, 'id' | 'timestamp'> & { supplier?: string }) => { await api.addInventoryLog(log); }
   const addCustomer = async (customer: Customer) => { if (!currentTenant) return; try { const newCustomer = await api.addCustomer({ ...customer, tenantId: currentTenant.id }); setCustomers(prev => [...prev, newCustomer]); showToast('Customer added successfully'); } catch(e) { showToast("Failed to add customer", 'error'); } };
   const clearAllCustomers = async () => { if(!currentTenant) return; setCustomers([]); try { await api.deleteAllCustomers(currentTenant.id); } catch (e) { throw e; } }
-  const wipeData = async () => { if(!currentTenant) return; setMenu([]); setInventory([]); setOrders([]); setCustomers([]); setInventoryLogs([]); if (currentUser?.id === 'demo-owner-1') { showToast("Demo Workspace Cleared!"); return; } try { await api.wipeTenantData(currentTenant.id); window.location.reload(); } catch (e: any) { showToast(`Cloud Wipe failed: ${e.message}`, 'error'); window.location.reload(); } }
+  
+  // FIX: REMOVED RELOAD FROM WIPE DATA
+  const wipeData = async () => { 
+      if(!currentTenant) return; 
+      
+      // 1. Optimistic Update
+      setMenu([]); 
+      setInventory([]); 
+      setOrders([]); 
+      setCustomers([]); 
+      setInventoryLogs([]); 
+      
+      if (currentUser?.id === 'demo-owner-1') { 
+          showToast("Demo Workspace Cleared!"); 
+          return; 
+      } 
+      
+      try { 
+          await api.wipeTenantData(currentTenant.id); 
+          showToast('Cloud Data Wiped Successfully');
+          // Re-fetch to ensure clean slate from DB
+          await fetchData();
+      } catch (e: any) { 
+          showToast(`Cloud Wipe failed: ${e.message}`, 'error'); 
+          // Restore state on failure if needed, or simply let reload happen
+          await fetchData();
+      } 
+  }
+  
   const seedDatabase = async () => { if(!currentTenant) return; await api.seedDatabase(currentTenant.id); const [m, i, c] = await Promise.all([api.getMenu(currentTenant.id), api.getInventory(currentTenant.id), api.getCustomers(currentTenant.id)]); setMenu(m); setInventory(i); setCustomers(c); showToast('Database seeded'); }
   const factoryReset = async () => { try { await authService.logout(); await api.factoryReset(); window.location.href = '/'; } catch (e) { localStorage.clear(); window.location.href = '/'; } }
   const startShift = async (float: number) => { if (!currentTenant || !currentUser) return; const shift = await api.startShift(currentTenant.id, currentUser, float); setActiveShift(shift); showToast('Shift Started'); };

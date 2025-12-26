@@ -185,10 +185,12 @@ export const Inventory: React.FC = () => {
       <div className="bg-amber-100 border-l-4 border-amber-500 text-amber-900 p-4 mb-6 rounded-r-xl flex items-start gap-3 shadow-sm">
           <AlertTriangle className="flex-shrink-0 mt-0.5" size={20} />
           <div>
-              <p className="font-bold text-sm">⚠️ Important: Unit Consistency Required</p>
+              <p className="font-bold text-sm">⚠️ Critical: Unit Consistency Required</p>
               <p className="text-xs mt-1 leading-relaxed opacity-90">
                   Ensure your Inventory Units (e.g., ml, g) match your Recipe Units exactly. 
                   <strong> Do not mix Liters and Milliliters.</strong> If recipes use 'ml', stock must be tracked in 'ml' (e.g., 1 Liter = 1000 quantity).
+                  <br/>
+                  <em>The system performs direct subtraction. Mismatched units will cause incorrect stock levels.</em>
               </p>
           </div>
       </div>

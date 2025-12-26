@@ -75,6 +75,8 @@ export interface Modifier {
   price: number;
   category: 'milk' | 'syrup' | 'option';
   recipe?: RecipeIngredient[];
+  inventoryItemId?: string; // ID of inventory item to deduct (for SQL RPC)
+  deductQty?: number;       // Amount to deduct (e.g., 0.1 for 100ml milk)
 }
 
 export interface OrderItem extends MenuItem {

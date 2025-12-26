@@ -7,15 +7,40 @@ import { MenuItem, Modifier, OrderItem, PaymentMethod, Order, OrderType, OrderSo
 export const usePOS = () => {
   const { menu, addOrder, customers, currentTenant, inventory, taxEnabled, setTaxEnabled, showToast } = useCafe();
   
-  // Lazy Initialization for Persistence
+  // Lazy Initialization with Security Validation
   const [cart, setCart] = useState<OrderItem[]>(() => {
       try {
           const saved = localStorage.getItem('verve_cart');
-          return saved ? JSON.parse(saved) : [];
+          if (!saved) return [];
+          const items = JSON.parse(saved) as OrderItem[];
+          
+          // Note: Full price validation requires 'menu' which isn't available during this lazy init closure.
+          // We trust local storage initially for UI speed, but should re-validate in an effect.
+          return items;
       } catch (e) {
           return [];
       }
   });
+
+  // SECURITY: Re-validate cart prices against source of truth (Menu)
+  useEffect(() => {
+      if (menu.length > 0 && cart.length > 0) {
+          let hasDiscrepancy = false;
+          const validatedCart = cart.map(cartItem => {
+              const menuItem = menu.find(m => m.id === cartItem.id);
+              if (menuItem && menuItem.price !== cartItem.price) {
+                  hasDiscrepancy = true;
+                  return { ...cartItem, price: menuItem.price }; // Auto-correct price
+              }
+              return cartItem;
+          });
+
+          if (hasDiscrepancy) {
+              console.warn("Security Alert: Cart prices synced with latest menu.");
+              setCart(validatedCart);
+          }
+      }
+  }, [menu]); // Only run when menu loads/updates
 
   // Auto-Save Cart
   useEffect(() => {

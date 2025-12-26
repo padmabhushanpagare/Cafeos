@@ -25,6 +25,11 @@ export const Dashboard: React.FC = () => {
           setLoadingMetrics(true);
           api.getDashboardMetrics(currentTenant.id, timeRange)
              .then(data => setMetrics(data))
+             .catch(err => {
+                 console.error("Failed to load dashboard metrics", err);
+                 // Fallback to empty metrics so UI renders instead of getting stuck on Skeleton
+                 setMetrics({ revenue: 0, ordersCount: 0, avgTicket: 0, topItems: [], weeklySales: [], categorySplit: [], sourceSplit: [], typeSplit: [] });
+             })
              .finally(() => setLoadingMetrics(false));
       }
   }, [currentTenant, timeRange]);

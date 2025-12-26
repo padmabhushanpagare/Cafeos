@@ -6,6 +6,7 @@ import { api } from '../services/api.ts';
 import { supabase, isConfigured } from '../services/supabase.ts';
 import { logger } from '../utils/logger.ts';
 import * as OrderService from '../services/modules/orderService.ts';
+import { Cache } from '../utils/cache.ts'; // Import Cache
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { CheckCircle2, AlertCircle, XCircle, Info } from 'lucide-react';
 import { ReceiptTemplate } from '../components/ReceiptTemplate.tsx';
@@ -212,7 +213,19 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         try {
             await checkConnection();
             const user = await authService.getCurrentSession();
-            if (mounted) handleUserSession(user);
+            
+            if (mounted) {
+                if (user) {
+                    // FIX: Delay handling session slightly to allow Supabase client to hydrate headers from localStorage.
+                    // This prevents the "empty orders" issue on cold start/browser restart.
+                    setTimeout(() => {
+                        handleUserSession(user);
+                    }, 500);
+                } else {
+                    handleUserSession(null);
+                }
+            }
+
             const { data } = supabase.auth.onAuthStateChange(async (_event, session) => {
                 if (!mounted) return;
                 if (session?.user) {
@@ -354,6 +367,11 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 });
                 return newInv;
             });
+            
+            // FIX: Invalidate Cache on Order Creation.
+            // This ensures that when we navigate to Dashboard/Inventory, the app fetches fresh stock from DB
+            // instead of using stale cached data, preventing the dashboard "linkage" issue.
+            Cache.invalidate('inventory_');
         }
         return createdOrder;
     } catch (e: any) { 

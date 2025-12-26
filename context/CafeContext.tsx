@@ -41,6 +41,7 @@ interface CafeContextType {
   // Pagination
   loadMoreOrders: () => Promise<void>;
   hasMoreOrders: boolean;
+  refreshData: () => Promise<void>; // Added: Allow manual refresh
   
   // States
   currentView: AppView;
@@ -417,7 +418,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   return (
     <CafeContext.Provider value={{
-      currentUser, currentTenant, isLoading, login, signup, logout, menu, orders, inventory, customers, inventoryLogs, salesData, currentView, isDataLoading, dbConnectionStatus, activeShift, reservations, employees, timeEntries, taxEnabled, setTaxEnabled, receiptFooter, setReceiptFooter, setView, addOrder, updateOrderStatus, recallOrder, cancelOrder, refundOrder, deleteOrder, remakeOrder, addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog, addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase, loadMoreOrders, hasMoreOrders, startShift, endShift, addReservation, updateReservationStatus, selectPosTable, addEmployee, updateEmployee, deleteEmployee, performClockAction, forceOfflineMode, showToast, triggerPrint
+      currentUser, currentTenant, isLoading, login, signup, logout, menu, orders, inventory, customers, inventoryLogs, salesData, currentView, isDataLoading, dbConnectionStatus, activeShift, reservations, employees, timeEntries, taxEnabled, setTaxEnabled, receiptFooter, setReceiptFooter, setView, addOrder, updateOrderStatus, recallOrder, cancelOrder, refundOrder, deleteOrder, remakeOrder, addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog, addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase, loadMoreOrders, hasMoreOrders, startShift, endShift, addReservation, updateReservationStatus, selectPosTable, addEmployee, updateEmployee, deleteEmployee, performClockAction, forceOfflineMode, showToast, triggerPrint, refreshData: fetchData
     }}>
       {children}
       

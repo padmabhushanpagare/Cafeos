@@ -10,7 +10,7 @@ import { MenuItem, ModifierGroup, ModifierOption } from '../types.ts';
 type Tab = 'details' | 'recipe' | 'modifiers';
 
 export const MenuManager: React.FC = () => {
-  const { menu, inventory, addMenuItem, editMenuItem, removeMenuItem, currentTenant, showToast } = useCafe();
+  const { menu, inventory, addMenuItem, editMenuItem, removeMenuItem, currentTenant, showToast, refreshData } = useCafe();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [activeTab, setActiveTab] = useState<Tab>('details');
@@ -119,37 +119,52 @@ export const MenuManager: React.FC = () => {
       if(!currentTenant) return; 
       
       setIsSubmitting(true);
-      showToast(`Saving ${scannedItems.length} items to database...`, 'info');
+      showToast(`Preparing to import ${scannedItems.length} items...`, 'info');
 
       try {
-          // Transform items to DB Schema for Batch Insert
+          // 1. Prepare Payload with ID Generation
           const dbItems = scannedItems.map(item => ({
               id: crypto.randomUUID(),
               tenant_id: currentTenant.id,
               name: item.name || 'Unknown Item',
               description: item.description || '',
               price: Number(item.price) || 0,
-              category: item.category || 'food', // Default to food if unspecified
+              category: item.category || 'food', 
               in_stock: true,
               image: item.image || null,
               modifier_groups: item.modifierGroups || []
           }));
 
-          // Perform Batch Insert
+          // 2. Debug Logging
+          console.log('Payload to Insert:', dbItems);
+
+          // 3. Await Insert (Critical Fix)
           const { error } = await supabase.from('menu_items').insert(dbItems);
 
-          if (error) throw error;
+          // 4. Handle DB Error
+          if (error) {
+              console.error("Supabase Insert Error:", error);
+              throw new Error(error.message);
+          }
 
-          showToast(`Successfully imported ${dbItems.length} items! Refreshing...`, 'success');
+          // 5. Success Flow
+          showToast(`Successfully imported ${dbItems.length} items!`, 'success');
           
+          // 6. Refresh Data without Reload
+          if (refreshData) {
+              await refreshData();
+          } else {
+              // Fallback if refreshData isn't available (hotfix safety)
+              console.warn("refreshData not found in context, manual reload might be needed.");
+          }
+          
+          // 7. Close Modal only on success
           setIsScanModalOpen(false); 
           setScannedItems([]); 
-          
-          // Refresh the page to reload data (since we bypassed the context cache)
-          setTimeout(() => window.location.reload(), 500);
 
       } catch (e: any) {
-          console.error("Bulk Import Failed:", e);
+          console.error("Bulk Import Exception:", e);
+          // 8. Show Error Toast, Keep Modal Open
           showToast(`Import Failed: ${e.message}`, 'error');
       } finally {
           setIsSubmitting(false);

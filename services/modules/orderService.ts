@@ -13,7 +13,7 @@ const mapDbOrder = (o: any): Order => ({
     items: o.items,
     total: o.total,
     status: o.status,
-    timestamp: parseInt(o.timestamp),
+    timestamp: typeof o.timestamp === 'string' ? parseInt(o.timestamp) : o.timestamp,
     customerName: o.customer_name,
     customerId: o.customer_id,
     paymentMethod: o.payment_method,
@@ -40,7 +40,6 @@ export const getOrders = async (tenantId: TenantId, page: number = 0, limit: num
             .range(from, to);
 
         if (error) {
-            // Silently return empty if table missing to allow UI to render empty state
             if (error.code === '42P01') return [];
             logger.error("API", "getOrders failed", error.message);
             return [];
@@ -147,10 +146,10 @@ export const createOrder = async (
     }
 
     const timestamp = overrides?.timestamp || Date.now();
-    const id = overrides?.id || Math.random().toString(36).substr(2, 6);
+    const tempId = overrides?.id || Math.random().toString(36).substr(2, 9);
 
     const dbOrderPayload = {
-        id,
+        id: tempId,
         tenantId,
         customerName,
         customerId: customerId || null, 
@@ -191,14 +190,13 @@ export const createOrder = async (
             p_org_id: tenantId,
             p_user_id: customerId || null,
             p_table_number: tableId || (orderType === 'dine-in' ? 'Counter' : orderType),
-            p_items: orderItems, // Send FULL item objects so backend can store name/modifiers in orders.items
+            p_items: orderItems, // Send FULL item objects
             p_total: finalTotal,
             p_payment_method: paymentMethod,
             p_order_source: orderSource || 'direct'
         });
 
         if (error) {
-            // Handle RPC execution errors specifically related to missing relations
             if (error.code === '42P01' || error.message?.includes('does not exist')) {
                 logger.warn("DB", "Database schema incomplete. Falling back to Demo Mode.");
                 return finalOrderObject;
@@ -207,10 +205,19 @@ export const createOrder = async (
             throw error; 
         }
 
-        return data ? mapDbOrder(data) : finalOrderObject;
+        // RPC returns the row as JSON. Parse it correctly.
+        // Data usually comes back as the direct object, but handle wrappers if any.
+        const orderData = data || null;
+        
+        if (!orderData || !orderData.id) {
+            console.error("RPC returned invalid data:", orderData);
+            throw new Error("Order creation failed: No ID returned.");
+        }
+
+        return mapDbOrder(orderData);
 
     } catch (e: any) {
-        // Handle Fallback for Missing RPC or Schema Issues
+        // Fallback for Missing RPC
         if (e.message?.includes('function place_order') || e.code === '42883' || e.code === '42P01') {
              logger.warn("DB", "RPC or Table missing. Running in Legacy/Demo Mode.");
              return finalOrderObject;

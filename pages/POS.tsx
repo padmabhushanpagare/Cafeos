@@ -106,16 +106,54 @@ export const POS: React.FC = () => {
   };
 
   const handleVoiceNote = () => {
-      if (isListeningNote) { recognitionRef.current?.stop(); setIsListeningNote(false); return; }
-      if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) return;
-      const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-      const recognition = new SpeechRecognition();
-      recognitionRef.current = recognition;
-      recognition.onstart = () => setIsListeningNote(true);
-      recognition.onend = () => setIsListeningNote(false);
-      recognition.onerror = () => setIsListeningNote(false);
-      recognition.onresult = (event: any) => { const text = event.results[0][0].transcript; setItemNote(prev => prev ? prev + " " + text : text); };
-      try { recognition.start(); } catch (e) {}
+      // 1. Check permissions first
+      navigator.mediaDevices.getUserMedia({ audio: true })
+        .then(() => {
+            if (isListeningNote) { 
+                recognitionRef.current?.stop(); 
+                setIsListeningNote(false); 
+                return; 
+            }
+            
+            if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+                showToast("Voice not supported on this device.", "error");
+                return;
+            }
+
+            const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+            const recognition = new SpeechRecognition();
+            recognitionRef.current = recognition;
+            
+            // 2. Settings to prevent early cutoff
+            recognition.continuous = false; 
+            recognition.interimResults = false;
+            recognition.lang = 'en-IN';
+
+            recognition.onstart = () => {
+                setIsListeningNote(true);
+                showToast("Listening for instructions...", "info");
+            };
+            
+            recognition.onend = () => setIsListeningNote(false);
+            
+            recognition.onerror = (e: any) => {
+                console.error("Voice Error:", e);
+                setIsListeningNote(false);
+                if (e.error === 'no-speech') {
+                    showToast("No speech detected. Try closer to mic.", "error");
+                }
+            };
+
+            recognition.onresult = (event: any) => { 
+                const text = event.results[0][0].transcript; 
+                setItemNote(prev => prev ? prev + " " + text : text); 
+            };
+            
+            try { recognition.start(); } catch (e) { console.error(e); }
+        })
+        .catch(() => {
+            showToast("Microphone access denied. Please enable permissions.", "error");
+        });
   };
 
   const processMagicCommand = async (command: string) => {
@@ -192,9 +230,12 @@ export const POS: React.FC = () => {
   };
 
   const handlePopupPrint = () => {
-      if (lastPlacedOrder) {
+      // Logic Check: Ensure we have an ID to print
+      if (lastPlacedOrder && lastPlacedOrder.id) {
           const url = `/?print=order&id=${lastPlacedOrder.id}`;
           window.open(url, 'Receipt', 'width=400,height=600,scrollbars=yes');
+      } else {
+          showToast("Error: Order ID is missing.", "error");
       }
   };
 
@@ -381,7 +422,7 @@ export const POS: React.FC = () => {
         </div>
       )}
 
-      {/* ITEM CUSTOMIZATION MODAL - (Unchanged) */}
+      {/* ITEM CUSTOMIZATION MODAL */}
       {customizingItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 flex flex-col max-h-[90vh]">
@@ -434,7 +475,7 @@ export const POS: React.FC = () => {
                                 placeholder="Allergies, extra spicy, etc..." 
                                 className="w-full p-4 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 min-h-[100px] resize-none text-sm"
                             ></textarea>
-                            <button onClick={handleVoiceNote} className={`absolute right-3 bottom-3 p-2 rounded-full transition-all ${isListeningNote ? 'bg-red-500 text-white animate-pulse' : 'bg-gray-200 text-gray-500 hover:bg-gray-300'}`}>
+                            <button onClick={handleVoiceNote} className={`absolute right-3 bottom-3 p-2 rounded-full transition-all ${isListeningNote ? 'bg-red-500 text-white animate-pulse' : 'bg-gray-200 text-gray-500 hover:bg-gray-300'}`} title="Speak Note">
                                 {isListeningNote ? <MicOff size={16} /> : <Mic size={16} />}
                             </button>
                         </div>
@@ -574,7 +615,9 @@ export const POS: React.FC = () => {
                       <CheckCircle2 size={40} />
                   </div>
                   <h3 className="text-2xl font-black text-gray-900 mb-2">Order Placed!</h3>
-                  <p className="text-gray-500 font-medium mb-6">Order #{lastPlacedOrder?.id.slice(0,4).toUpperCase()} has been sent to the kitchen.</p>
+                  <p className="text-gray-500 font-medium mb-6">
+                      {lastPlacedOrder ? `Order #${lastPlacedOrder.id.slice(0,4).toUpperCase()} has been sent to the kitchen.` : 'Order confirmed.'}
+                  </p>
                   
                   <div className="space-y-3">
                       <button onClick={handlePopupPrint} className="w-full py-3 bg-gray-900 text-white font-bold rounded-xl hover:bg-black flex items-center justify-center gap-2">

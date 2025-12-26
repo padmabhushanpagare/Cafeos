@@ -1,7 +1,6 @@
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Order, OrderItem, Shift, Tenant } from '../types';
-import { useCafe } from '../context/CafeContext';
 
 interface ReceiptTemplateProps {
   data: Order | Shift | any | null;
@@ -11,31 +10,43 @@ interface ReceiptTemplateProps {
 }
 
 export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, tenant, onComplete }) => {
+  const isPrinting = useRef(false);
+
   useEffect(() => {
-    if (data && type) {
-      // Small delay to ensure render is complete before print dialog
+    if (data && type && !isPrinting.current) {
+      isPrinting.current = true;
+      
+      // Small delay to ensure DOM is rendered before print dialog
       const timer = setTimeout(() => {
         window.print();
       }, 100);
 
       const cleanup = () => {
+        isPrinting.current = false;
         onComplete();
+        // Remove listener to prevent memory leaks if component stays mounted
+        window.removeEventListener('afterprint', cleanup);
       };
 
       window.addEventListener('afterprint', cleanup);
+      
+      // Fallback: If user cancels print, some browsers don't fire afterprint reliably.
+      // We rely on the user interface state reset in `onComplete` to handle subsequent prints.
+      
       return () => {
         clearTimeout(timer);
         window.removeEventListener('afterprint', cleanup);
+        isPrinting.current = false;
       };
     }
   }, [data, type, onComplete]);
 
+  // Guard Clause: Don't render if no data
   if (!data || !type || !tenant) return null;
 
   const isKOT = type.includes('kot');
   const isZReport = type === 'z-report';
   const isConsolidated = type === 'consolidated-bill';
-  const date = new Date().toLocaleString('en-IN');
 
   const formatCurrency = (amount: number) => `₹${(amount || 0).toFixed(0)}`;
 
@@ -98,7 +109,7 @@ export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, te
   // ORDER / BILL RENDER
   const order = isConsolidated ? (data as Order[])[0] : (data as Order);
   
-  // Aggregate items
+  // Aggregate items logic
   let itemsToPrint: OrderItem[] = [];
   let grandTotal = 0;
 
@@ -110,10 +121,9 @@ export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, te
               if (existing) existing.quantity += item.quantity;
               else itemsToPrint.push({ ...item });
           });
-          grandTotal += o.total; // Assuming total includes tax logic if any, simplified here
+          grandTotal += o.total; 
       });
-      // Recalculate tax if needed for consolidated
-      grandTotal = Math.round(grandTotal * 1.05); // Simplified tax logic matching component
+      grandTotal = Math.round(grandTotal * 1.05); 
   } else {
       grandTotal = order.total;
       if (type === 'kot-bar') itemsToPrint = order.items.filter(i => ['coffee', 'tea', 'beverage', 'pastry'].includes(i.category));

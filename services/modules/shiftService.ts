@@ -174,15 +174,21 @@ export const addExpense = async (tenantId: TenantId, shiftId: string, amount: nu
     };
 };
 
-export const endShift = async (shiftId: string, actualCash: number, notes: string): Promise<Shift> => {
+// MODIFIED: Accepts tenantId explicitly to handle local shift closure correctly
+export const endShift = async (tenantId: TenantId, shiftId: string, actualCash: number, notes: string): Promise<Shift> => {
     const endTime = Date.now();
     
+    // Handle Local / Offline Shift
     if (shiftId.startsWith('local-shift-')) {
+         if (!tenantId) throw new Error("Tenant ID is required to close a local shift.");
+         
+         const startTime = parseInt(shiftId.split('-')[2]);
+         
          return {
             id: shiftId,
-            tenantId: 'buzz',
+            tenantId: tenantId, // Use passed ID, no hardcoding
             openedBy: 'Local User',
-            startTime: parseInt(shiftId.split('-')[2]),
+            startTime: isNaN(startTime) ? Date.now() : startTime,
             endTime,
             openingFloat: 0,
             cashSales: 0,

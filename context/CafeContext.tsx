@@ -451,7 +451,13 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const seedDatabase = async () => { if(!currentTenant) return; await api.seedDatabase(currentTenant.id); const [m, i, c] = await Promise.all([api.getMenu(currentTenant.id), api.getInventory(currentTenant.id), api.getCustomers(currentTenant.id)]); setMenu(m); setInventory(i); setCustomers(c); showToast('Database seeded'); }
   const factoryReset = async () => { try { await authService.logout(); await api.factoryReset(); window.location.href = '/'; } catch (e) { localStorage.clear(); window.location.href = '/'; } }
   const startShift = async (float: number) => { if (!currentTenant || !currentUser) return; const shift = await api.startShift(currentTenant.id, currentUser, float); setActiveShift(shift); showToast('Shift Started'); };
-  const endShift = async (actualCash: number, notes: string) => { if (!activeShift) throw new Error("No active shift"); const closedShift = await api.endShift(activeShift.id, actualCash, notes); setActiveShift(null); return closedShift; };
+  const endShift = async (actualCash: number, notes: string) => { 
+      if (!activeShift) throw new Error("No active shift"); 
+      // Update call to include tenantId
+      const closedShift = await api.endShift(activeShift.tenantId, activeShift.id, actualCash, notes); 
+      setActiveShift(null); 
+      return closedShift; 
+  };
   const addReservation = async (res: Omit<Reservation, 'id' | 'tenantId' | 'status'>) => { if (!currentTenant) return; const newRes = await api.addReservation({ ...res, tenantId: currentTenant.id, status: 'confirmed' }); setReservations(prev => [...prev, newRes].sort((a,b) => a.time - b.time)); showToast('Reservation Confirmed'); };
   const updateReservationStatus = async (id: string, status: Reservation['status']) => { setReservations(prev => prev.map(r => r.id === id ? { ...r, status } : r)); await api.updateReservationStatus(id, status); };
   const selectPosTable = (tableId: string) => { localStorage.setItem('verve_pos_table', tableId); setView(AppView.POS); };

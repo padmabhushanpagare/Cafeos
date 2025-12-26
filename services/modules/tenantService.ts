@@ -1,8 +1,21 @@
 
 import { TenantId } from '../../types';
 import { supabase } from '../supabase';
-import { SEED_MENU, SEED_INVENTORY, SEED_CUSTOMERS, SEED_EMPLOYEES } from '../db';
 import { logger } from '../../utils/logger';
+
+// Static Templates for Generic Seeding (Secure & Isolated)
+const DEMO_INVENTORY = [
+    { name: 'Espresso Beans', quantity: 5, unit: 'kg', threshold: 1, costPerUnit: 800, category: 'Coffee' },
+    { name: 'Whole Milk', quantity: 20, unit: 'L', threshold: 5, costPerUnit: 60, category: 'Dairy' },
+    { name: 'Sugar', quantity: 10, unit: 'kg', threshold: 2, costPerUnit: 40, category: 'Dry Goods' },
+    { name: 'Paper Cups', quantity: 500, unit: 'pcs', threshold: 50, costPerUnit: 2, category: 'Packaging' }
+];
+
+const DEMO_MENU = [
+    { name: 'Classic Espresso', description: 'Rich and strong single shot', price: 120, category: 'coffee', recipe: [{ ingredient: 'Espresso Beans', qty: 0.02 }] },
+    { name: 'Cappuccino', description: 'Espresso with steamed milk foam', price: 180, category: 'coffee', recipe: [{ ingredient: 'Espresso Beans', qty: 0.02 }, { ingredient: 'Whole Milk', qty: 0.15 }] },
+    { name: 'House Latte', description: 'Smooth espresso with hot milk', price: 200, category: 'coffee', recipe: [{ ingredient: 'Espresso Beans', qty: 0.02 }, { ingredient: 'Whole Milk', qty: 0.2 }] }
+];
 
 export const wipeTenantData = async (tenantId: TenantId): Promise<void> => {
     logger.warn("SYSTEM", `WIPING ALL DATA FOR TENANT: ${tenantId}`);
@@ -49,104 +62,89 @@ export const wipeTenantData = async (tenantId: TenantId): Promise<void> => {
 };
 
 export const seedDatabase = async (tenantId: TenantId) => {
-    logger.info("SYSTEM", "Starting Database Seed...");
-    
+    logger.info("SYSTEM", "Starting Safe Static Seed...");
+
     try {
-        // 1. Seed Inventory
-        const invData = SEED_INVENTORY.filter(i => i.tenantId === tenantId).map(i => ({
-          id: i.id,
-          tenant_id: i.tenantId,
-          name: i.name,
-          quantity: i.quantity,
-          unit: i.unit,
-          threshold: i.threshold,
-          cost_per_unit: i.costPerUnit
-        }));
+        // 1. Seed Inventory using Local Template
+        const invIdMap: Record<string, string> = {}; // Name -> UUID Map for Recipe linking
+        
+        const invData = DEMO_INVENTORY.map(i => {
+            const id = crypto.randomUUID();
+            invIdMap[i.name] = id;
+            return {
+                id,
+                tenant_id: tenantId,
+                name: i.name,
+                quantity: i.quantity,
+                unit: i.unit,
+                threshold: i.threshold,
+                cost_per_unit: i.costPerUnit,
+                category: i.category
+            };
+        });
+
         if (invData.length > 0) {
-          const { error: invError } = await supabase.from('inventory').upsert(invData);
-          if (invError) throw new Error(`Inventory Seed Failed: ${invError.message}`);
+            const { error } = await supabase.from('inventory').insert(invData);
+            if (error) throw new Error(`Inventory Seed Failed: ${error.message}`);
         }
 
-        // 2. Seed Menu Items (Excluding recipe array which is not a column)
-        const rawMenuData = SEED_MENU.filter(i => i.tenantId === tenantId);
-        
-        const menuData = rawMenuData.map(i => ({
-          id: i.id,
-          tenant_id: i.tenantId,
-          name: i.name,
-          description: i.description,
-          price: i.price,
-          category: i.category,
-          image: i.image,
-          in_stock: i.inStock
-        }));
-        
-        if (menuData.length > 0) {
-          const { error: menuError } = await supabase.from('menu_items').upsert(menuData);
-          if (menuError) throw new Error(`Menu Seed Failed: ${menuError.message}`);
-        }
+        // 2. Seed Menu & Recipes using Local Template
+        const menuData: any[] = [];
+        const recipeData: any[] = [];
 
-        // 3. Seed Recipes (Into item_recipes)
-        const recipeData = [];
-        for (const item of rawMenuData) {
-            if (item.recipe && item.recipe.length > 0) {
-                for (const ing of item.recipe) {
+        DEMO_MENU.forEach(m => {
+            const menuId = crypto.randomUUID();
+            menuData.push({
+                id: menuId,
+                tenant_id: tenantId,
+                name: m.name,
+                description: m.description,
+                price: m.price,
+                category: m.category,
+                in_stock: true,
+                image: 'https://placehold.co/400x400?text=Demo+Item'
+            });
+
+            // Link recipes based on the Name->UUID map created above
+            m.recipe.forEach(r => {
+                const invId = invIdMap[r.ingredient];
+                if (invId) {
                     recipeData.push({
                         tenant_id: tenantId,
-                        menu_item_id: item.id,
-                        inventory_item_id: ing.inventoryItemId,
-                        quantity_required: ing.quantity
+                        menu_item_id: menuId,
+                        inventory_item_id: invId,
+                        quantity_required: r.qty
                     });
                 }
-            }
+            });
+        });
+
+        if (menuData.length > 0) {
+            const { error } = await supabase.from('menu_items').insert(menuData);
+            if (error) throw new Error(`Menu Seed Failed: ${error.message}`);
         }
-        
+
         if (recipeData.length > 0) {
-            // We ignore duplicates or just insert. Since item_recipes usually has auto-generated ID, we assume clean slate or append.
-            // For seed stability, we might want to delete old recipes for these items first? 
-            // But upserting purely is hard without known recipe IDs. 
-            // We'll rely on wipeTenantData being called before seed generally, or just insert.
-            const { error: recipeError } = await supabase.from('item_recipes').insert(recipeData);
-            if (recipeError && recipeError.code !== '42P01') {
-                 logger.warn("SYSTEM", `Recipe Seed Failed: ${recipeError.message}`);
-            }
+            const { error } = await supabase.from('item_recipes').insert(recipeData);
+            if (error && error.code !== '42P01') logger.warn("SYSTEM", `Recipe Seed Failed: ${error.message}`);
         }
 
-        // 4. Seed Employees
-        const empData = SEED_EMPLOYEES.filter(i => i.tenantId === tenantId).map(i => ({
-            id: i.id,
-            tenant_id: i.tenantId,
-            name: i.name,
-            role: i.role,
-            pin: i.pin,
-            hourly_rate: i.hourlyRate,
+        // 3. Seed Default Employee
+        const empId = crypto.randomUUID();
+        const { error: empError } = await supabase.from('employees').insert({
+            id: empId,
+            tenant_id: tenantId,
+            name: 'Manager',
+            role: 'Manager',
+            pin: '1234',
+            hourly_rate: 100,
             is_clocked_in: false
-        }));
-        if (empData.length > 0) {
-            const { error: empError } = await supabase.from('employees').upsert(empData);
-            if (empError && empError.code !== '42P01') {
-                logger.warn("SYSTEM", `Employee Seed Failed (Likely missing table): ${empError.message}`);
-            }
-        }
+        });
+        if (empError && empError.code !== '42P01') logger.warn("SYSTEM", "Employee seed failed");
 
-        // 5. Seed Customers
-        const custData = SEED_CUSTOMERS.filter(i => i.tenantId === tenantId).map(i => ({
-          id: i.id,
-          tenant_id: i.tenantId,
-          name: i.name,
-          phone: i.phone,
-          total_visits: i.totalVisits,
-          total_spent: i.totalSpent,
-          last_visit: i.lastVisit
-        }));
-        if (custData.length > 0) {
-          const { error: custError } = await supabase.from('customers').upsert(custData);
-          if (custError) throw new Error(`Customer Seed Failed: ${custError.message}`);
-        }
-        
-        logger.success("SYSTEM", "Database Seeded Successfully");
+        logger.success("SYSTEM", "Database Seeded Successfully with Generic Data");
         return true;
-    } catch (e) {
+    } catch (e: any) {
         logger.error("SYSTEM", "Seed Failed", e);
         throw e;
     }

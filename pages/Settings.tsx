@@ -3,8 +3,9 @@ import React, { useState, useEffect } from 'react';
 import { useCafe } from '../context/CafeContext';
 import { api } from '../services/api';
 import { PageLayout } from '../components/PageLayout';
-import { Printer, Server, CloudUpload, Loader2, Download, ToggleLeft, ToggleRight, Percent, Receipt } from 'lucide-react';
+import { Printer, Server, CloudUpload, Loader2, Download, ToggleLeft, ToggleRight, Percent, Receipt, Database, CheckCircle2, XCircle, AlertTriangle, PlayCircle } from 'lucide-react';
 import { PinPad } from '../components/PinPad';
+import { supabase } from '../services/supabase';
 
 export const Settings: React.FC = () => {
   const { currentTenant, seedDatabase, dbConnectionStatus, menu, inventory, customers, orders, taxEnabled, setTaxEnabled, receiptFooter, setReceiptFooter } = useCafe();
@@ -12,6 +13,10 @@ export const Settings: React.FC = () => {
   const [seedSuccess, setSeedSuccess] = useState<boolean | null>(null);
   const [seedError, setSeedError] = useState('');
   const [exporting, setExporting] = useState(false);
+  
+  // Diagnostics State
+  const [runningDiag, setRunningDiag] = useState(false);
+  const [diagResults, setDiagResults] = useState<Record<string, boolean>>({});
   
   // Security State
   const [showPin, setShowPin] = useState(false);
@@ -62,11 +67,45 @@ export const Settings: React.FC = () => {
       } catch(e) { alert("Export failed."); } finally { setExporting(false); }
   }
 
+  const runDiagnostics = async () => {
+      setRunningDiag(true);
+      const results: Record<string, boolean> = {};
+      
+      try {
+          // Check Tables
+          const { error: t1 } = await supabase.from('menu_items').select('id').limit(1);
+          results['Table: Menu Items'] = !t1;
+          
+          const { error: t2 } = await supabase.from('orders').select('id').limit(1);
+          results['Table: Orders'] = !t2;
+          
+          const { error: t3 } = await supabase.from('inventory').select('id').limit(1);
+          results['Table: Inventory'] = !t3;
+
+          // Check RPC
+          // We call it with null params just to see if it exists (it might error on logic, but not "function not found")
+          const { error: rpc1 } = await supabase.rpc('place_order', { 
+              p_org_id: 'test', p_user_id: null, p_table_number: 't1', 
+              p_items: [], p_total: 0, p_payment_method: 'cash', p_order_source: 'test' 
+          });
+          
+          // 42883 is undefined_function. If code is different (e.g. 22P02 invalid input syntax), the function exists.
+          // If error is null, function exists.
+          results['Function: place_order'] = !(rpc1 && rpc1.code === '42883');
+
+      } catch (e) {
+          console.error(e);
+      }
+      
+      setDiagResults(results);
+      setRunningDiag(false);
+  };
+
   return (
     <PageLayout title="System Settings" subtitle="Configure your Verve SaaS Environment">
       <PinPad isOpen={showPin} onClose={() => { setShowPin(false); setPendingAction(null); }} onSuccess={executeAuthorizedAction} title="AUTHORIZATION" />
       
-      <div className="max-w-4xl grid grid-cols-1 lg:grid-cols-3 gap-8 pb-20">
+      <div className="max-w-6xl grid grid-cols-1 lg:grid-cols-3 gap-8 pb-20">
           
           <div className="lg:col-span-2 space-y-6">
               {/* Tenant Info */}
@@ -79,6 +118,36 @@ export const Settings: React.FC = () => {
                   <div className="pt-4 border-t border-gray-100 flex justify-between">
                       <button onClick={handleExport} disabled={exporting} className="flex items-center gap-2 text-xs font-bold text-blue-600 hover:underline">{exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Back up Cloud Data</button>
                   </div>
+              </div>
+
+              {/* Database Diagnostics */}
+              <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+                  <div className="flex justify-between items-start mb-4">
+                      <div>
+                          <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2"><Database size={20} /> Database Health</h3>
+                          <p className="text-xs text-gray-500 mt-1">Verify that all tables and functions are correctly installed.</p>
+                      </div>
+                      <button onClick={runDiagnostics} disabled={runningDiag} className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors">
+                          {runningDiag ? <Loader2 size={14} className="animate-spin"/> : <PlayCircle size={14}/>} Run Check
+                      </button>
+                  </div>
+                  
+                  {Object.keys(diagResults).length > 0 && (
+                      <div className="grid grid-cols-2 gap-3 animate-fade-in">
+                          {Object.entries(diagResults).map(([key, passed]) => (
+                              <div key={key} className={`flex items-center justify-between p-3 rounded-xl border ${passed ? 'bg-green-50 border-green-100' : 'bg-red-50 border-red-100'}`}>
+                                  <span className={`text-xs font-bold ${passed ? 'text-green-800' : 'text-red-800'}`}>{key}</span>
+                                  {passed ? <CheckCircle2 size={16} className="text-green-600" /> : <XCircle size={16} className="text-red-600" />}
+                              </div>
+                          ))}
+                          {!Object.values(diagResults).every(Boolean) && (
+                              <div className="col-span-2 mt-2 p-3 bg-orange-50 border border-orange-100 rounded-xl flex gap-3 text-orange-800 text-xs items-start">
+                                  <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+                                  <p>Some checks failed. Please copy the SQL Schema from the documentation and run it in your Supabase SQL Editor.</p>
+                              </div>
+                          )}
+                      </div>
+                  )}
               </div>
 
               {/* Billing & Tax Settings */}
@@ -128,6 +197,7 @@ export const Settings: React.FC = () => {
                       {seeding ? <Loader2 size={14} className="animate-spin" /> : 'Populate Demo Data'}
                   </button>
                   {seedSuccess && <p className="text-[10px] text-green-600 font-bold mt-2 text-center">✓ Data Seeded Successfully</p>}
+                  {seedError && <p className="text-[10px] text-red-600 font-bold mt-2 text-center">Error: {seedError}</p>}
               </div>
           </div>
       </div>

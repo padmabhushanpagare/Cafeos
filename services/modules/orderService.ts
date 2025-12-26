@@ -191,11 +191,7 @@ export const createOrder = async (
             p_org_id: tenantId,
             p_user_id: customerId || null,
             p_table_number: tableId || (orderType === 'dine-in' ? 'Counter' : orderType),
-            p_items: orderItems.map(item => ({
-                menu_item_id: item.id,
-                quantity: item.quantity,
-                price: item.price
-            })),
+            p_items: orderItems, // Send FULL item objects so backend can store name/modifiers in orders.items
             p_total: finalTotal,
             p_payment_method: paymentMethod,
             p_order_source: orderSource || 'direct'

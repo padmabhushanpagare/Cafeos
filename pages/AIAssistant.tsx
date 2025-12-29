@@ -26,7 +26,6 @@ const HERO_ACTIONS = [
 export const AIAssistant: React.FC = () => {
   const { inventory, orders, menu, updateInventory, addInventoryLog, editMenuItem, currentTenant, currentUser, employees } = useCafe();
   const [query, setQuery] = useState('');
-  // Start empty to show Hero Section
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -42,19 +41,50 @@ export const AIAssistant: React.FC = () => {
   const lowStockItems = inventory.filter(i => i.quantity <= i.threshold);
 
   const toggleVoice = () => {
-      if (isListening) { recognitionRef.current?.stop(); setIsListening(false); return; }
-      if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) { alert("Voice recognition is not supported in this browser."); return; }
+      if (isListening) {
+          recognitionRef.current?.stop();
+          setIsListening(false);
+          return;
+      }
+
+      if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+          alert("Voice recognition is not supported in this browser.");
+          return;
+      }
+
       const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       const recognition = new SpeechRecognition();
       recognitionRef.current = recognition;
+      
+      // Fix: continuous=false ensures it stops after one sentence, preventing dead mic loops
       recognition.continuous = false;
       recognition.interimResults = false;
       recognition.lang = 'en-IN';
+
       recognition.onstart = () => setIsListening(true);
+      
+      // Fix: Ensure state updates on end, even if error occurred
       recognition.onend = () => setIsListening(false);
-      recognition.onerror = () => setIsListening(false);
-      recognition.onresult = (event: any) => { setQuery(event.results[0][0].transcript); };
-      recognition.start();
+      
+      recognition.onerror = (e: any) => {
+          console.error("Speech Error:", e);
+          setIsListening(false);
+      };
+
+      recognition.onresult = (event: any) => {
+          const transcript = event.results[0][0].transcript;
+          console.log('Transcript:', transcript); // Debug Log
+          setQuery(transcript);
+          // Optional: Auto-send for magic feel
+          // handleSend(transcript);
+      };
+
+      try {
+          recognition.start();
+      } catch (e) {
+          console.error("Start Failed:", e);
+          setIsListening(false);
+      }
   };
 
   const executeUpdateInventory = async (args: any): Promise<string> => {

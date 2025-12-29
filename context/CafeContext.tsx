@@ -368,10 +368,9 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 return newInv;
             });
             
-            // FIX: Invalidate Cache on Order Creation.
-            // This ensures that when we navigate to Dashboard/Inventory, the app fetches fresh stock from DB
-            // instead of using stale cached data, preventing the dashboard "linkage" issue.
+            // FIX: Invalidate Cache and Force Refresh for Dashboard/Inventory
             Cache.invalidate('inventory_');
+            await fetchData();
         }
         return createdOrder;
     } catch (e: any) { 
@@ -420,44 +419,17 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const addCustomer = async (customer: Customer) => { if (!currentTenant) return; try { const newCustomer = await api.addCustomer({ ...customer, tenantId: currentTenant.id }); setCustomers(prev => [...prev, newCustomer]); showToast('Customer added successfully'); } catch(e) { showToast("Failed to add customer", 'error'); } };
   const clearAllCustomers = async () => { if(!currentTenant) return; setCustomers([]); try { await api.deleteAllCustomers(currentTenant.id); } catch (e) { throw e; } }
   
-  // FIX: REMOVED RELOAD FROM WIPE DATA
   const wipeData = async () => { 
       if(!currentTenant) return; 
-      
-      // 1. Optimistic Update
-      setMenu([]); 
-      setInventory([]); 
-      setOrders([]); 
-      setCustomers([]); 
-      setInventoryLogs([]); 
-      
-      if (currentUser?.id === 'demo-owner-1') { 
-          showToast("Demo Workspace Cleared!"); 
-          return; 
-      } 
-      
-      try { 
-          await api.wipeTenantData(currentTenant.id); 
-          showToast('Cloud Data Wiped Successfully');
-          // Re-fetch to ensure clean slate from DB
-          await fetchData();
-      } catch (e: any) { 
-          showToast(`Cloud Wipe failed: ${e.message}`, 'error'); 
-          // Restore state on failure if needed, or simply let reload happen
-          await fetchData();
-      } 
+      setMenu([]); setInventory([]); setOrders([]); setCustomers([]); setInventoryLogs([]); 
+      if (currentUser?.id === 'demo-owner-1') { showToast("Demo Workspace Cleared!"); return; } 
+      try { await api.wipeTenantData(currentTenant.id); showToast('Cloud Data Wiped Successfully'); await fetchData(); } catch (e: any) { showToast(`Cloud Wipe failed: ${e.message}`, 'error'); await fetchData(); } 
   }
   
-  const seedDatabase = async () => { if(!currentTenant) return; await api.seedDatabase(currentTenant.id); const [m, i, c] = await Promise.all([api.getMenu(currentTenant.id), api.getInventory(currentTenant.id), api.getCustomers(currentTenant.id)]); setMenu(m); setInventory(i); setCustomers(c); showToast('Database seeded'); }
+  const seedDatabase = async () => { if(!currentTenant) return; await api.seedDatabase(currentTenant.id); await fetchData(); showToast('Database seeded'); }
   const factoryReset = async () => { try { await authService.logout(); await api.factoryReset(); window.location.href = '/'; } catch (e) { localStorage.clear(); window.location.href = '/'; } }
   const startShift = async (float: number) => { if (!currentTenant || !currentUser) return; const shift = await api.startShift(currentTenant.id, currentUser, float); setActiveShift(shift); showToast('Shift Started'); };
-  const endShift = async (actualCash: number, notes: string) => { 
-      if (!activeShift) throw new Error("No active shift"); 
-      // Update call to include tenantId
-      const closedShift = await api.endShift(activeShift.tenantId, activeShift.id, actualCash, notes); 
-      setActiveShift(null); 
-      return closedShift; 
-  };
+  const endShift = async (actualCash: number, notes: string) => { if (!activeShift) throw new Error("No active shift"); const closedShift = await api.endShift(activeShift.tenantId, activeShift.id, actualCash, notes); setActiveShift(null); return closedShift; };
   const addReservation = async (res: Omit<Reservation, 'id' | 'tenantId' | 'status'>) => { if (!currentTenant) return; const newRes = await api.addReservation({ ...res, tenantId: currentTenant.id, status: 'confirmed' }); setReservations(prev => [...prev, newRes].sort((a,b) => a.time - b.time)); showToast('Reservation Confirmed'); };
   const updateReservationStatus = async (id: string, status: Reservation['status']) => { setReservations(prev => prev.map(r => r.id === id ? { ...r, status } : r)); await api.updateReservationStatus(id, status); };
   const selectPosTable = (tableId: string) => { localStorage.setItem('verve_pos_table', tableId); setView(AppView.POS); };

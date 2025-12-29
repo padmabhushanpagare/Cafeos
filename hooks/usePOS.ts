@@ -13,9 +13,6 @@ export const usePOS = () => {
           const saved = localStorage.getItem('verve_cart');
           if (!saved) return [];
           const items = JSON.parse(saved) as OrderItem[];
-          
-          // Note: Full price validation requires 'menu' which isn't available during this lazy init closure.
-          // We trust local storage initially for UI speed, but should re-validate in an effect.
           return items;
       } catch (e) {
           return [];
@@ -40,7 +37,7 @@ export const usePOS = () => {
               setCart(validatedCart);
           }
       }
-  }, [menu]); // Only run when menu loads/updates
+  }, [menu]);
 
   // Auto-Save Cart
   useEffect(() => {
@@ -152,6 +149,31 @@ export const usePOS = () => {
     setEditingCartIndex(null); setCustomizingItem(null);
   };
 
+  // FIX: New function to handle quantity increments AND decrements
+  const updateQuantity = (index: number, delta: number) => {
+      setCart(prev => {
+          const newCart = [...prev];
+          const item = newCart[index];
+          const newQty = item.quantity + delta;
+          
+          if (newQty <= 0) {
+              return prev.filter((_, i) => i !== index);
+          }
+          
+          // Check stock only if increasing
+          if (delta > 0) {
+              const stock = checkStockStatus(item, delta);
+              if (!stock.inStock) {
+                  showToast(stock.reason, 'error');
+                  return prev;
+              }
+          }
+          
+          newCart[index] = { ...item, quantity: newQty };
+          return newCart;
+      });
+  };
+
   const initiateCheckout = () => {
       if(cart.length === 0) return;
       let total = Math.round(currentTotal * (taxEnabled ? 1.05 : 1));
@@ -162,10 +184,8 @@ export const usePOS = () => {
     if (isSubmitting || cart.length === 0) return;
     setIsSubmitting(true);
     try {
-        // ROBUSTNESS FIX: Validate selectedCustomer exists in current tenant context
         const customerObj = customers.find(c => c.id === selectedCustomer);
         const finalName = customerObj ? customerObj.name : (guestName || 'Guest');
-        // Only pass customerId if we actually found the object, otherwise it's a guest order
         const validCustomerId = customerObj ? selectedCustomer : undefined;
 
         const newOrder = await addOrder(cart, finalName, paymentMethod, orderType, selectedTable, validCustomerId, tenderedAmount, changeDue, orderSource, discount);
@@ -174,18 +194,12 @@ export const usePOS = () => {
             setShowPaymentModal(false); 
             setShowSuccessModal(true);
             showToast("Order placed successfully!", "success");
-            
-            // Clear Persistence on Success
             localStorage.removeItem('verve_cart');
-            
-            // Only clear cart on success
             setTimeout(() => { setCart([]); setGuestName(''); setSelectedCustomer(''); setSelectedTable(''); setOrderType('dine-in'); setDiscount(undefined); }, 300); 
         }
     } catch (e: any) { 
         console.error("Checkout Error:", e);
-        // Display specific RPC error messages (e.g. "Insufficient Stock")
         showToast(e.message || "Checkout Failed. Please try again.", 'error'); 
-        // Cart is NOT cleared, allowing user to fix the issue
     } finally { setIsSubmitting(false); }
   };
 
@@ -208,6 +222,6 @@ export const usePOS = () => {
     setItemNote, setSelectedModifiers, setActiveVoiceField, setTenderedAmount, setChangeDue, setOrderType, setOrderSource,
     setSelectedTable, setDiscount, setTaxEnabled,
     initiateAddToCart, addToCartDirect, confirmAddToCart, removeFromCart, updateCartItem, initiateCheckout, finalizeCheckout,
-    checkStockStatus, calculateItemTotal, getAvailableStock: (i: MenuItem) => 999
+    checkStockStatus, calculateItemTotal, getAvailableStock: (i: MenuItem) => 999, updateQuantity
   };
 };

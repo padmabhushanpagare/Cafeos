@@ -404,12 +404,9 @@ export const Inventory: React.FC = () => {
                               <select className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" value={newItem.unit} onChange={e => setNewItem({...newItem, unit: e.target.value})}>
                                   <option value="kg">kg (Kilogram)</option>
                                   <option value="g">g (Gram)</option>
-                                  <option value="L">L (Liter)</option>
+                                  <option value="l">l (Liter)</option>
                                   <option value="ml">ml (Milliliter)</option>
-                                  <option value="pcs">pcs (Pieces)</option>
-                                  <option value="packets">packets</option>
-                                  <option value="cartons">cartons</option>
-                                  <option value="box">box</option>
+                                  <option value="pc">pc (Piece)</option>
                               </select>
                           </div>
                       </div>

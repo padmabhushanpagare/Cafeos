@@ -171,7 +171,12 @@ export const updateMenuItem = async (item: MenuItem): Promise<MenuItem> => {
 };
 
 export const deleteMenuItem = async (itemId: string): Promise<void> => {
+    // 1. Safe Delete: Remove recipes first to avoid FK constraint issues if cascade is missing in DB schema
+    await supabase.from('item_recipes').delete().eq('menu_item_id', itemId);
+
+    // 2. Delete the item
     const { error } = await supabase.from('menu_items').delete().eq('id', itemId);
     if (error && error.code !== 'OFFLINE_MODE' && error.code !== '42P01') throw error;
+    
     Cache.invalidate('menu_');
 };

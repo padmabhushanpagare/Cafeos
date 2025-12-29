@@ -13,35 +13,35 @@ export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, te
   const isPrinting = useRef(false);
 
   useEffect(() => {
-    if (data && type && !isPrinting.current) {
+    // CRITICAL: Guard clause to prevent rendering or printing if data is missing
+    if (!data || !type || !tenant) return;
+
+    if (!isPrinting.current) {
       isPrinting.current = true;
       
-      // Small delay to ensure DOM is rendered before print dialog
+      // Allow DOM to settle before triggering print dialog
       const timer = setTimeout(() => {
         window.print();
-      }, 100);
+      }, 500);
 
       const cleanup = () => {
         isPrinting.current = false;
         onComplete();
-        // Remove listener to prevent memory leaks if component stays mounted
         window.removeEventListener('afterprint', cleanup);
       };
 
       window.addEventListener('afterprint', cleanup);
       
-      // Fallback: If user cancels print or browser doesn't support afterprint consistently
-      // We rely on the user interface state reset in `onComplete` to handle subsequent prints.
-      
       return () => {
         clearTimeout(timer);
         window.removeEventListener('afterprint', cleanup);
+        // Reset ref on unmount to allow future prints
         isPrinting.current = false;
       };
     }
-  }, [data, type, onComplete]);
+  }, [data, type, tenant, onComplete]);
 
-  // Guard Clause: Don't render if no data
+  // Immediate return if no data to render to prevent crashing on undefined access
   if (!data || !type || !tenant) return null;
 
   const isKOT = type.includes('kot');

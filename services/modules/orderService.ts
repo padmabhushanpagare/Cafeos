@@ -121,6 +121,8 @@ export const createOrder = async (
     overrides?: { id?: string, timestamp?: number }
 ): Promise<Order> => {
     
+    console.log(`[OrderService] Creating Order for Tenant: ${tenantId}`);
+
     // 1. DATA HYGIENE: Sanitize items to remove heavy Base64 images
     const sanitizedItems: OrderItem[] = items.map(i => ({
         ...i, 
@@ -198,8 +200,8 @@ export const createOrder = async (
     // --- RPC CALL (Atomic Transaction) ---
     try {
         const { data, error } = await supabase.rpc('place_order', {
-            p_org_id: tenantId,
-            p_user_id: customerId || null,
+            p_org_id: tenantId, // Explicitly mapped
+            p_user_id: customerId || null, // Force passed
             p_table_number: tableId || (orderType === 'dine-in' ? 'Counter' : orderType),
             p_items: sanitizedItems, 
             p_total: finalTotal,
@@ -221,15 +223,6 @@ export const createOrder = async (
         if (!orderData || !orderData.id) {
             console.error("RPC returned invalid data:", orderData);
             throw new Error("Order ID missing from database response");
-        }
-
-        // --- SECONDARY INVENTORY DEDUCTION (Legacy Fallback) ---
-        // If RPC inventory deduction is limited, we might trigger this as backup.
-        // Currently, place_order handles this, so we rely on SQL mainly.
-        // We only use this for safety if complex nested modifier logic isn't fully in SQL yet.
-        const modifierItemsOnly = sanitizedItems.filter(i => i.modifiers && i.modifiers.length > 0 && !i.modifiers.some(m => m.inventoryItemId));
-        if (modifierItemsOnly.length > 0) {
-             deductInventoryForItems(modifierItemsOnly, tenantId).catch(console.warn);
         }
 
         return mapDbOrder(orderData);

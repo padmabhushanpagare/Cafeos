@@ -2,11 +2,12 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { usePOS } from '../hooks/usePOS.ts';
 import { Modifier, PaymentMethod, OrderSource, ModifierGroup, ModifierOption } from '../types.ts';
-import { ShoppingCart, Plus, Minus, X, ChevronRight, Check, Printer, Search, Mic, MicOff, Edit3, AlertTriangle, Coffee, Utensils, CreditCard, Banknote, Smartphone, Sparkles, User, ArrowRight, ArrowUp, LayoutGrid, Bike, ShoppingBag, UtensilsCrossed, Wand2, UserPlus, History, ChevronUp, Command, Loader2, Crown, CheckCircle2, Ticket, Percent, ToggleLeft, ToggleRight, Pizza, Sandwich, IceCream, Cigarette, Beer, Flame, Snowflake, Ban, MapPin, Globe, Heart, Lock, PenTool } from 'lucide-react';
+import { ShoppingCart, Plus, Minus, X, ChevronRight, Check, Printer, Search, Mic, MicOff, Edit3, AlertTriangle, Coffee, UtensilsCrossed, CreditCard, Banknote, Smartphone, Sparkles, User, ArrowRight, ArrowUp, LayoutGrid, Bike, ShoppingBag, Wand2, UserPlus, History, ChevronUp, Command, Loader2, Crown, CheckCircle2, Ticket, Percent, ToggleLeft, ToggleRight, Pizza, Sandwich, IceCream, Cigarette, Beer, Flame, Snowflake, Ban, MapPin, Globe, Heart, Lock, PenTool } from 'lucide-react';
 import { processNaturalLanguageOrder } from '../services/geminiService.ts';
 import { playSound } from '../utils/sound.ts';
 import { ShiftManager } from '../components/ShiftManager.tsx';
 import { useCafe } from '../context/CafeContext.tsx';
+import { VoiceInput } from '../components/common/VoiceInput.tsx';
 
 const LEGACY_MODIFIERS: Record<string, Modifier[]> = {
     'coffee': [{ name: 'Oat Milk', price: 50, category: 'milk' }, { name: 'Less Sugar', price: 0, category: 'option' }],
@@ -40,8 +41,8 @@ export const POS: React.FC = () => {
     cart, menu, categories, currentTenant, isHnt, activeBrand, lastPlacedOrder, upsellRecommendations, loadingUpsell, currentTotal,
     selectedCategory, searchTerm, customizingItem, showSuccessModal, showPaymentModal, showTableModal, editingCartIndex, activeVoiceField, paymentMethod, customQuantity, itemNote, selectedModifiers, tenderedAmount, changeDue, selectedTable, discount,
     orderType, orderSource, selectedCustomer, guestName, isSubmitting, taxEnabled,
-    setSelectedCategory, setSearchTerm, setActiveBrand, setCustomizingItem, setShowSuccessModal, setShowPaymentModal, setShowTableModal, setEditingCartIndex, setPaymentMethod, setCustomQuantity, setItemNote, setSelectedModifiers, setActiveVoiceField, setTenderedAmount, setChangeDue, setSelectedTable, setDiscount, setOrderType, setOrderSource, setSelectedCustomer, setGuestName, setTaxEnabled,
-    confirmAddToCart, updateCartItem, finalizeCheckout, checkStockStatus, calculateItemTotal, getAvailableStock,
+    setSelectedCategory, setSearchTerm, setActiveBrand, setCustomizingItem, setShowSuccessModal, setShowPaymentModal, setShowTableModal, setEditingCartIndex, setPaymentMethod, setCustomizingQuantity, setItemNote, setSelectedModifiers, setActiveVoiceField, setTenderedAmount, setChangeDue, setSelectedTable, setDiscount, setOrderType, setOrderSource, setSelectedCustomer, setGuestName, setTaxEnabled,
+    confirmAddToCart, finalizeCheckout, checkStockStatus, calculateItemTotal, getAvailableStock,
     removeFromCart, initiateCheckout,
     customers, initiateAddToCart, addToCartDirect
   } = pos;
@@ -51,7 +52,6 @@ export const POS: React.FC = () => {
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
   const [isProcessingVoiceOrder, setIsProcessingVoiceOrder] = useState(false);
   const [isListening, setIsListening] = useState(false);
-  const [isListeningNote, setIsListeningNote] = useState(false);
   const [showShiftModal, setShowShiftModal] = useState(false);
   const [availableTables, setAvailableTables] = useState<string[]>([]);
   const [showTableSelector, setShowTableSelector] = useState(false);
@@ -105,57 +105,6 @@ export const POS: React.FC = () => {
       try { recognition.start(); } catch (e) { setIsListening(false); }
   };
 
-  const handleVoiceNote = () => {
-      // 1. Check permissions first
-      navigator.mediaDevices.getUserMedia({ audio: true })
-        .then(() => {
-            if (isListeningNote) { 
-                recognitionRef.current?.stop(); 
-                setIsListeningNote(false); 
-                return; 
-            }
-            
-            if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-                showToast("Voice not supported on this device.", "error");
-                return;
-            }
-
-            const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-            const recognition = new SpeechRecognition();
-            recognitionRef.current = recognition;
-            
-            // 2. Settings to prevent early cutoff
-            recognition.continuous = false; 
-            recognition.interimResults = false;
-            recognition.lang = 'en-IN';
-
-            recognition.onstart = () => {
-                setIsListeningNote(true);
-                showToast("Listening for instructions...", "info");
-            };
-            
-            recognition.onend = () => setIsListeningNote(false);
-            
-            recognition.onerror = (e: any) => {
-                console.error("Voice Error:", e);
-                setIsListeningNote(false);
-                if (e.error === 'no-speech') {
-                    showToast("No speech detected. Try closer to mic.", "error");
-                }
-            };
-
-            recognition.onresult = (event: any) => { 
-                const text = event.results[0][0].transcript; 
-                setItemNote(prev => prev ? prev + " " + text : text); 
-            };
-            
-            try { recognition.start(); } catch (e) { console.error(e); }
-        })
-        .catch(() => {
-            showToast("Microphone access denied. Please enable permissions.", "error");
-        });
-  };
-
   const processMagicCommand = async (command: string) => {
       if(!command.trim()) return;
       setIsProcessingVoiceOrder(true);
@@ -191,7 +140,7 @@ export const POS: React.FC = () => {
 
   const handleEditCartItem = (idx: number) => {
       const item = cart[idx];
-      setCustomizingItem(item); setCustomQuantity(item.quantity); setItemNote(item.notes || '');
+      setCustomizingItem(item); setCustomizingQuantity(item.quantity); setItemNote(item.notes || '');
       setSelectedModifiers(item.modifiers || []); setEditingCartIndex(idx);
   };
   
@@ -363,6 +312,11 @@ export const POS: React.FC = () => {
                         className={`w-full pl-12 pr-20 py-3.5 rounded-2xl border-2 outline-none font-medium transition-all shadow-sm ${isListening ? 'border-red-400 bg-red-50' : 'border-gray-100 bg-white focus:border-indigo-500'}`} 
                         value={searchTerm} 
                         onChange={(e) => setSearchTerm(e.target.value)} 
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                processMagicCommand(searchTerm);
+                            }
+                        }}
                       />
                       <div className="absolute right-3 top-2.5 flex items-center gap-2">
                           {searchTerm && (
@@ -460,25 +414,20 @@ export const POS: React.FC = () => {
                     <div className="flex items-center justify-between bg-gray-50 p-4 rounded-2xl border border-gray-100">
                         <span className="font-bold text-gray-700">Quantity</span>
                         <div className="flex items-center gap-4 bg-white rounded-xl shadow-sm border border-gray-200 p-1">
-                            <button onClick={() => setCustomQuantity(Math.max(1, customQuantity - 1))} className="w-10 h-10 flex items-center justify-center text-gray-500 hover:bg-gray-100 rounded-lg transition-colors"><Minus size={20} /></button>
+                            <button onClick={() => setCustomizingQuantity(Math.max(1, customQuantity - 1))} className="w-10 h-10 flex items-center justify-center text-gray-500 hover:bg-gray-100 rounded-lg transition-colors"><Minus size={20} /></button>
                             <span className="text-xl font-black text-gray-900 w-8 text-center">{customQuantity}</span>
-                            <button onClick={() => setCustomQuantity(customQuantity + 1)} className="w-10 h-10 flex items-center justify-center text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"><Plus size={20} /></button>
+                            <button onClick={() => setCustomizingQuantity(customQuantity + 1)} className="w-10 h-10 flex items-center justify-center text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"><Plus size={20} /></button>
                         </div>
                     </div>
 
                     <div>
                         <label className="font-bold text-gray-900 text-sm mb-2 block">Special Instructions</label>
-                        <div className="relative">
-                            <textarea 
-                                value={itemNote} 
-                                onChange={e => setItemNote(e.target.value)} 
-                                placeholder="Allergies, extra spicy, etc..." 
-                                className="w-full p-4 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 min-h-[100px] resize-none text-sm"
-                            ></textarea>
-                            <button onClick={handleVoiceNote} className={`absolute right-3 bottom-3 p-2 rounded-full transition-all ${isListeningNote ? 'bg-red-500 text-white animate-pulse' : 'bg-gray-200 text-gray-500 hover:bg-gray-300'}`} title="Speak Note">
-                                {isListeningNote ? <MicOff size={16} /> : <Mic size={16} />}
-                            </button>
-                        </div>
+                        <VoiceInput 
+                            as="textarea"
+                            value={itemNote}
+                            onChange={setItemNote}
+                            placeholder="Allergies, extra spicy, etc..."
+                        />
                     </div>
 
                     {loadingUpsell ? (

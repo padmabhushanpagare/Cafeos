@@ -56,16 +56,12 @@ export const AIAssistant: React.FC = () => {
       const recognition = new SpeechRecognition();
       recognitionRef.current = recognition;
       
-      // Fix: continuous=false ensures it stops after one sentence, preventing dead mic loops
       recognition.continuous = false;
       recognition.interimResults = false;
       recognition.lang = 'en-IN';
 
       recognition.onstart = () => setIsListening(true);
-      
-      // Fix: Ensure state updates on end, even if error occurred
       recognition.onend = () => setIsListening(false);
-      
       recognition.onerror = (e: any) => {
           console.error("Speech Error:", e);
           setIsListening(false);
@@ -73,10 +69,7 @@ export const AIAssistant: React.FC = () => {
 
       recognition.onresult = (event: any) => {
           const transcript = event.results[0][0].transcript;
-          console.log('Transcript:', transcript); // Debug Log
           setQuery(transcript);
-          // Optional: Auto-send for magic feel
-          // handleSend(transcript);
       };
 
       try {
@@ -263,7 +256,12 @@ export const AIAssistant: React.FC = () => {
                             type="text" 
                             value={query} 
                             onChange={(e) => setQuery(e.target.value)} 
-                            onKeyDown={(e) => e.key === 'Enter' && handleSend()} 
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    handleSend();
+                                }
+                            }} 
                             placeholder={isListening ? "Listening..." : "Ask your AI Manager..."} 
                             className={`w-full pl-5 pr-4 py-3.5 bg-gray-50 border rounded-2xl focus:ring-2 focus:ring-purple-500 focus:bg-white outline-none transition-all font-medium text-gray-800 ${isListening ? 'border-red-300 placeholder-red-400 bg-red-50' : 'border-gray-200'}`} 
                         />

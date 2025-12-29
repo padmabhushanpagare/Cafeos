@@ -7,19 +7,16 @@ import { MenuItem, Modifier, OrderItem, PaymentMethod, Order, OrderType, OrderSo
 export const usePOS = () => {
   const { menu, addOrder, customers, currentTenant, inventory, taxEnabled, setTaxEnabled, showToast } = useCafe();
   
-  // Lazy Initialization with Security Validation
   const [cart, setCart] = useState<OrderItem[]>(() => {
       try {
           const saved = localStorage.getItem('verve_cart');
           if (!saved) return [];
-          const items = JSON.parse(saved) as OrderItem[];
-          return items;
+          return JSON.parse(saved) as OrderItem[];
       } catch (e) {
           return [];
       }
   });
 
-  // SECURITY: Re-validate cart prices against source of truth (Menu)
   useEffect(() => {
       if (menu.length > 0 && cart.length > 0) {
           let hasDiscrepancy = false;
@@ -27,7 +24,7 @@ export const usePOS = () => {
               const menuItem = menu.find(m => m.id === cartItem.id);
               if (menuItem && menuItem.price !== cartItem.price) {
                   hasDiscrepancy = true;
-                  return { ...cartItem, price: menuItem.price }; // Auto-correct price
+                  return { ...cartItem, price: menuItem.price };
               }
               return cartItem;
           });
@@ -39,7 +36,6 @@ export const usePOS = () => {
       }
   }, [menu]);
 
-  // Auto-Save Cart
   useEffect(() => {
       localStorage.setItem('verve_cart', JSON.stringify(cart));
   }, [cart]);
@@ -61,7 +57,6 @@ export const usePOS = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
   
-  // Persist Active Brand
   const [activeBrand, setActiveBrandState] = useState<'hnt' | 'mmb'>(() => {
       return (localStorage.getItem('verve_pos_brand') as 'hnt' | 'mmb') || 'hnt';
   });
@@ -80,7 +75,6 @@ export const usePOS = () => {
   const [loadingUpsell, setLoadingUpsell] = useState(false);
   const [activeVoiceField, setActiveVoiceField] = useState<'qty_new' | 'note_new' | 'qty_edit' | 'note_edit' | null>(null);
 
-  const setCustomQuantity = setCustomizingQuantity;
   const calculateItemTotal = (item: OrderItem) => (item.price + (item.modifiers?.reduce((s, m) => s + m.price, 0) || 0)) * item.quantity;
   const currentTotal = useMemo(() => cart.reduce((sum, item) => sum + calculateItemTotal(item), 0), [cart]);
 
@@ -99,7 +93,7 @@ export const usePOS = () => {
   const initiateAddToCart = async (item: MenuItem) => {
     const stock = checkStockStatus(item, 1);
     if (!stock.inStock) { showToast(stock.reason, 'error'); return; }
-    setCustomizingItem(item); setSelectedModifiers([]); setItemNote(''); setCustomQuantity(1); setEditingCartIndex(null); 
+    setCustomizingItem(item); setSelectedModifiers([]); setItemNote(''); setCustomizingQuantity(1); setEditingCartIndex(null); 
     setLoadingUpsell(true); setUpsellRecommendations([]);
     const availableItems = menu.filter(m => m.inStock).map(m => m.name);
     const recs = await getUpsellRecommendations(item.name, availableItems);
@@ -127,14 +121,20 @@ export const usePOS = () => {
           const sameModifiers = JSON.stringify([...(item.modifiers || [])].sort((a,b)=>a.name.localeCompare(b.name))) === JSON.stringify([...selectedModifiers].sort((a,b)=>a.name.localeCompare(b.name)));
           return sameId && sameNotes && sameModifiers;
       });
-      if (idx > -1) {
+      if (idx > -1 && editingCartIndex !== idx) {
+          // Merge with existing item if essentially same, but prevent self-merge
           setCart(prev => {
               const newCart = [...prev];
               newCart[idx] = { ...newCart[idx], quantity: newCart[idx].quantity + customQuantity };
+              if (editingCartIndex !== null) return newCart.filter((_, i) => i !== editingCartIndex);
               return newCart;
           });
-      } else { setCart(prev => [...prev, { ...customizingItem, quantity: customQuantity, modifiers: selectedModifiers, notes: itemNote }]); }
-      setCustomizingItem(null);
+      } else if (editingCartIndex !== null) {
+          setCart(prev => prev.map((item, i) => i === editingCartIndex ? { ...customizingItem, quantity: customQuantity, modifiers: selectedModifiers, notes: itemNote } : item));
+      } else { 
+          setCart(prev => [...prev, { ...customizingItem, quantity: customQuantity, modifiers: selectedModifiers, notes: itemNote }]); 
+      }
+      setCustomizingItem(null); setEditingCartIndex(null);
     }
   };
 
@@ -143,25 +143,22 @@ export const usePOS = () => {
     if (editingCartIndex === index) setEditingCartIndex(null);
   };
 
-  const updateCartItem = () => {
-    if (editingCartIndex === null) return;
-    setCart(prev => prev.map((item, idx) => idx === editingCartIndex ? { ...item, quantity: customQuantity, notes: itemNote, modifiers: selectedModifiers } : item));
-    setEditingCartIndex(null); setCustomizingItem(null);
-  };
-
-  // FIX: New function to handle quantity increments AND decrements
-  const updateQuantity = (index: number, delta: number) => {
+  // FIXED: Logic now REPLACES quantity instead of adding to it.
+  const updateQuantity = (index: number, newQty: number) => {
       setCart(prev => {
           const newCart = [...prev];
           const item = newCart[index];
-          const newQty = item.quantity + delta;
           
-          if (newQty <= 0) {
+          // Ensure integer parsing
+          const qty = parseInt(String(newQty), 10);
+          
+          if (isNaN(qty) || qty <= 0) {
               return prev.filter((_, i) => i !== index);
           }
           
-          // Check stock only if increasing
-          if (delta > 0) {
+          // Check stock limit (absolute check, not delta)
+          if (qty > item.quantity) {
+              const delta = qty - item.quantity;
               const stock = checkStockStatus(item, delta);
               if (!stock.inStock) {
                   showToast(stock.reason, 'error');
@@ -169,7 +166,7 @@ export const usePOS = () => {
               }
           }
           
-          newCart[index] = { ...item, quantity: newQty };
+          newCart[index] = { ...item, quantity: qty };
           return newCart;
       });
   };
@@ -218,10 +215,10 @@ export const usePOS = () => {
     activeVoiceField, selectedCustomer, guestName, paymentMethod, customQuantity, itemNote, selectedModifiers,
     tenderedAmount, changeDue, orderType, orderSource, selectedTable, discount, isSubmitting, taxEnabled,
     setSelectedCategory, setSearchTerm, setActiveBrand, setCustomizingItem, setShowSuccessModal, setShowPaymentModal,
-    setShowTableModal, setEditingCartIndex, setSelectedCustomer, setGuestName, setPaymentMethod, setCustomQuantity,
+    setShowTableModal, setEditingCartIndex, setSelectedCustomer, setGuestName, setPaymentMethod, setCustomizingQuantity,
     setItemNote, setSelectedModifiers, setActiveVoiceField, setTenderedAmount, setChangeDue, setOrderType, setOrderSource,
     setSelectedTable, setDiscount, setTaxEnabled,
-    initiateAddToCart, addToCartDirect, confirmAddToCart, removeFromCart, updateCartItem, initiateCheckout, finalizeCheckout,
+    initiateAddToCart, addToCartDirect, confirmAddToCart, removeFromCart, initiateCheckout, finalizeCheckout,
     checkStockStatus, calculateItemTotal, getAvailableStock: (i: MenuItem) => 999, updateQuantity
   };
 };

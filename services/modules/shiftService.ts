@@ -4,17 +4,24 @@ import { supabase } from '../supabase';
 import { logger } from '../../utils/logger';
 
 export const getActiveShift = async (tenantId: TenantId): Promise<Shift | null> => {
+    // Legacy support or quick check
+    return checkActiveShift(tenantId, '');
+};
+
+// NEW: Explicit hydration check
+export const checkActiveShift = async (tenantId: TenantId, userId: string): Promise<Shift | null> => {
     try {
+        // Query for an open shift (where end_time is NULL). 
+        // We prioritize the tenant's open shift to ensure register continuity.
         const { data, error } = await supabase
             .from('shifts')
             .select('*')
             .eq('tenant_id', tenantId)
-            .eq('status', 'open')
+            .is('end_time', null) 
             .maybeSingle();
 
         if (error) {
              if (error.code === 'PGRST116') return null;
-             if (error.code === '42P01' || error.message?.toLowerCase().includes('not found')) return null;
              return null;
         }
         
@@ -85,7 +92,8 @@ export const startShift = async (tenantId: TenantId, user: User, openingFloat: n
         start_time: Date.now(),
         opening_float: openingFloat,
         status: 'open',
-        cash_sales: 0
+        cash_sales: 0,
+        end_time: null // Explicitly null for new shifts
     };
 
     try {
@@ -174,7 +182,6 @@ export const addExpense = async (tenantId: TenantId, shiftId: string, amount: nu
     };
 };
 
-// MODIFIED: Accepts tenantId explicitly to handle local shift closure correctly
 export const endShift = async (tenantId: TenantId, shiftId: string, actualCash: number, notes: string): Promise<Shift> => {
     const endTime = Date.now();
     

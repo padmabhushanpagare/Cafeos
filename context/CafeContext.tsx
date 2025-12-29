@@ -216,8 +216,19 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             
             if (mounted) {
                 if (user) {
-                    // FIX: Delay handling session slightly to allow Supabase client to hydrate headers from localStorage.
-                    // This prevents the "empty orders" issue on cold start/browser restart.
+                    // CRITICAL FIX: Hydrate Active Shift BEFORE session handling
+                    try {
+                        const hydratedShift = await api.checkActiveShift(user.tenantId, user.id);
+                        if (hydratedShift) {
+                            setActiveShift(hydratedShift);
+                        } else {
+                            setActiveShift(null); // Explicitly reset to null to trigger open modal
+                        }
+                    } catch (e) {
+                        console.error("Hydration Failed", e);
+                    }
+
+                    // Delay handling session slightly to allow Supabase client to hydrate headers from localStorage.
                     setTimeout(() => {
                         handleUserSession(user);
                     }, 500);
@@ -290,12 +301,17 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           setOrdersPage(0); setHasMoreOrders(true);
           const results = await Promise.allSettled([
               api.getMenu(currentTenant.id), api.getOrders(currentTenant.id, 0, 50), api.getInventory(currentTenant.id),
-              api.getCustomers(currentTenant.id), api.getInventoryLogs(currentTenant.id, 0, 50), api.getActiveShift(currentTenant.id),
+              api.getCustomers(currentTenant.id), api.getInventoryLogs(currentTenant.id, 0, 50), api.checkActiveShift(currentTenant.id, currentUser.id),
               api.getReservations(currentTenant.id), api.getEmployees(currentTenant.id), api.getTimeEntries(currentTenant.id)
           ]);
           const getResult = <T,>(result: PromiseSettledResult<T>, defaultVal: T): T => result.status === 'fulfilled' ? result.value : defaultVal;
           setMenu(getResult(results[0], [])); setOrders(getResult(results[1], [])); setInventory(getResult(results[2], []));
-          setCustomers(getResult(results[3], [])); setInventoryLogs(getResult(results[4], [])); setActiveShift(getResult(results[5], null));
+          setCustomers(getResult(results[3], [])); setInventoryLogs(getResult(results[4], [])); 
+          
+          // Use the explicit checkActiveShift instead of getActiveShift to ensure hydration consistency
+          const shift = getResult(results[5], null);
+          if (shift) setActiveShift(shift); 
+          
           setReservations(getResult(results[6], [])); setEmployees(getResult(results[7], [])); setTimeEntries(getResult(results[8], []));
       } catch (e) { console.error("Failed to fetch data", e); } finally { setIsDataLoading(false); }
   };

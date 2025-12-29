@@ -40,7 +40,7 @@ export const api = {
   
   // Inventory
   getInventory: InventoryService.getInventory,
-  createInventoryItem: InventoryService.createInventoryItem, // NEW EXPORT
+  createInventoryItem: InventoryService.createInventoryItem, 
   updateInventoryItem: InventoryService.updateInventoryItem,
   stockInItem: InventoryService.stockInItem, 
   restoreInventory: InventoryService.restoreInventory,
@@ -57,6 +57,7 @@ export const api = {
 
   // Shifts
   getActiveShift: ShiftService.getActiveShift,
+  checkActiveShift: ShiftService.checkActiveShift, // NEW EXPORT
   startShift: ShiftService.startShift,
   endShift: ShiftService.endShift,
   getShiftStats: ShiftService.getShiftStats,

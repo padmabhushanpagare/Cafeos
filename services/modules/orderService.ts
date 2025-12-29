@@ -1,7 +1,7 @@
 
 import { Order, OrderItem, MenuItem, PaymentMethod, OrderType, OrderSource, TenantId } from '../../types.ts';
 import { supabase } from '../supabase.ts';
-import { restoreInventory, deductInventoryForItems } from './inventoryService.ts'; // Import logic
+import { restoreInventory, deductInventoryForItems } from './inventoryService.ts'; 
 import { logger } from '../../utils/logger.ts';
 import { offlineSync } from '../offlineSync.ts';
 
@@ -30,14 +30,28 @@ const mapDbOrder = (o: any): Order => ({
 export const getOrders = async (tenantId: TenantId, page: number = 0, limit: number = PAGE_SIZE): Promise<Order[]> => {
     const from = page * limit;
     const to = from + limit - 1;
+    
+    // Ensure we fetch at least Today's orders if on page 0 to fix visibility issues
+    const startOfToday = new Date().setHours(0,0,0,0);
 
     try {
-        const { data, error } = await supabase
+        let query = supabase
             .from('orders')
             .select('*')
             .eq('tenant_id', tenantId)
-            .order('timestamp', { ascending: false })
-            .range(from, to);
+            .order('timestamp', { ascending: false });
+            
+        // If it's the initial load (page 0), prioritise today's data or fallback to limit
+        if (page === 0) {
+             // We won't strictly filter by today because we still want to see *some* history if no orders today.
+             // But the standard sort DESC should cover it. 
+             // We increase the limit slightly to ensure today's volume is captured if high.
+             query = query.range(from, Math.max(to, 99)); 
+        } else {
+             query = query.range(from, to);
+        }
+
+        const { data, error } = await query;
 
         if (error) {
             if (error.code === '42P01') return [];
@@ -123,13 +137,11 @@ export const createOrder = async (
     
     console.log(`[OrderService] Creating Order for Tenant: ${tenantId}`);
 
-    // 1. DATA HYGIENE: Sanitize items to remove heavy Base64 images
     const sanitizedItems: OrderItem[] = items.map(i => ({
         ...i, 
-        image: undefined, // CRITICAL: Prevent DB Bloat
+        image: undefined, 
         description: undefined,
         quantity: (i as any).quantity || 1, 
-        // Explicitly map modifiers to pass new inventory keys to RPC
         modifiers: (i as any).modifiers?.map((m: any) => ({
             name: m.name,
             price: m.price,
@@ -186,7 +198,6 @@ export const createOrder = async (
         tenantId
     };
 
-    // --- OFFLINE QUEUE ---
     if (!navigator.onLine && !overrides) {
         offlineSync.addToQueue('create_order', {
             ...dbOrderPayload, 
@@ -197,11 +208,10 @@ export const createOrder = async (
         return finalOrderObject;
     }
 
-    // --- RPC CALL (Atomic Transaction) ---
     try {
         const { data, error } = await supabase.rpc('place_order', {
-            p_org_id: tenantId, // Explicitly mapped
-            p_user_id: customerId || null, // Force passed
+            p_org_id: tenantId, 
+            p_user_id: customerId || null,
             p_table_number: tableId || (orderType === 'dine-in' ? 'Counter' : orderType),
             p_items: sanitizedItems, 
             p_total: finalTotal,
@@ -218,7 +228,6 @@ export const createOrder = async (
             throw error; 
         }
 
-        // RPC Response Parsing
         const orderData = data || null;
         if (!orderData || !orderData.id) {
             console.error("RPC returned invalid data:", orderData);

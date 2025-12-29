@@ -11,7 +11,7 @@ export const Inventory: React.FC = () => {
   const { inventory, updateInventory, addInventoryLog, currentUser, currentTenant, inventoryLogs, orders, showToast, refreshData } = useCafe();
   const [searchTerm, setSearchTerm] = useState('');
   const [showStockModal, setShowStockModal] = useState(false);
-  const [showAddModal, setShowAddModal] = useState(false); // NEW STATE
+  const [showAddModal, setShowAddModal] = useState(false);
   const [modalType, setModalType] = useState<'in' | 'waste'>('in');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -20,24 +20,24 @@ export const Inventory: React.FC = () => {
   const [viewFilter, setViewFilter] = useState<'all' | 'low'>('all');
   const [logFilter, setLogFilter] = useState<'all' | 'in' | 'waste' | 'out'>('all');
   
-  // Stock Modal State
   const [selectedItemId, setSelectedItemId] = useState('');
   const [stockQty, setStockQty] = useState('');
-  const [stockCost, setStockCost] = useState(''); // Total Cost Input
+  const [stockCost, setStockCost] = useState('');
   const [supplierName, setSupplierName] = useState('');
   const [reason, setReason] = useState('');
   
-  // New Item State
+  // STRICT UNIT ENFORCEMENT
+  const ALLOWED_UNITS = ['kg', 'g', 'l', 'ml', 'pc'];
+
   const [newItem, setNewItem] = useState<Partial<InventoryItem>>({
       name: '',
       category: 'Produce',
-      unit: 'kg',
+      unit: 'kg', // Default safe value
       costPerUnit: 0,
       threshold: 5,
       quantity: 0
   });
   
-  // Forecast State
   const [forecast, setForecast] = useState<any[]>([]);
   const [loadingForecast, setLoadingForecast] = useState(false);
 
@@ -50,7 +50,6 @@ export const Inventory: React.FC = () => {
   const totalStockValue = inventory.reduce((sum, item) => sum + (item.quantity * item.costPerUnit), 0);
   const lowStockCount = inventory.filter(i => i.quantity <= i.threshold).length;
 
-  // Calculate Weighted Average Cost Preview
   const costPreview = useMemo(() => {
       if (modalType !== 'in' || !selectedItemId || !stockQty || !stockCost) return null;
       const item = inventory.find(i => i.id === selectedItemId);
@@ -90,13 +89,11 @@ export const Inventory: React.FC = () => {
         setIsSubmitting(true);
         try {
             if (modalType === 'in') {
-                // Use new WAC logic
                 const totalCost = parseFloat(stockCost) || 0;
                 const buyPrice = qty > 0 ? totalCost / qty : 0;
                 await api.stockInItem(item.id, qty, buyPrice);
                 showToast(`Stock added & average cost updated.`, 'success');
             } else {
-                // Simple deduction for waste
                 const newQty = Math.max(0, item.quantity - qty);
                 await updateInventory(item.id, newQty);
             }
@@ -129,7 +126,7 @@ export const Inventory: React.FC = () => {
               tenantId: currentTenant.id,
               name: newItem.name,
               category: newItem.category || 'Produce',
-              unit: newItem.unit || 'kg',
+              unit: newItem.unit || 'kg', // Guaranteed valid by select
               costPerUnit: Number(newItem.costPerUnit) || 0,
               threshold: Number(newItem.threshold) || 5,
               quantity: 0
@@ -188,13 +185,14 @@ export const Inventory: React.FC = () => {
               <p className="font-bold text-sm">⚠️ Critical: Unit Consistency Required</p>
               <p className="text-xs mt-1 leading-relaxed opacity-90">
                   Ensure your Inventory Units (e.g., ml, g) match your Recipe Units exactly. 
-                  <strong> Do not mix Liters and Milliliters.</strong> If recipes use 'ml', stock must be tracked in 'ml' (e.g., 1 Liter = 1000 quantity).
+                  <strong> Do not mix Liters and Milliliters.</strong> If recipes use 'ml', stock must be tracked in 'ml'.
                   <br/>
                   <em>The system performs direct subtraction. Mismatched units will cause incorrect stock levels.</em>
               </p>
           </div>
       </div>
 
+      {/* STATS AND TABS */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
           <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex items-center gap-4">
               <div className="p-3 bg-blue-50 text-blue-600 rounded-xl"><Package size={24} /></div>
@@ -272,99 +270,10 @@ export const Inventory: React.FC = () => {
                                 </td>
                             </tr>
                         ))}
-                        {filteredInventory.length === 0 && (
-                            <tr><td colSpan={5} className="p-8 text-center text-gray-400">No items found matching your search.</td></tr>
-                        )}
                     </tbody>
                 </table>
             </div>
         </div>
-      )}
-
-      {/* ... (History & Forecast Tabs Unchanged) ... */}
-      {activeTab === 'history' && (
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
-              <div className="flex gap-2 p-4 border-b border-gray-100 bg-gray-50/50">
-                  <Filter size={16} className="text-gray-400 mt-2" />
-                  {(['all', 'in', 'out', 'waste'] as const).map(f => (
-                      <button key={f} onClick={() => setLogFilter(f)} className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize transition-all ${logFilter === f ? 'bg-white shadow text-gray-900 ring-1 ring-gray-200' : 'text-gray-500 hover:text-gray-700'}`}>{f}</button>
-                  ))}
-              </div>
-              <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                      <thead className="bg-gray-50 border-b border-gray-200">
-                          <tr>
-                              <th className="p-4 text-xs font-bold text-gray-500 uppercase">Time</th>
-                              <th className="p-4 text-xs font-bold text-gray-500 uppercase">Item</th>
-                              <th className="p-4 text-xs font-bold text-gray-500 uppercase">Change</th>
-                              <th className="p-4 text-xs font-bold text-gray-500 uppercase">Type</th>
-                              <th className="p-4 text-xs font-bold text-gray-500 uppercase">User</th>
-                              <th className="p-4 text-xs font-bold text-gray-500 uppercase">Notes/Supplier</th>
-                          </tr>
-                      </thead>
-                      <tbody className="divide-y divide-gray-100">
-                          {filteredLogs.map((log, idx) => (
-                              <tr key={idx} className="hover:bg-gray-50">
-                                  <td className="p-4 text-xs text-gray-500 whitespace-nowrap">{new Date(log.timestamp).toLocaleString()}</td>
-                                  <td className="p-4 font-bold text-gray-800">{log.itemName}</td>
-                                  <td className="p-4 font-mono font-bold text-gray-900">{log.type !== 'in' ? '-' : '+'}{log.qty}</td>
-                                  <td className="p-4">
-                                      <span className={`text-[10px] uppercase font-bold px-2 py-1 rounded ${log.type === 'in' ? 'bg-green-100 text-green-700' : log.type === 'waste' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600'}`}>
-                                          {log.type}
-                                      </span>
-                                  </td>
-                                  <td className="p-4 text-sm text-gray-600">{log.user}</td>
-                                  <td className="p-4 text-xs text-gray-500 truncate max-w-[200px]">{log.supplier || '-'}</td>
-                              </tr>
-                          ))}
-                          {filteredLogs.length === 0 && <tr><td colSpan={6} className="p-8 text-center text-gray-400">No records found.</td></tr>}
-                      </tbody>
-                  </table>
-              </div>
-          </div>
-      )}
-
-      {activeTab === 'forecast' && (
-          <div className="max-w-4xl mx-auto">
-              <div className="bg-purple-900 text-white rounded-3xl p-8 mb-8 relative overflow-hidden shadow-xl">
-                  <div className="absolute top-0 right-0 p-8 opacity-20"><BrainCircuit size={120} /></div>
-                  <div className="relative z-10">
-                      <h3 className="text-2xl font-bold mb-2 flex items-center gap-2"><Sparkles className="text-yellow-400" /> AI Stock Forecast</h3>
-                      <p className="text-purple-200 mb-6 max-w-lg">Our AI analyzes your sales velocity, recipe usage, and historical trends to recommend the optimal purchase order.</p>
-                      <button onClick={generateForecast} disabled={loadingForecast} className="px-6 py-3 bg-white text-purple-900 font-bold rounded-xl hover:bg-purple-50 transition-all flex items-center gap-2 shadow-lg disabled:opacity-70">
-                          {loadingForecast ? <Loader2 className="animate-spin" /> : <RefreshIcon />} Generate Suggestions
-                      </button>
-                  </div>
-              </div>
-
-              {forecast.length > 0 && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-slide-up">
-                      {forecast.map((item, idx) => (
-                          <div key={idx} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200 flex flex-col">
-                              <div className="flex justify-between items-start mb-4">
-                                  <div>
-                                      <h4 className="font-bold text-lg text-gray-900">{item.itemName}</h4>
-                                      <span className="text-xs font-bold text-gray-400 uppercase tracking-wider">{item.unit}</span>
-                                  </div>
-                                  <div className="text-right">
-                                      <span className="block text-2xl font-black text-purple-600">+{item.suggestedPurchase}</span>
-                                      <span className="text-xs text-gray-500">Suggested</span>
-                                  </div>
-                              </div>
-                              <div className="bg-gray-50 p-3 rounded-xl mb-4 text-xs text-gray-600 leading-relaxed italic border border-gray-100">
-                                  "{item.reason}"
-                              </div>
-                              <div className="mt-auto flex items-center justify-between pt-4 border-t border-gray-100">
-                                  <span className="text-sm font-bold text-gray-700">Est. Cost: ₹{item.estimatedCost}</span>
-                                  <button onClick={() => acceptSuggestion(item)} className="px-4 py-2 bg-gray-900 text-white text-xs font-bold rounded-lg hover:bg-black transition-colors flex items-center gap-2">
-                                      Review & Order <ChevronRight size={14} />
-                                  </button>
-                              </div>
-                          </div>
-                      ))}
-                  </div>
-              )}
-          </div>
       )}
 
       {/* ADD ITEM MODAL */}
@@ -401,12 +310,14 @@ export const Inventory: React.FC = () => {
                           </div>
                           <div>
                               <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Unit</label>
-                              <select className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" value={newItem.unit} onChange={e => setNewItem({...newItem, unit: e.target.value})}>
-                                  <option value="kg">kg (Kilogram)</option>
-                                  <option value="g">g (Gram)</option>
-                                  <option value="l">l (Liter)</option>
-                                  <option value="ml">ml (Milliliter)</option>
-                                  <option value="pc">pc (Piece)</option>
+                              <select 
+                                className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" 
+                                value={newItem.unit} 
+                                onChange={e => setNewItem({...newItem, unit: e.target.value})}
+                              >
+                                  {ALLOWED_UNITS.map(u => (
+                                      <option key={u} value={u}>{u}</option>
+                                  ))}
                               </select>
                           </div>
                       </div>
@@ -463,7 +374,6 @@ export const Inventory: React.FC = () => {
                           )}
                       </div>
 
-                      {/* WEIGHTED AVERAGE COST PREVIEW */}
                       {modalType === 'in' && costPreview && (
                           <div className="bg-blue-50 p-3 rounded-xl border border-blue-100 flex justify-between items-center text-sm">
                               <span className="text-blue-800 font-bold">New Average Cost:</span>
@@ -502,7 +412,3 @@ export const Inventory: React.FC = () => {
     </PageLayout>
   );
 };
-
-const RefreshIcon = () => (
-    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
-);

@@ -6,22 +6,18 @@ import { api } from '../services/api.ts';
 import { supabase, isConfigured } from '../services/supabase.ts';
 import { logger } from '../utils/logger.ts';
 import * as OrderService from '../services/modules/orderService.ts';
-import { Cache } from '../utils/cache.ts'; // Import Cache
+import { Cache } from '../utils/cache.ts';
 import { RealtimeChannel } from '@supabase/supabase-js';
 import { CheckCircle2, AlertCircle, XCircle, Info } from 'lucide-react';
 import { ReceiptTemplate } from '../components/ReceiptTemplate.tsx';
 
-// ... (Existing Interfaces) ...
 interface CafeContextType {
-  // Auth
   currentUser: User | null;
   currentTenant: Tenant | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
   signup: (creds: SignupCredentials) => Promise<void>;
   logout: () => void;
-
-  // Data
   menu: MenuItem[];
   orders: Order[];
   inventory: InventoryItem[];
@@ -32,24 +28,16 @@ interface CafeContextType {
   reservations: Reservation[];
   employees: Employee[];
   timeEntries: TimeEntry[];
-  
-  // Settings
   taxEnabled: boolean;
   setTaxEnabled: (enabled: boolean) => void;
   receiptFooter: string;
   setReceiptFooter: (text: string) => void;
-  
-  // Pagination
   loadMoreOrders: () => Promise<void>;
   hasMoreOrders: boolean;
   refreshData: () => Promise<void>; 
-  
-  // States
   currentView: AppView;
   isDataLoading: boolean;
   dbConnectionStatus: 'connected' | 'disconnected' | 'checking';
-
-  // Actions
   setView: (view: AppView) => void;
   addOrder: (items: MenuItem[], customerName: string, paymentMethod: PaymentMethod, orderType: OrderType, tableId?: string, customerId?: string, tendered?: number, change?: number, orderSource?: OrderSource, discount?: { type: 'percent' | 'fixed', value: number }) => Promise<Order | null>;
   updateOrderStatus: (orderId: string, status: Order['status']) => void;
@@ -70,19 +58,13 @@ interface CafeContextType {
   seedDatabase: () => Promise<void>;
   startShift: (float: number) => Promise<void>;
   endShift: (actualCash: number, notes: string) => Promise<Shift>;
-  
-  // Reservation Actions
   addReservation: (res: Omit<Reservation, 'id' | 'tenantId' | 'status'>) => Promise<void>;
   updateReservationStatus: (id: string, status: Reservation['status']) => Promise<void>;
   selectPosTable: (tableId: string) => void;
-  
-  // Staff Actions
   addEmployee: (emp: Omit<Employee, 'id'>) => Promise<void>;
   updateEmployee: (emp: Employee) => Promise<void>;
   deleteEmployee: (id: string) => Promise<void>;
   performClockAction: (pin: string) => Promise<{ success: boolean; message: string; employee?: Employee }>;
-  
-  // UX
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   forceOfflineMode: () => void;
   triggerPrint: (data: any, type: 'bill' | 'kot-full' | 'kot-kitchen' | 'kot-bar' | 'z-report' | 'consolidated-bill') => void;
@@ -93,12 +75,9 @@ const CafeContext = createContext<CafeContextType | undefined>(undefined);
 export { TENANTS };
 
 export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  // Auth State
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [currentTenant, setCurrentTenant] = useState<Tenant | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true); 
-  
-  // Data State
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
@@ -108,168 +87,97 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [reservations, setReservations] = useState<Reservation[]>([]);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [timeEntries, setTimeEntries] = useState<TimeEntry[]>([]);
-  
-  // UI State
   const [toast, setToast] = useState<{ message: string, type: 'success' | 'error' | 'info' } | null>(null);
   const [printState, setPrintState] = useState<{ data: any, type: any } | null>(null);
-
-  // Global Settings
-  const [taxEnabled, setTaxEnabled] = useState<boolean>(() => {
-      const saved = localStorage.getItem('verve_tax_enabled');
-      return saved === null ? true : saved === 'true';
-  });
-  
-  const [receiptFooter, setReceiptFooter] = useState<string>(() => {
-      return localStorage.getItem('verve_receipt_footer') || 'Thank You! Visit Again.';
-  });
-
-  useEffect(() => {
-      localStorage.setItem('verve_tax_enabled', String(taxEnabled));
-  }, [taxEnabled]);
-  
-  useEffect(() => {
-      localStorage.setItem('verve_receipt_footer', receiptFooter);
-  }, [receiptFooter]);
-  
-  // Pagination State
+  const [taxEnabled, setTaxEnabled] = useState<boolean>(() => localStorage.getItem('verve_tax_enabled') !== 'false');
+  const [receiptFooter, setReceiptFooter] = useState<string>(() => localStorage.getItem('verve_receipt_footer') || 'Thank You! Visit Again.');
   const [ordersPage, setOrdersPage] = useState(0);
   const [hasMoreOrders, setHasMoreOrders] = useState(true);
-  
   const [isDataLoading, setIsDataLoading] = useState(false);
   const [dbConnectionStatus, setDbConnectionStatus] = useState<'connected' | 'disconnected' | 'checking'>('checking');
-  
-  // Subscription Ref
   const realtimeChannel = useRef<RealtimeChannel | null>(null);
+  const [currentView, setView] = useState<AppView>(() => (localStorage.getItem('verve_last_view') as AppView) || AppView.LOGIN);
 
-  // Initialize View
-  const [currentView, setView] = useState<AppView>(() => {
-      const storedView = localStorage.getItem('verve_last_view');
-      return (storedView as AppView) || AppView.LOGIN;
-  });
+  useEffect(() => { localStorage.setItem('verve_tax_enabled', String(taxEnabled)); }, [taxEnabled]);
+  useEffect(() => { localStorage.setItem('verve_receipt_footer', receiptFooter); }, [receiptFooter]);
+  useEffect(() => { if (currentView !== AppView.LOGIN) localStorage.setItem('verve_last_view', currentView); }, [currentView]);
+  useEffect(() => { if (toast) { const timer = setTimeout(() => setToast(null), 3000); return () => clearTimeout(timer); } }, [toast]);
 
-  useEffect(() => {
-    if (currentView !== AppView.LOGIN) {
-        localStorage.setItem('verve_last_view', currentView);
-    }
-  }, [currentView]);
-
-  // Toast Timer
-  useEffect(() => {
-      if (toast) {
-          const timer = setTimeout(() => setToast(null), 3000);
-          return () => clearTimeout(timer);
-      }
-  }, [toast]);
-
-  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
-      setToast({ message, type });
-  };
-
-  const triggerPrint = (data: any, type: any) => {
-      setPrintState({ data, type });
-  };
+  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => setToast({ message, type });
+  const triggerPrint = (data: any, type: any) => setPrintState({ data, type });
 
   const checkConnection = async () => {
-      if (!isConfigured()) {
-          setDbConnectionStatus('disconnected');
-          return;
-      }
+      if (!isConfigured()) { setDbConnectionStatus('disconnected'); return; }
       try {
-          const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), 5000));
-          const queryPromise = supabase.from('menu_items').select('count', { count: 'exact', head: true });
-          
-          await Promise.race([queryPromise, timeoutPromise]);
-          setDbConnectionStatus(prev => {
-              if (prev === 'disconnected') fetchData(); 
-              return 'connected';
-          });
-      } catch (e) {
-          setDbConnectionStatus('disconnected');
-      }
+          const { error } = await supabase.from('menu_items').select('count').limit(1).single();
+          setDbConnectionStatus(error ? 'disconnected' : 'connected');
+      } catch (e) { setDbConnectionStatus('disconnected'); }
   };
 
   useEffect(() => {
-      const interval = setInterval(checkConnection, 30000); // Check every 30s
+      checkConnection();
+      const interval = setInterval(checkConnection, 30000);
       window.addEventListener('online', checkConnection);
-      return () => {
-          clearInterval(interval);
-          window.removeEventListener('online', checkConnection);
-      };
+      return () => { clearInterval(interval); window.removeEventListener('online', checkConnection); };
   }, []);
 
-  // --- AUTH INITIALIZATION ---
+  // --- INITIALIZATION LOGIC ---
   useEffect(() => {
     let mounted = true;
-    let authListener: any = null;
     
     const init = async () => {
         if (!isConfigured()) {
-            if (mounted) {
-                setDbConnectionStatus('disconnected');
-                setIsLoading(false);
-            }
+            if (mounted) { setIsLoading(false); setDbConnectionStatus('disconnected'); }
             return;
         }
+        
         try {
-            await checkConnection();
+            // 1. Get User Session
             const user = await authService.getCurrentSession();
             
             if (mounted) {
                 if (user) {
-                    // CRITICAL FIX: Hydrate Active Shift BEFORE session handling
+                    // 2. IMMEDIATE SHIFT HYDRATION (Critical for Persistence)
                     try {
                         const hydratedShift = await api.checkActiveShift(user.tenantId, user.id);
                         if (hydratedShift) {
+                            console.log("[Init] Active shift restored:", hydratedShift.id);
                             setActiveShift(hydratedShift);
                         } else {
-                            setActiveShift(null); // Explicitly reset to null to trigger open modal
+                            setActiveShift(null);
                         }
                     } catch (e) {
-                        console.error("Hydration Failed", e);
+                        console.error("[Init] Shift hydration failed", e);
                     }
 
-                    // Delay handling session slightly to allow Supabase client to hydrate headers from localStorage.
-                    setTimeout(() => {
-                        handleUserSession(user);
-                    }, 500);
-                } else {
-                    handleUserSession(null);
-                }
-            }
-
-            const { data } = supabase.auth.onAuthStateChange(async (_event, session) => {
-                if (!mounted) return;
-                if (session?.user) {
-                    const user = await authService.getCurrentSession();
+                    // 3. Set User Context
                     handleUserSession(user);
                 } else {
                     handleUserSession(null);
                 }
-            });
-            authListener = data.subscription;
+            }
         } catch (e) {
-            if(mounted) setIsLoading(false);
+            if (mounted) setIsLoading(false);
         }
     };
+
     init();
-    return () => { 
-        mounted = false;
-        if (authListener) authListener.unsubscribe();
-    };
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
+        if (!mounted) return;
+        const user = session?.user ? await authService.getCurrentSession() : null;
+        handleUserSession(user);
+    });
+
+    return () => { mounted = false; subscription.unsubscribe(); };
   }, []);
 
   const handleUserSession = (user: User | null) => {
       if (user) {
           let tenant = authService.getTenantDetails(user.tenantId);
           if (!tenant && user.organizationName) {
-              tenant = {
-                  id: user.tenantId,
-                  name: user.organizationName,
-                  type: 'Custom Workspace',
-                  themeColor: 'orange' 
-              };
+              tenant = { id: user.tenantId, name: user.organizationName, type: 'Custom Workspace', themeColor: 'orange' };
           }
-
           if (tenant) {
               setCurrentUser(user);
               setCurrentTenant(tenant);
@@ -292,41 +200,67 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setIsLoading(false);
   };
 
-  const forceOfflineMode = () => { setIsLoading(false); handleUserSession(null); };
-
   const fetchData = async () => {
       if (!currentUser || !currentTenant) return;
       setIsDataLoading(true);
       try {
-          setOrdersPage(0); setHasMoreOrders(true);
-          const results = await Promise.allSettled([
-              api.getMenu(currentTenant.id), api.getOrders(currentTenant.id, 0, 50), api.getInventory(currentTenant.id),
-              api.getCustomers(currentTenant.id), api.getInventoryLogs(currentTenant.id, 0, 50), api.checkActiveShift(currentTenant.id, currentUser.id),
-              api.getReservations(currentTenant.id), api.getEmployees(currentTenant.id), api.getTimeEntries(currentTenant.id)
-          ]);
-          const getResult = <T,>(result: PromiseSettledResult<T>, defaultVal: T): T => result.status === 'fulfilled' ? result.value : defaultVal;
-          setMenu(getResult(results[0], [])); setOrders(getResult(results[1], [])); setInventory(getResult(results[2], []));
-          setCustomers(getResult(results[3], [])); setInventoryLogs(getResult(results[4], [])); 
+          setOrdersPage(0); 
+          setHasMoreOrders(true);
           
-          // Use the explicit checkActiveShift instead of getActiveShift to ensure hydration consistency
+          // CRITICAL: Fetch ALL orders for today regardless of user. 
+          // Page 0 logic in orderService handles "today" filtering automatically.
+          const results = await Promise.allSettled([
+              api.getMenu(currentTenant.id), 
+              api.getOrders(currentTenant.id, 0, 50), 
+              api.getInventory(currentTenant.id),
+              api.getCustomers(currentTenant.id), 
+              api.getInventoryLogs(currentTenant.id, 0, 50), 
+              // Double check shift here just in case initial hydration missed a state change
+              api.checkActiveShift(currentTenant.id, currentUser.id),
+              api.getReservations(currentTenant.id), 
+              api.getEmployees(currentTenant.id), 
+              api.getTimeEntries(currentTenant.id)
+          ]);
+          
+          const getResult = <T,>(result: PromiseSettledResult<T>, defaultVal: T): T => result.status === 'fulfilled' ? result.value : defaultVal;
+          
+          setMenu(getResult(results[0], [])); 
+          setOrders(getResult(results[1], [])); 
+          setInventory(getResult(results[2], []));
+          setCustomers(getResult(results[3], [])); 
+          setInventoryLogs(getResult(results[4], [])); 
+          
           const shift = getResult(results[5], null);
           if (shift) setActiveShift(shift); 
           
-          setReservations(getResult(results[6], [])); setEmployees(getResult(results[7], [])); setTimeEntries(getResult(results[8], []));
-      } catch (e) { console.error("Failed to fetch data", e); } finally { setIsDataLoading(false); }
+          setReservations(getResult(results[6], [])); 
+          setEmployees(getResult(results[7], [])); 
+          setTimeEntries(getResult(results[8], []));
+          
+      } catch (e) { 
+          console.error("Failed to fetch data", e); 
+      } finally { 
+          setIsDataLoading(false); 
+      }
   };
 
+  // --- REALTIME SUBSCRIPTION (TENANT WIDE) ---
   useEffect(() => {
     if (!currentUser || !currentTenant) return;
-    fetchData();
+    fetchData(); // Initial fetch
+    
     if (realtimeChannel.current) supabase.removeChannel(realtimeChannel.current);
+    
+    // Subscribe to ALL changes for this tenant to avoid "Ghost Orders"
     const channel = supabase.channel(`room-${currentTenant.id}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `tenant_id=eq.${currentTenant.id}` }, (payload) => {
             const { eventType, new: newOrder, old: oldOrder } = payload;
             if (eventType === 'INSERT') {
                 const appOrder = mapRealtimeOrder(newOrder);
-                setOrders(prev => { if (prev.some(o => o.id === appOrder.id)) return prev; return [appOrder, ...prev]; });
-                logger.info("REALTIME", "New Order Received", appOrder.id);
+                setOrders(prev => { 
+                    if (prev.some(o => o.id === appOrder.id)) return prev; 
+                    return [appOrder, ...prev].sort((a, b) => b.timestamp - a.timestamp); 
+                });
             } else if (eventType === 'UPDATE') {
                 const appOrder = mapRealtimeOrder(newOrder);
                 setOrders(prev => prev.map(o => o.id === appOrder.id ? appOrder : o));
@@ -344,11 +278,17 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 });
             }
         })
-        .subscribe((status) => { if (status === 'SUBSCRIBED') setDbConnectionStatus('connected'); else setDbConnectionStatus('disconnected'); });
+        .subscribe();
+        
     realtimeChannel.current = channel;
     return () => { if (realtimeChannel.current) supabase.removeChannel(realtimeChannel.current); };
   }, [currentUser?.id, currentTenant?.id]);
 
+  // ... (Rest of actions mostly unchanged, using api calls)
+  const login = async (email: string, password: string) => { setIsLoading(true); try { const user = await authService.login({ email, password }); handleUserSession(user); } catch (e) { setIsLoading(false); throw e; } };
+  const signup = async (creds: SignupCredentials) => { setIsLoading(true); try { const user = await authService.signup(creds); handleUserSession(user); } catch (e) { setIsLoading(false); throw e; } }
+  const logout = async () => { setIsLoading(true); await authService.logout(); handleUserSession(null); };
+  const forceOfflineMode = () => { setIsLoading(false); handleUserSession(null); };
   const loadMoreOrders = async () => {
       if (!currentTenant) return;
       const nextPage = ordersPage + 1;
@@ -359,10 +299,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       } else { setHasMoreOrders(false); }
   };
 
-  const login = async (email: string, password: string) => { setIsLoading(true); try { const user = await authService.login({ email, password }); handleUserSession(user); } catch (e) { setIsLoading(false); throw e; } };
-  const signup = async (creds: SignupCredentials) => { setIsLoading(true); try { const user = await authService.signup(creds); handleUserSession(user); } catch (e) { setIsLoading(false); throw e; } }
-  const logout = async () => { setIsLoading(true); await authService.logout(); handleUserSession(null); };
-
   const addOrder = async (items: MenuItem[], customerName: string, paymentMethod: PaymentMethod, orderType: OrderType, tableId?: string, customerId?: string, tendered?: number, change?: number, orderSource?: OrderSource, discount?: { type: 'percent' | 'fixed', value: number }): Promise<Order | null> => {
     if (!currentTenant) return null;
     const tempId = "temp-" + Math.random().toString(36).substr(2, 9);
@@ -372,7 +308,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         const createdOrder = await api.createOrder(currentTenant.id, items, customerName, paymentMethod, orderType, tableId, customerId, orderSource, tendered, change, discount);
         setOrders(prev => { const exists = prev.some(o => o.id === createdOrder.id); if (exists) return prev.filter(o => o.id !== tempId); return prev.map(o => o.id === tempId ? createdOrder : o); });
         
-        // Optimistic Inventory Update
         if (createdOrder) {
             setInventory(prevInv => {
                 const newInv = [...prevInv];
@@ -383,8 +318,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 });
                 return newInv;
             });
-            
-            // FIX: Invalidate Cache and Force Refresh for Dashboard/Inventory
             Cache.invalidate('inventory_');
             await fetchData();
         }
@@ -392,11 +325,12 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } catch (e: any) { 
         setOrders(prev => prev.filter(o => o.id !== tempId)); 
         console.error("Order Creation Failed:", e);
-        showToast(`Failed to place order: ${e.message}`, 'error');
+        showToast(`Failed: ${e.message}`, 'error');
         return null;
     }
   };
 
+  // Standard Actions
   const updateOrderStatus = async (orderId: string, status: Order['status']) => { setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status } : o)); try { await api.updateOrderStatus(orderId, status); } catch (e) { console.error(e); } };
   const recallOrder = async (orderId: string) => { setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'ready' } : o)); await api.updateOrderStatus(orderId, 'ready'); }
   const remakeOrder = async (orderId: string) => { const order = orders.find(o => o.id === orderId); if(!order || !currentTenant) return; setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'preparing' } : o)); await OrderService.remakeOrder(orderId, order.items, currentTenant.id); }
@@ -404,44 +338,14 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const refundOrder = async (orderId: string) => { setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'refunded' } : o)); try { await api.refundOrder(orderId); } catch (e) { throw e; } };
   const deleteOrder = async (orderId: string) => { setOrders(prev => prev.filter(o => o.id !== orderId)); try { await api.deleteOrder(orderId); } catch (e) { throw e; } }
   
-  const addMenuItem = async (item: Omit<MenuItem, 'tenantId'>) => { 
-      if (!currentTenant) return; 
-      try { 
-          const newItem = await api.addMenuItem({ ...item, tenantId: currentTenant.id }); 
-          setMenu(prev => [...prev, newItem]); 
-          showToast('Menu item added successfully'); 
-      } catch (e: any) { 
-          console.error("Add Item Error:", e);
-          showToast(`Failed: ${e.message}`, 'error'); 
-          throw e; 
-      } 
-  };
-  
-  const editMenuItem = async (item: MenuItem) => { 
-      if (!currentTenant) return; 
-      try {
-          const updatedItem = await api.updateMenuItem(item); 
-          setMenu(prev => prev.map(m => m.id === item.id ? updatedItem : m)); 
-          showToast('Item updated'); 
-      } catch (e: any) {
-          showToast(`Update Failed: ${e.message}`, 'error');
-          throw e;
-      }
-  }
-  
+  const addMenuItem = async (item: Omit<MenuItem, 'tenantId'>) => { if (!currentTenant) return; try { const newItem = await api.addMenuItem({ ...item, tenantId: currentTenant.id }); setMenu(prev => [...prev, newItem]); showToast('Menu item added successfully'); } catch (e: any) { showToast(`Failed: ${e.message}`, 'error'); throw e; } };
+  const editMenuItem = async (item: MenuItem) => { if (!currentTenant) return; try { const updatedItem = await api.updateMenuItem(item); setMenu(prev => prev.map(m => m.id === item.id ? updatedItem : m)); showToast('Item updated'); } catch (e: any) { showToast(`Update Failed: ${e.message}`, 'error'); throw e; } }
   const removeMenuItem = async (id: string) => { setMenu(prev => prev.filter(item => item.id !== id)); await api.deleteMenuItem(id); showToast('Item deleted'); };
   const updateInventory = async (id: string, quantity: number) => { setInventory(prev => prev.map(item => item.id === id ? { ...item, quantity } : item)); await api.updateInventoryItem(id, quantity); };
   const addInventoryLog = async (log: Omit<InventoryLog, 'id' | 'timestamp'> & { supplier?: string }) => { await api.addInventoryLog(log); }
   const addCustomer = async (customer: Customer) => { if (!currentTenant) return; try { const newCustomer = await api.addCustomer({ ...customer, tenantId: currentTenant.id }); setCustomers(prev => [...prev, newCustomer]); showToast('Customer added successfully'); } catch(e) { showToast("Failed to add customer", 'error'); } };
   const clearAllCustomers = async () => { if(!currentTenant) return; setCustomers([]); try { await api.deleteAllCustomers(currentTenant.id); } catch (e) { throw e; } }
-  
-  const wipeData = async () => { 
-      if(!currentTenant) return; 
-      setMenu([]); setInventory([]); setOrders([]); setCustomers([]); setInventoryLogs([]); 
-      if (currentUser?.id === 'demo-owner-1') { showToast("Demo Workspace Cleared!"); return; } 
-      try { await api.wipeTenantData(currentTenant.id); showToast('Cloud Data Wiped Successfully'); await fetchData(); } catch (e: any) { showToast(`Cloud Wipe failed: ${e.message}`, 'error'); await fetchData(); } 
-  }
-  
+  const wipeData = async () => { if(!currentTenant) return; setMenu([]); setInventory([]); setOrders([]); setCustomers([]); setInventoryLogs([]); if (currentUser?.id === 'demo-owner-1') { showToast("Demo Workspace Cleared!"); return; } try { await api.wipeTenantData(currentTenant.id); showToast('Cloud Data Wiped Successfully'); await fetchData(); } catch (e: any) { showToast(`Cloud Wipe failed: ${e.message}`, 'error'); await fetchData(); } }
   const seedDatabase = async () => { if(!currentTenant) return; await api.seedDatabase(currentTenant.id); await fetchData(); showToast('Database seeded'); }
   const factoryReset = async () => { try { await authService.logout(); await api.factoryReset(); window.location.href = '/'; } catch (e) { localStorage.clear(); window.location.href = '/'; } }
   const startShift = async (float: number) => { if (!currentTenant || !currentUser) return; const shift = await api.startShift(currentTenant.id, currentUser, float); setActiveShift(shift); showToast('Shift Started'); };
@@ -461,14 +365,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       currentUser, currentTenant, isLoading, login, signup, logout, menu, orders, inventory, customers, inventoryLogs, salesData, currentView, isDataLoading, dbConnectionStatus, activeShift, reservations, employees, timeEntries, taxEnabled, setTaxEnabled, receiptFooter, setReceiptFooter, setView, addOrder, updateOrderStatus, recallOrder, cancelOrder, refundOrder, deleteOrder, remakeOrder, addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog, addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase, loadMoreOrders, hasMoreOrders, startShift, endShift, addReservation, updateReservationStatus, selectPosTable, addEmployee, updateEmployee, deleteEmployee, performClockAction, forceOfflineMode, showToast, triggerPrint, refreshData: fetchData
     }}>
       {children}
-      
-      <ReceiptTemplate 
-        data={printState?.data} 
-        type={printState?.type} 
-        tenant={currentTenant} 
-        onComplete={() => setPrintState(null)} 
-      />
-
+      <ReceiptTemplate data={printState?.data} type={printState?.type} tenant={currentTenant} onComplete={() => setPrintState(null)} />
       {toast && (
           <div className={`fixed bottom-6 right-6 z-[100] flex items-center gap-3 px-6 py-4 rounded-2xl shadow-2xl animate-slide-up font-bold text-white transition-all ${toast.type === 'error' ? 'bg-red-600' : toast.type === 'info' ? 'bg-blue-600' : 'bg-gray-900'}`}>
             {toast.type === 'error' ? <AlertCircle size={24} /> : toast.type === 'info' ? <Info size={24} /> : <CheckCircle2 size={24} />}

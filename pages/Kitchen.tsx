@@ -1,7 +1,7 @@
 
-import React, { useEffect, useState, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
-import { FileText, RotateCcw, LayoutGrid, ShoppingBag, Bike, RefreshCw, Filter, List, ChefHat, Coffee, Monitor, Volume2, VolumeX, AlertCircle, Clock, CheckCircle } from 'lucide-react';
+import { FileText, LayoutGrid, ShoppingBag, Bike, List, ChefHat, Coffee, Monitor, Volume2, VolumeX, AlertCircle, Clock, CheckCircle } from 'lucide-react';
 import { playSound } from '../utils/sound.ts';
 import { supabase } from '../services/supabase.ts';
 import { api } from '../services/api.ts';
@@ -10,13 +10,11 @@ import { Order } from '../types.ts';
 type StationType = 'all' | 'kitchen' | 'bar';
 
 export const Kitchen: React.FC = () => {
-  const { updateOrderStatus, recallOrder, remakeOrder, currentTenant } = useCafe();
+  const { updateOrderStatus, currentTenant } = useCafe();
   const [localOrders, setLocalOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   
   const [now, setNow] = useState(Date.now());
-  const [activeTab, setActiveTab] = useState<'active' | 'completed'>('active');
-  const [filterType, setFilterType] = useState<'all' | 'dine-in' | 'takeaway' | 'delivery'>('all');
   const [viewMode, setViewMode] = useState<'tickets' | 'summary'>('tickets');
   const [muted, setMuted] = useState(false);
   const [newOrderAlert, setNewOrderAlert] = useState<string | null>(null);
@@ -24,19 +22,12 @@ export const Kitchen: React.FC = () => {
   
   const [station, setStation] = useState<StationType>(() => (localStorage.getItem('verve_kds_station') as StationType) || 'all');
 
-  useEffect(() => {
-    localStorage.setItem('verve_kds_station', station);
-  }, [station]);
-  
-  useEffect(() => {
-    const interval = setInterval(() => setNow(Date.now()), 10000); 
-    return () => clearInterval(interval);
-  }, []);
+  useEffect(() => { localStorage.setItem('verve_kds_station', station); }, [station]);
+  useEffect(() => { const interval = setInterval(() => setNow(Date.now()), 10000); return () => clearInterval(interval); }, []);
 
   // --- 1. INITIAL FETCH (Active Tickets Only) ---
   useEffect(() => {
       if (!currentTenant) return;
-      
       const fetchTickets = async () => {
           setLoading(true);
           // Fetch pending, preparing, and ready tickets. Limit 100 to ensure board isn't empty.
@@ -46,7 +37,6 @@ export const Kitchen: React.FC = () => {
           setLocalOrders(tickets);
           setLoading(false);
       };
-
       fetchTickets();
   }, [currentTenant?.id]);
 
@@ -61,35 +51,27 @@ export const Kitchen: React.FC = () => {
                   event: '*', // Listen to INSERT and UPDATE
                   schema: 'public',
                   table: 'orders',
-                  filter: `tenant_id=eq.${currentTenant.id}` // TENANT VISIBILITY ONLY
+                  filter: `tenant_id=eq.${currentTenant.id}` // TENANT VISIBILITY ONLY - No User Filter
               },
               (payload) => {
                   if (payload.eventType === 'INSERT') {
                       const newOrder = payload.new as any;
                       const mappedOrder = mapRealtimeOrder(newOrder);
-                      
-                      // Add to local state immediately
                       setLocalOrders(prev => {
                           if (prev.some(o => o.id === mappedOrder.id)) return prev;
                           return [mappedOrder, ...prev];
                       });
-
-                      // Alerts
                       if (!muted) playSound('ding');
                       setNewOrderAlert(`New Ticket #${mappedOrder.id.slice(0,4).toUpperCase()}`);
                       setNewlyAddedIds(prev => new Set(prev).add(mappedOrder.id));
                       setTimeout(() => setNewOrderAlert(null), 5000);
-                      
                   } else if (payload.eventType === 'UPDATE') {
                       const updatedOrder = payload.new as any;
                       const mappedOrder = mapRealtimeOrder(updatedOrder);
-                      
                       setLocalOrders(prev => {
-                          // If completed/cancelled, remove from active view
                           if (['completed', 'cancelled', 'refunded'].includes(mappedOrder.status)) {
                               return prev.filter(o => o.id !== mappedOrder.id);
                           }
-                          // Update existing or add if missing (e.g. status changed to active)
                           const exists = prev.some(o => o.id === mappedOrder.id);
                           if (exists) return prev.map(o => o.id === mappedOrder.id ? mappedOrder : o);
                           return [mappedOrder, ...prev];
@@ -99,18 +81,11 @@ export const Kitchen: React.FC = () => {
           )
           .subscribe();
 
-      return () => {
-          supabase.removeChannel(channel);
-      };
+      return () => { supabase.removeChannel(channel); };
   }, [currentTenant?.id, muted]);
 
-  const activeOrders = localOrders
-    .filter(o => filterType === 'all' || o.orderType === filterType)
-    .sort((a, b) => a.timestamp - b.timestamp);
+  const activeOrders = localOrders.sort((a, b) => a.timestamp - b.timestamp);
     
-  // Simple local history for this session (or could fetch from API if needed)
-  // For KDS, typically we care mostly about what's pending.
-  
   const filterItemsByStation = (items: any[]) => {
       if (station === 'all') return items;
       const barCategories = ['coffee', 'tea', 'beverage', 'pastry'];
@@ -288,7 +263,6 @@ export const Kitchen: React.FC = () => {
   );
 };
 
-// Helper for Realtime mapping
 const mapRealtimeOrder = (o: any): Order => ({
     id: o.id,
     tenantId: o.tenant_id,

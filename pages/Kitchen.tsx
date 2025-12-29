@@ -4,11 +4,16 @@ import { useCafe } from '../context/CafeContext.tsx';
 import { FileText, RotateCcw, LayoutGrid, ShoppingBag, Bike, RefreshCw, Filter, List, ChefHat, Coffee, Monitor, Volume2, VolumeX, AlertCircle, Clock, CheckCircle } from 'lucide-react';
 import { playSound } from '../utils/sound.ts';
 import { supabase } from '../services/supabase.ts';
+import { api } from '../services/api.ts';
+import { Order } from '../types.ts';
 
 type StationType = 'all' | 'kitchen' | 'bar';
 
 export const Kitchen: React.FC = () => {
-  const { orders, updateOrderStatus, recallOrder, remakeOrder, currentTenant, showToast } = useCafe();
+  const { updateOrderStatus, recallOrder, remakeOrder, currentTenant } = useCafe();
+  const [localOrders, setLocalOrders] = useState<Order[]>([]);
+  const [loading, setLoading] = useState(true);
+  
   const [now, setNow] = useState(Date.now());
   const [activeTab, setActiveTab] = useState<'active' | 'completed'>('active');
   const [filterType, setFilterType] = useState<'all' | 'dine-in' | 'takeaway' | 'delivery'>('all');
@@ -28,44 +33,67 @@ export const Kitchen: React.FC = () => {
     return () => clearInterval(interval);
   }, []);
 
-  // --- REALTIME SUBSCRIPTION ---
+  // --- 1. INITIAL FETCH (Active Tickets Only) ---
+  useEffect(() => {
+      if (!currentTenant) return;
+      
+      const fetchTickets = async () => {
+          setLoading(true);
+          // Fetch pending, preparing, and ready tickets. Limit 100 to ensure board isn't empty.
+          // Note: api.getOrders has been updated to accept status filters.
+          // @ts-ignore
+          const tickets = await api.getOrders(currentTenant.id, 0, 100, ['pending', 'preparing', 'ready']);
+          setLocalOrders(tickets);
+          setLoading(false);
+      };
+
+      fetchTickets();
+  }, [currentTenant?.id]);
+
+  // --- 2. REALTIME SUBSCRIPTION (Tenant Wide) ---
   useEffect(() => {
       if (!currentTenant) return;
 
-      const channel = supabase.channel('kds-orders')
+      const channel = supabase.channel('kds-global')
           .on(
               'postgres_changes',
               {
-                  event: '*', 
+                  event: '*', // Listen to INSERT and UPDATE
                   schema: 'public',
                   table: 'orders',
-                  filter: `tenant_id=eq.${currentTenant.id}`
+                  filter: `tenant_id=eq.${currentTenant.id}` // TENANT VISIBILITY ONLY
               },
               (payload) => {
                   if (payload.eventType === 'INSERT') {
-                      const newOrder = payload.new;
+                      const newOrder = payload.new as any;
+                      const mappedOrder = mapRealtimeOrder(newOrder);
                       
-                      // 1. Audio Cue
-                      if (!muted) {
-                          playSound('ding');
-                      }
-                      
-                      // 2. Visual Alert
-                      const orderId = newOrder.id.slice(0, 4).toUpperCase();
-                      setNewOrderAlert(`New Order #${orderId}`);
-                      
-                      // 3. New Badge Tracking
-                      setNewlyAddedIds(prev => new Set(prev).add(newOrder.id));
-                      
-                      // Cleanup
+                      // Add to local state immediately
+                      setLocalOrders(prev => {
+                          if (prev.some(o => o.id === mappedOrder.id)) return prev;
+                          return [mappedOrder, ...prev];
+                      });
+
+                      // Alerts
+                      if (!muted) playSound('ding');
+                      setNewOrderAlert(`New Ticket #${mappedOrder.id.slice(0,4).toUpperCase()}`);
+                      setNewlyAddedIds(prev => new Set(prev).add(mappedOrder.id));
                       setTimeout(() => setNewOrderAlert(null), 5000);
-                      setTimeout(() => {
-                          setNewlyAddedIds(prev => {
-                              const next = new Set(prev);
-                              next.delete(newOrder.id);
-                              return next;
-                          });
-                      }, 60000); // Badge lasts 1 minute
+                      
+                  } else if (payload.eventType === 'UPDATE') {
+                      const updatedOrder = payload.new as any;
+                      const mappedOrder = mapRealtimeOrder(updatedOrder);
+                      
+                      setLocalOrders(prev => {
+                          // If completed/cancelled, remove from active view
+                          if (['completed', 'cancelled', 'refunded'].includes(mappedOrder.status)) {
+                              return prev.filter(o => o.id !== mappedOrder.id);
+                          }
+                          // Update existing or add if missing (e.g. status changed to active)
+                          const exists = prev.some(o => o.id === mappedOrder.id);
+                          if (exists) return prev.map(o => o.id === mappedOrder.id ? mappedOrder : o);
+                          return [mappedOrder, ...prev];
+                      });
                   }
               }
           )
@@ -74,15 +102,15 @@ export const Kitchen: React.FC = () => {
       return () => {
           supabase.removeChannel(channel);
       };
-  }, [currentTenant, muted]);
+  }, [currentTenant?.id, muted]);
 
-  const activeOrders = orders
-    .filter(o => o.status !== 'completed' && o.status !== 'cancelled' && o.status !== 'refunded')
+  const activeOrders = localOrders
     .filter(o => filterType === 'all' || o.orderType === filterType)
     .sort((a, b) => a.timestamp - b.timestamp);
     
-  const completedOrders = orders.filter(o => o.status === 'completed').sort((a, b) => b.timestamp - a.timestamp).slice(0, 10);
-
+  // Simple local history for this session (or could fetch from API if needed)
+  // For KDS, typically we care mostly about what's pending.
+  
   const filterItemsByStation = (items: any[]) => {
       if (station === 'all') return items;
       const barCategories = ['coffee', 'tea', 'beverage', 'pastry'];
@@ -110,12 +138,10 @@ export const Kitchen: React.FC = () => {
   }, [activeOrders, station]);
 
   const getUrgencyStyles = (timestamp: number, status: string) => {
-    // Only apply urgency styles to pending orders
     if (status !== 'pending') return 'border-gray-200 bg-white';
-
     const elapsed = (now - timestamp) / 60000;
-    if (elapsed > 15) return 'border-red-500 border-2 bg-red-50/30'; // High urgency
-    if (elapsed > 8) return 'border-yellow-400 border-2 bg-yellow-50/30'; // Medium urgency
+    if (elapsed > 15) return 'border-red-500 border-2 bg-red-50/30';
+    if (elapsed > 8) return 'border-yellow-400 border-2 bg-yellow-50/30';
     return 'border-gray-200 bg-white';
   };
 
@@ -146,37 +172,22 @@ export const Kitchen: React.FC = () => {
               <button onClick={() => setStation('kitchen')} className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${station === 'kitchen' ? 'bg-white shadow text-orange-600' : 'text-gray-500'}`}>Kitchen</button>
               <button onClick={() => setStation('bar')} className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${station === 'bar' ? 'bg-white shadow text-blue-600' : 'text-gray-500'}`}>Bar</button>
           </div>
-          <div className="flex bg-gray-100 p-1 rounded-lg">
-            <button onClick={() => setActiveTab('active')} className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${activeTab === 'active' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}>Live ({activeOrders.length})</button>
-            <button onClick={() => setActiveTab('completed')} className={`px-4 py-1.5 rounded-md text-sm font-bold transition-all ${activeTab === 'completed' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}>History</button>
-          </div>
         </div>
         <div className="flex items-center gap-4 overflow-x-auto">
-            {activeTab === 'active' && (
-                <>
-                    <button onClick={() => setMuted(!muted)} className={`p-2 rounded-full border transition-all ${muted ? 'bg-red-50 text-red-500 border-red-200' : 'bg-gray-50 text-gray-500 border-gray-200'}`} title={muted ? "Sound Off" : "Sound On"}>
-                        {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-                    </button>
-                    <div className="flex bg-gray-100 p-1 rounded-lg">
-                        <button onClick={() => setViewMode('summary')} className={`px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1 ${viewMode === 'summary' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}><List size={14}/> Summary</button>
-                        <button onClick={() => setViewMode('tickets')} className={`px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1 ${viewMode === 'tickets' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}><LayoutGrid size={14}/> Tickets</button>
-                    </div>
-                    <div className="flex items-center gap-2 mr-4">
-                        <Filter size={16} className="text-gray-400" />
-                        <select value={filterType} onChange={e => setFilterType(e.target.value as any)} className="bg-gray-50 border border-gray-200 text-sm font-bold rounded-lg px-2 py-1 outline-none focus:ring-2 focus:ring-gray-200">
-                            <option value="all">All Types</option>
-                            <option value="dine-in">Dine-In Only</option>
-                            <option value="delivery">Delivery Only</option>
-                            <option value="takeaway">Takeaway Only</option>
-                        </select>
-                    </div>
-                </>
-            )}
+            <button onClick={() => setMuted(!muted)} className={`p-2 rounded-full border transition-all ${muted ? 'bg-red-50 text-red-500 border-red-200' : 'bg-gray-50 text-gray-500 border-gray-200'}`} title={muted ? "Sound Off" : "Sound On"}>
+                {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+            </button>
+            <div className="flex bg-gray-100 p-1 rounded-lg">
+                <button onClick={() => setViewMode('summary')} className={`px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1 ${viewMode === 'summary' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}><List size={14}/> Summary</button>
+                <button onClick={() => setViewMode('tickets')} className={`px-3 py-1.5 rounded text-xs font-bold flex items-center gap-1 ${viewMode === 'tickets' ? 'bg-white shadow text-gray-900' : 'text-gray-500'}`}><LayoutGrid size={14}/> Tickets</button>
+            </div>
         </div>
       </header>
+      
       <div className="flex-1 overflow-y-auto">
-        {activeTab === 'active' ? (
-            viewMode === 'tickets' ? (
+        {loading ? (
+            <div className="flex h-full items-center justify-center text-gray-400 font-bold">Connecting to Kitchen...</div>
+        ) : viewMode === 'tickets' ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5 pb-6">
                     {activeOrders.map((order) => {
                         const elapsedMinutes = Math.floor((now - order.timestamp) / 60000);
@@ -271,36 +282,29 @@ export const Kitchen: React.FC = () => {
                     )}
                 </div>
             )
-        ) : (
-            <div className="bg-white rounded-xl shadow border border-gray-200 overflow-hidden">
-                <table className="w-full text-left">
-                    <thead className="bg-gray-50 border-b border-gray-200">
-                        <tr>
-                            <th className="p-4 text-gray-500 font-bold uppercase text-xs">ID</th>
-                            <th className="p-4 text-gray-500 font-bold uppercase text-xs">Type</th>
-                            <th className="p-4 text-gray-500 font-bold uppercase text-xs">Customer</th>
-                            <th className="p-4 text-gray-500 font-bold uppercase text-xs">Time</th>
-                            <th className="p-4 text-gray-500 font-bold uppercase text-xs text-right">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                        {completedOrders.map(order => (
-                            <tr key={order.id} className="hover:bg-gray-50">
-                                <td className="p-4 font-mono font-bold">#{order.id.slice(0, 4).toUpperCase()}</td>
-                                <td className="p-4">{getOrderTypeBadge(order)}</td>
-                                <td className="p-4 font-medium">{order.customerName}</td>
-                                <td className="p-4 text-gray-500">{new Date(order.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</td>
-                                <td className="p-4 text-right flex justify-end gap-3">
-                                  <button onClick={() => recallOrder(order.id)} className="text-sm text-blue-600 font-bold hover:underline flex items-center justify-end gap-1" title="Visual Recall"><RotateCcw size={14} /> Recall</button>
-                                  <button onClick={() => remakeOrder(order.id)} className="text-sm text-orange-600 font-bold hover:underline flex items-center justify-end gap-1" title="Remake"><RefreshCw size={14} /> Remake</button>
-                                </td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            </div>
-        )}
+      }
       </div>
     </div>
   );
 };
+
+// Helper for Realtime mapping
+const mapRealtimeOrder = (o: any): Order => ({
+    id: o.id,
+    tenantId: o.tenant_id,
+    items: Array.isArray(o.items) ? o.items : [], 
+    total: o.total,
+    status: o.status,
+    timestamp: typeof o.timestamp === 'string' ? parseInt(o.timestamp) : o.timestamp,
+    customerName: o.customer_name,
+    customerId: o.customer_id,
+    paymentMethod: o.payment_method,
+    tenderedAmount: o.tendered_amount,
+    change: o.change,
+    orderType: o.order_type || 'dine-in',
+    orderSource: o.order_source || 'direct',
+    tableId: o.table_id,
+    discount: o.discount,
+    pointsEarned: o.points_earned,
+    pointsRedeemed: o.points_redeemed
+});

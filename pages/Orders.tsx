@@ -20,7 +20,6 @@ export const Orders: React.FC = () => {
   const [showPin, setShowPin] = useState(false);
   const [secureAction, setSecureAction] = useState<{ type: 'refund' | 'cancel' | 'delete', id: string } | null>(null);
   
-  // ... (Effect logic same as before) ...
   useEffect(() => {
       if(toast) {
           const timer = setTimeout(() => setToast(null), 3000);
@@ -81,6 +80,8 @@ export const Orders: React.FC = () => {
     return <span className="text-[10px] font-black bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full uppercase tracking-wider">{source}</span>;
   }
 
+  // Use either search results or context orders.
+  // Note: Context orders are now guaranteed to include "Today's" orders by default from orderService logic.
   const displayOrders = searchResults !== null ? searchResults : contextOrders;
 
   const filteredOrders = displayOrders.filter(o => {

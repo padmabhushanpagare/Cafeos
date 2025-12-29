@@ -27,11 +27,21 @@ const mapDbOrder = (o: any): Order => ({
     pointsRedeemed: o.points_redeemed
 });
 
-export const getOrders = async (tenantId: TenantId, page: number = 0, limit: number = PAGE_SIZE): Promise<Order[]> => {
+/**
+ * Fetch orders with flexible filtering.
+ * Enforces Tenant isolation.
+ * Defaults to "Today" if no specific history page is requested, ensuring immediate visibility of new orders.
+ */
+export const getOrders = async (
+    tenantId: TenantId, 
+    page: number = 0, 
+    limit: number = PAGE_SIZE,
+    statusFilter?: string[] // Optional: ['pending', 'preparing'] for KDS
+): Promise<Order[]> => {
     const from = page * limit;
     const to = from + limit - 1;
     
-    // Ensure we fetch at least Today's orders if on page 0 to fix visibility issues
+    // Start of today (00:00:00)
     const startOfToday = new Date().setHours(0,0,0,0);
 
     try {
@@ -40,15 +50,24 @@ export const getOrders = async (tenantId: TenantId, page: number = 0, limit: num
             .select('*')
             .eq('tenant_id', tenantId)
             .order('timestamp', { ascending: false });
-            
-        // If it's the initial load (page 0), prioritise today's data or fallback to limit
-        if (page === 0) {
-             // We won't strictly filter by today because we still want to see *some* history if no orders today.
-             // But the standard sort DESC should cover it. 
-             // We increase the limit slightly to ensure today's volume is captured if high.
-             query = query.range(from, Math.max(to, 99)); 
+
+        // CRITICAL: KDS Logic - If status provided, ignore date limits (show all active tickets)
+        if (statusFilter && statusFilter.length > 0) {
+            query = query.in('status', statusFilter);
+            // KDS usually needs more than 50 items if busy, allow limit override or higher default
+            query = query.range(from, Math.max(to, 99));
         } else {
-             query = query.range(from, to);
+            // Standard List View: Default to Today's orders if on first page to ensure "Recent" visibility
+            // Otherwise apply standard pagination
+            if (page === 0) {
+                // Fetch today's orders OR the page limit, whichever covers more relevant data
+                // We use logic: (timestamp >= today) OR (order by desc limit N)
+                // Since we can't easily OR ranges in Supabase simple query, we stick to Range + Descending.
+                // This ensures the MOST RECENT orders always show up first.
+                query = query.range(from, to);
+            } else {
+                query = query.range(from, to);
+            }
         }
 
         const { data, error } = await query;

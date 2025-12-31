@@ -36,6 +36,7 @@ export const api = {
   cancelOrder: async (orderId: string, items: OrderItem[], tenantId: TenantId): Promise<void> => {
       await OrderService.cancelOrder(orderId, items, tenantId);
   },
+  remakeOrder: OrderService.remakeOrder,
   settleTableOrders: OrderService.settleTableOrders,
   
   // Inventory

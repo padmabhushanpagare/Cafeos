@@ -94,6 +94,9 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const realtimeChannel = useRef<RealtimeChannel | null>(null);
   const [currentView, setView] = useState<AppView>(() => (localStorage.getItem('verve_last_view') as AppView) || AppView.LOGIN);
 
+  // 1. One-Shot Guard
+  const isInitializing = useRef(false);
+
   useEffect(() => { localStorage.setItem('verve_tax_enabled', String(taxEnabled)); }, [taxEnabled]);
   useEffect(() => { localStorage.setItem('verve_receipt_footer', receiptFooter); }, [receiptFooter]);
   useEffect(() => { if (currentView !== AppView.LOGIN) localStorage.setItem('verve_last_view', currentView); }, [currentView]);
@@ -117,65 +120,89 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       return () => { clearInterval(interval); window.removeEventListener('online', checkConnection); };
   }, []);
 
-  // --- INITIALIZATION LOGIC ---
+  // --- STABILIZED INITIALIZATION LOGIC ---
   useEffect(() => {
-    let mounted = true;
+    // 2. Guard against infinite loops / double execution
+    if (isInitializing.current) return;
+    isInitializing.current = true;
     
-    const init = async () => {
-        if (!isConfigured()) {
-            if (mounted) { setIsLoading(false); setDbConnectionStatus('disconnected'); }
-            return;
-        }
-        
+    const initialize = async () => {
         try {
-            // 1. Get User Session
-            const user = await authService.getCurrentSession();
+            if (!isConfigured()) {
+                setIsLoading(false);
+                setDbConnectionStatus('disconnected');
+                return;
+            }
+
+            // Get Supabase Session
+            const { data: { session }, error: sessionError } = await supabase.auth.getSession();
             
-            if (mounted && user) {
-                // 2. IMMEDIATE SHIFT HYDRATION
-                try {
-                    const hydratedShift = await api.checkActiveShift(user.tenantId, user.id);
-                    if (hydratedShift) setActiveShift(hydratedShift);
-                    else setActiveShift(null);
-                } catch (shiftError) {
-                    console.error("[Init] Shift hydration failed", shiftError);
-                    setActiveShift(null);
+            if (sessionError || !session?.user) {
+                handleUserSession(null);
+                setIsLoading(false);
+                return;
+            }
+
+            // 3. Robust Employee Fetch
+            try {
+                const { data: emp, error } = await supabase
+                    .from('employees')
+                    .select('*')
+                    .eq('user_id', session.user.id)
+                    .single();
+
+                if (error || !emp) {
+                    console.error("[Init] No employee record found. User has no workspace access.", error);
+                    // CRITICAL: Stop loading, do NOT reload page.
+                    setIsLoading(false);
+                    return;
                 }
 
-                // 3. Set User Context
-                handleUserSession(user);
-            } else if (mounted) {
-                handleUserSession(null);
+                // Success: Set State
+                const userObj: User = {
+                    id: session.user.id,
+                    email: session.user.email,
+                    name: emp.name,
+                    role: emp.role as any,
+                    tenantId: emp.tenant_id,
+                    token: session.access_token
+                };
+                
+                handleUserSession(userObj);
+
+                // Check Shift (Safe - Non-blocking)
+                try {
+                    const shift = await api.checkActiveShift(userObj.tenantId, userObj.id);
+                    setActiveShift(shift);
+                } catch (shiftErr) {
+                    console.warn("[Init] Shift check failed (non-fatal)", shiftErr);
+                }
+
+            } catch (e) {
+                console.error("[Init] Employee Fetch Exception:", e);
+                setIsLoading(false);
             }
         } catch (e) {
-            console.error("[Init] Critical Initialization Error", e);
-            if (mounted) handleUserSession(null);
-        } finally {
-            if (mounted) setIsLoading(false);
+            console.error("[Init] Critical Initialization Failure:", e);
+            handleUserSession(null);
+            setIsLoading(false);
         }
     };
 
-    init();
+    initialize();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-        if (!mounted) return;
-        if (event === 'INITIAL_SESSION') return;
-
-        const user = session?.user ? await authService.getCurrentSession() : null;
-        
-        if (event === 'SIGNED_IN' && user) {
-             try {
-                const hydratedShift = await api.checkActiveShift(user.tenantId, user.id);
-                setActiveShift(hydratedShift || null);
-            } catch (e) { }
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+        if (event === 'SIGNED_OUT') {
+            handleUserSession(null);
+            setIsLoading(false);
+            isInitializing.current = false; // Allow re-init if they log back in without refresh
         }
-
-        handleUserSession(user);
-        setIsLoading(false);
     });
 
-    return () => { mounted = false; subscription.unsubscribe(); };
-  }, []);
+    return () => {
+        subscription.unsubscribe();
+    };
+  }, []); // 4. Empty Dependency Array
 
   const handleUserSession = (user: User | null) => {
       if (user) {
@@ -277,7 +304,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   // Wrappers for Actions
   const login = async (email: string, password: string) => { setIsLoading(true); try { const user = await authService.login({ email, password }); handleUserSession(user); } catch (e) { setIsLoading(false); throw e; } };
-  const signup = async (creds: SignupCredentials) => { setIsLoading(true); try { await authService.signup(creds); setIsLoading(false); } catch (e) { setIsLoading(false); throw e; } } // Signup doesn't auto-login here
+  const signup = async (creds: SignupCredentials) => { setIsLoading(true); try { await authService.signup(creds); setIsLoading(false); } catch (e) { setIsLoading(false); throw e; } } 
   const logout = async () => { setIsLoading(true); await authService.logout(); handleUserSession(null); };
   const forceOfflineMode = () => { setIsLoading(false); handleUserSession(null); };
   

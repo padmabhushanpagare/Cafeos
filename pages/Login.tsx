@@ -14,10 +14,7 @@ export const Login: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  
-  // Replaced dropdown with text input
-  const [workspaceName, setWorkspaceName] = useState(''); 
-  const [selectedRole, setSelectedRole] = useState<UserRole>('owner');
+  const [workspaceName, setWorkspaceName] = useState(''); // Kept for UI but not passed to simple signup yet
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -34,18 +31,13 @@ export const Login: React.FC = () => {
             await login(email, password);
         } else {
             if (!name) { setError("Name is required for sign up."); return; }
-            if (!workspaceName) { setError("Workspace Name is required."); return; }
             
-            // Generate a fresh UUID for the new tenant
-            const newTenantId = crypto.randomUUID();
-            
+            // SECURITY FIX: Do NOT generate tenantId on client.
+            // Rely on Database Triggers to assign ID and create employee record.
             await signup({ 
                 email, 
                 password, 
-                name, 
-                tenantId: newTenantId, 
-                organizationName: workspaceName,
-                role: selectedRole 
+                name
             });
             
             setIsLoginMode(true);
@@ -127,27 +119,15 @@ export const Login: React.FC = () => {
                                 <User className="absolute left-4 top-4 text-gray-400 group-focus-within:text-indigo-600 transition-colors" size={20} />
                                 <input type="text" placeholder="Full Name" value={name} onChange={e => setName(e.target.value)} className="w-full pl-12 pr-4 py-4 bg-gray-50 border-2 border-transparent focus:border-indigo-100 rounded-2xl focus:bg-white outline-none transition-all font-bold text-gray-900 placeholder:font-medium placeholder:text-gray-400" required={!isLoginMode} />
                             </div>
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="relative group">
-                                    <Coffee className="absolute left-4 top-4 text-gray-400 group-focus-within:text-indigo-600 transition-colors" size={20} />
-                                    <input 
-                                        type="text" 
-                                        placeholder="Workspace Name" 
-                                        value={workspaceName} 
-                                        onChange={e => setWorkspaceName(e.target.value)} 
-                                        className="w-full pl-12 pr-4 py-4 bg-gray-50 border-2 border-transparent focus:border-indigo-100 rounded-2xl focus:bg-white outline-none transition-all font-bold text-gray-900 placeholder:font-medium placeholder:text-gray-400" 
-                                        required={!isLoginMode} 
-                                    />
-                                </div>
-                                <div>
-                                    <div className="relative">
-                                        <select value={selectedRole} onChange={e => setSelectedRole(e.target.value as UserRole)} className="w-full p-4 pl-4 bg-gray-50 border-2 border-transparent rounded-2xl outline-none font-bold focus:bg-white focus:border-indigo-100 transition-all appearance-none text-gray-900">
-                                            <option value="owner">Owner</option>
-                                            <option value="counter">Counter</option>
-                                            <option value="kitchen">Kitchen</option>
-                                        </select>
-                                    </div>
-                                </div>
+                            <div className="relative group">
+                                <Coffee className="absolute left-4 top-4 text-gray-400 group-focus-within:text-indigo-600 transition-colors" size={20} />
+                                <input 
+                                    type="text" 
+                                    placeholder="Workspace Name (Optional)" 
+                                    value={workspaceName} 
+                                    onChange={e => setWorkspaceName(e.target.value)} 
+                                    className="w-full pl-12 pr-4 py-4 bg-gray-50 border-2 border-transparent focus:border-indigo-100 rounded-2xl focus:bg-white outline-none transition-all font-bold text-gray-900 placeholder:font-medium placeholder:text-gray-400" 
+                                />
                             </div>
                         </div>
                     )}

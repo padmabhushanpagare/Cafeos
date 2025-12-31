@@ -38,8 +38,6 @@ export const getOrders = async (
     const to = from + limit - 1;
 
     try {
-        // STRICT: Filter ONLY by tenant_id. 
-        // DO NOT filter by user_id. RLS policies on the server handle security.
         let query = supabase
             .from('orders')
             .select('*')
@@ -48,7 +46,7 @@ export const getOrders = async (
 
         if (statusFilter && statusFilter.length > 0) {
             query = query.in('status', statusFilter);
-            query = query.range(from, Math.max(to, 99)); // KDS needs more
+            query = query.range(from, Math.max(to, 99)); 
         } else {
             query = query.range(from, to);
         }
@@ -163,9 +161,11 @@ export const createOrder = async (
 
     try {
         // Use RPC if available for atomic inventory deduction
+        // CRITICAL FIX: DO NOT FALLBACK TO DIRECT INSERT.
+        // Direct inserts bypass inventory logic and are a security risk.
         const { data, error } = await supabase.rpc('place_order', {
             p_org_id: tenantId, 
-            p_user_id: user?.id || null, // Pass user ID
+            p_user_id: user?.id || null, 
             p_table_number: tableId || (orderType === 'dine-in' ? 'Counter' : orderType),
             p_items: sanitizedItems, 
             p_total: finalTotal,
@@ -175,25 +175,7 @@ export const createOrder = async (
 
         if (error) {
             console.error("RPC Error", error);
-            // Fallback to direct insert if RPC fails/missing
-            const { data: insData, error: insError } = await supabase.from('orders').insert({
-                id: tempId,
-                tenant_id: tenantId,
-                user_id: user?.id,
-                customer_name: customerName,
-                customer_id: customerId,
-                items: sanitizedItems,
-                total: finalTotal,
-                status: 'pending',
-                payment_method: paymentMethod,
-                order_source: orderSource,
-                table_id: tableId,
-                timestamp: timestamp,
-                discount: discount
-            }).select().single();
-            
-            if (insError) throw insError;
-            return mapDbOrder(insData);
+            throw new Error(`Order Failed: ${error.message}`);
         }
 
         return mapDbOrder(data);

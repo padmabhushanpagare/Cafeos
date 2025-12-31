@@ -122,7 +122,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   // --- STABILIZED INITIALIZATION LOGIC ---
   useEffect(() => {
-    // 2. Guard against infinite loops / double execution
     if (isInitializing.current) return;
     isInitializing.current = true;
     
@@ -143,45 +142,48 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 return;
             }
 
-            // 3. Robust Employee Fetch
-            try {
-                const { data: emp, error } = await supabase
+            // 3. Robust Employee Fetch with Retry (To wait for Trigger)
+            let emp = null;
+            for (let i = 0; i < 3; i++) {
+                const { data, error } = await supabase
                     .from('employees')
                     .select('*')
                     .eq('user_id', session.user.id)
                     .single();
-
-                if (error || !emp) {
-                    console.error("[Init] No employee record found. User has no workspace access.", error);
-                    // CRITICAL: Stop loading, do NOT reload page.
-                    setIsLoading(false);
-                    return;
-                }
-
-                // Success: Set State
-                const userObj: User = {
-                    id: session.user.id,
-                    email: session.user.email,
-                    name: emp.name,
-                    role: emp.role as any,
-                    tenantId: emp.tenant_id,
-                    token: session.access_token
-                };
                 
-                handleUserSession(userObj);
-
-                // Check Shift (Safe - Non-blocking)
-                try {
-                    const shift = await api.checkActiveShift(userObj.tenantId, userObj.id);
-                    setActiveShift(shift);
-                } catch (shiftErr) {
-                    console.warn("[Init] Shift check failed (non-fatal)", shiftErr);
+                if (data) {
+                    emp = data;
+                    break;
                 }
-
-            } catch (e) {
-                console.error("[Init] Employee Fetch Exception:", e);
-                setIsLoading(false);
+                // Wait 500ms before retry
+                if (i < 2) await new Promise(res => setTimeout(res, 500));
             }
+
+            if (!emp) {
+                console.error("[Init] No employee record found after retries. User has no workspace access.");
+                setIsLoading(false);
+                return;
+            }
+
+            // Success: Set State with Source of Truth
+            const userObj: User = {
+                id: session.user.id,
+                email: session.user.email,
+                name: emp.name,
+                role: emp.role as any,
+                tenantId: emp.tenant_id,
+                token: session.access_token
+            };
+            
+            handleUserSession(userObj);
+
+            try {
+                const shift = await api.checkActiveShift(userObj.tenantId, userObj.id);
+                setActiveShift(shift);
+            } catch (shiftErr) {
+                console.warn("[Init] Shift check failed (non-fatal)", shiftErr);
+            }
+
         } catch (e) {
             console.error("[Init] Critical Initialization Failure:", e);
             handleUserSession(null);
@@ -195,14 +197,14 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         if (event === 'SIGNED_OUT') {
             handleUserSession(null);
             setIsLoading(false);
-            isInitializing.current = false; // Allow re-init if they log back in without refresh
+            isInitializing.current = false; 
         }
     });
 
     return () => {
         subscription.unsubscribe();
     };
-  }, []); // 4. Empty Dependency Array
+  }, []);
 
   const handleUserSession = (user: User | null) => {
       if (user) {

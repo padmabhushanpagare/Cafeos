@@ -142,9 +142,11 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 return;
             }
 
-            // 3. Robust Employee Fetch with Retry (To wait for Trigger)
+            // 3. Robust Employee Fetch with Retry (To wait for Trigger on new accounts)
             let emp = null;
-            for (let i = 0; i < 3; i++) {
+            const maxRetries = 3;
+            
+            for (let i = 0; i < maxRetries; i++) {
                 const { data, error } = await supabase
                     .from('employees')
                     .select('*')
@@ -155,17 +157,22 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                     emp = data;
                     break;
                 }
-                // Wait 500ms before retry
-                if (i < 2) await new Promise(res => setTimeout(res, 500));
+                
+                // Wait 500ms before retry if not found (handling race condition)
+                if (i < maxRetries - 1) {
+                    console.log(`[Init] Retrying employee fetch attempt ${i + 1}...`);
+                    await new Promise(res => setTimeout(res, 500));
+                }
             }
 
             if (!emp) {
                 console.error("[Init] No employee record found after retries. User has no workspace access.");
                 setIsLoading(false);
+                // Optionally could logout here if state is invalid, but let's just stop loading.
                 return;
             }
 
-            // Success: Set State with Source of Truth
+            // Success: Set State with Source of Truth (Tenant ID from DB)
             const userObj: User = {
                 id: session.user.id,
                 email: session.user.email,

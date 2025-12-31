@@ -33,7 +33,7 @@ export const Login: React.FC = () => {
         } else {
             if (!name) { setError("Name is required for sign up."); return; }
             
-            // Call signup which now returns Supabase response data
+            // SECURITY: Call signup which returns Auth Response
             const data = await signup({ 
                 email, 
                 password, 
@@ -43,7 +43,7 @@ export const Login: React.FC = () => {
             // Check for unverified session (typical for 'Confirm Email' enabled)
             if (data?.user && !data?.session) {
                 setVerificationSent(true);
-                setSuccessMsg(""); // Clear generic message as specific UI will show
+                setSuccessMsg(""); 
             } else {
                 // Fallback for when email confirmation is off or auto-login happened
                 setIsLoginMode(true);
@@ -68,6 +68,7 @@ export const Login: React.FC = () => {
       setVerificationSent(false);
   }
 
+  // --- VERIFICATION SENT UI ---
   if (verificationSent) {
       return (
           <div className="min-h-[100dvh] bg-[#0a0a0a] flex items-center justify-center p-4 font-sans text-gray-100">

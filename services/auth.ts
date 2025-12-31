@@ -2,74 +2,65 @@
 import { AuthCredentials, SignupCredentials, User, Tenant, TenantId } from '../types.ts';
 import { supabase } from './supabase.ts';
 
+// Static tenant definitions for UI theming only.
+// The actual ID comes from the DB employees table.
 export const TENANTS: Tenant[] = [
   { id: 'buzz', name: 'Buzz Café', type: 'Cafe & Fast Food', themeColor: 'orange' },
   { id: 'hnt', name: 'Hunger N Thirst', type: 'Cafe, Chaat & Tiffins', themeColor: 'emerald' },
 ];
 
-const DEMO_USER: User = {
-    id: 'demo-owner-1',
-    email: 'demo@verve.com',
-    name: 'Demo Owner',
-    role: 'owner',
-    tenantId: 'buzz',
-    token: 'demo-token-123'
-};
-
-const DEMO_USER_HNT: User = {
-    id: 'demo-owner-hnt',
-    email: 'hnt@verve.com',
-    name: 'HnT Owner',
-    role: 'owner',
-    tenantId: 'hnt',
-    token: 'demo-token-hnt'
-};
-
 export const authService = {
   login: async ({ email, password }: AuthCredentials): Promise<User> => {
-    try {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        if (!data.user) throw new Error('No user data returned');
-        localStorage.removeItem('verve_demo_session');
-        return mapSupabaseUser(data.user);
-    } catch (error: any) {
-        // Fallback for Demo Users in Local/Offline Mode
-        if (password === 'password') {
-            if (email.trim().toLowerCase() === 'demo@verve.com') {
-                localStorage.setItem('verve_demo_session', JSON.stringify(DEMO_USER));
-                return DEMO_USER;
-            }
-            if (email.trim().toLowerCase() === 'hnt@verve.com') {
-                localStorage.setItem('verve_demo_session', JSON.stringify(DEMO_USER_HNT));
-                return DEMO_USER_HNT;
-            }
-        }
-        throw error;
+    // 1. Authenticate with Supabase Auth
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) throw error;
+    if (!data.user) throw new Error('No user data returned');
+
+    // 2. Resolve Tenant & Role from Employees Table (The Source of Truth)
+    // We look for the employee record linked to this user_id
+    const { data: employeeRecord, error: empError } = await supabase
+        .from('employees')
+        .select('tenant_id, role, name')
+        .eq('user_id', data.user.id)
+        .single();
+
+    if (empError || !employeeRecord) {
+        throw new Error("Account exists but no employee record found. Please contact support.");
     }
+
+    // 3. Construct User Object
+    return {
+        id: data.user.id,
+        email: data.user.email,
+        name: employeeRecord.name,
+        role: employeeRecord.role as any,
+        tenantId: employeeRecord.tenant_id, // UUID from DB
+        token: data.session?.access_token
+    };
   },
 
-  signup: async ({ email, password, name, role, tenantId, organizationName }: SignupCredentials): Promise<User> => {
-    // Dynamically determine the redirect URL based on the current window location
+  signup: async ({ email, password, name }: SignupCredentials): Promise<void> => {
+    // 1. Just create the Auth User.
+    // The SQL Trigger `handle_new_user` will automatically:
+    // - Generate a new tenant_id
+    // - Create the 'Owner' employee record linked to this user
     const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/` : undefined;
     
-    const { data, error } = await supabase.auth.signUp({ 
+    const { error } = await supabase.auth.signUp({ 
         email, 
         password, 
         options: { 
-            data: { name, role, tenantId, organizationName },
+            data: { name }, // Passed to trigger via raw_user_meta_data
             emailRedirectTo: redirectTo
         } 
     });
     
     if (error) throw error;
-    if (!data.user) throw new Error('No user created');
-    return mapSupabaseUser(data.user);
+    // We don't return the user here because we want them to verify email or login explicitly
+    // to trigger the employee fetch flow.
   },
 
   logout: async () => {
-    localStorage.removeItem('verve_demo_session');
-    localStorage.removeItem('verve_mock_session');
     localStorage.removeItem('verve_last_view');
     try {
         await supabase.auth.signOut();
@@ -80,30 +71,44 @@ export const authService = {
 
   getCurrentSession: async (): Promise<User | null> => {
     try {
-        const demoSession = localStorage.getItem('verve_demo_session');
-        if (demoSession) return JSON.parse(demoSession) as User;
-        
-        const { data, error } = await supabase.auth.getSession();
-        if (error || !data.session?.user) return null;
-        return mapSupabaseUser(data.session.user);
+        const { data: { session }, error } = await supabase.auth.getSession();
+        if (error || !session?.user) return null;
+
+        // Re-verify employee status on reload
+        const { data: employeeRecord } = await supabase
+            .from('employees')
+            .select('tenant_id, role, name')
+            .eq('user_id', session.user.id)
+            .single();
+
+        if (!employeeRecord) return null;
+
+        return {
+            id: session.user.id,
+            email: session.user.email,
+            name: employeeRecord.name,
+            role: employeeRecord.role as any,
+            tenantId: employeeRecord.tenant_id,
+            token: session.access_token
+        };
     } catch (e) { 
-        console.warn("Session check failed", e);
         return null; 
     }
   },
 
-  getTenantDetails: (tenantId: TenantId): Tenant | undefined => TENANTS.find(t => t.id === tenantId)
-};
+  getTenantDetails: (tenantId: TenantId): Tenant => {
+      // Dynamic Tenant ID handling (UUIDs)
+      // Since we are now using generated UUIDs, we create a display object.
+      // In a full app, we would fetch the 'tenants' table details.
+      // For now, we return a generic wrapper if not in the static list.
+      const staticTenant = TENANTS.find(t => t.id === tenantId);
+      if (staticTenant) return staticTenant;
 
-const mapSupabaseUser = (sbUser: any): User => {
-    const metadata = sbUser.user_metadata || {};
-    return {
-        id: sbUser.id,
-        email: sbUser.email,
-        name: metadata.name || sbUser.email?.split('@')[0] || 'User',
-        role: metadata.role || 'counter',
-        tenantId: metadata.tenantId || 'buzz',
-        organizationName: metadata.organizationName, // Capture the dynamic name
-        token: sbUser.access_token
-    };
+      return {
+          id: tenantId,
+          name: 'My Workspace', // Default name for new tenants
+          type: 'Generic',
+          themeColor: 'indigo'
+      };
+  }
 };

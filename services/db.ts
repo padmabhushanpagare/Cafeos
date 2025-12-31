@@ -8,11 +8,11 @@ import { InventoryItem, MenuItem, Customer, Employee } from '../types';
 
 export const SEED_INVENTORY: InventoryItem[] = [
   // Buzz Inventory
-  { id: 'i1', tenantId: 'buzz', name: 'Pizza Base', quantity: 50, unit: 'pcs', threshold: 10, costPerUnit: 15 },
+  { id: 'i1', tenantId: 'buzz', name: 'Pizza Base', quantity: 50, unit: 'pc', threshold: 10, costPerUnit: 15 },
   { id: 'i2', tenantId: 'buzz', name: 'Mozzarella Cheese', quantity: 5, unit: 'kg', threshold: 1, costPerUnit: 400 },
-  { id: 'i3', tenantId: 'buzz', name: 'Burger Buns', quantity: 40, unit: 'pcs', threshold: 10, costPerUnit: 10 },
-  { id: 'i4', tenantId: 'buzz', name: 'Maggi Packets', quantity: 100, unit: 'packets', threshold: 20, costPerUnit: 12 },
-  { id: 'i10', tenantId: 'buzz', name: 'Milk', quantity: 20, unit: 'ltr', threshold: 5, costPerUnit: 60 },
+  { id: 'i3', tenantId: 'buzz', name: 'Burger Buns', quantity: 40, unit: 'pc', threshold: 10, costPerUnit: 10 },
+  { id: 'i4', tenantId: 'buzz', name: 'Maggi Packets', quantity: 100, unit: 'pc', threshold: 20, costPerUnit: 12 },
+  { id: 'i10', tenantId: 'buzz', name: 'Milk', quantity: 20, unit: 'l', threshold: 5, costPerUnit: 60 },
   { id: 'i11', tenantId: 'buzz', name: 'Coffee Beans', quantity: 5, unit: 'kg', threshold: 1, costPerUnit: 800 },
   { id: 'i13', tenantId: 'buzz', name: 'Frozen Fries', quantity: 10, unit: 'kg', threshold: 2, costPerUnit: 150 },
   { id: 'i14', tenantId: 'buzz', name: 'Paneer', quantity: 5, unit: 'kg', threshold: 1, costPerUnit: 350 },
@@ -20,12 +20,12 @@ export const SEED_INVENTORY: InventoryItem[] = [
   // HNT Inventory
   { id: 'i5', tenantId: 'hnt', name: 'Basmati Rice', quantity: 25, unit: 'kg', threshold: 5, costPerUnit: 80 },
   { id: 'i6', tenantId: 'hnt', name: 'Atta (Flour)', quantity: 50, unit: 'kg', threshold: 10, costPerUnit: 40 },
-  { id: 'i7', tenantId: 'hnt', name: 'Puri Packet', quantity: 200, unit: 'pcs', threshold: 50, costPerUnit: 2 },
+  { id: 'i7', tenantId: 'hnt', name: 'Puri Packet', quantity: 200, unit: 'pc', threshold: 50, costPerUnit: 2 },
   { id: 'i8', tenantId: 'hnt', name: 'Potatoes', quantity: 10, unit: 'kg', threshold: 2, costPerUnit: 30 },
-  { id: 'i9', tenantId: 'hnt', name: 'Cigarettes', quantity: 500, unit: 'packets', threshold: 20, costPerUnit: 150 },
+  { id: 'i9', tenantId: 'hnt', name: 'Cigarettes', quantity: 500, unit: 'pc', threshold: 20, costPerUnit: 150 },
   { id: 'i12', tenantId: 'hnt', name: 'Chicken', quantity: 10, unit: 'kg', threshold: 2, costPerUnit: 200 },
-  { id: 'i15', tenantId: 'hnt', name: 'Noodles', quantity: 20, unit: 'packets', threshold: 5, costPerUnit: 40 },
-  { id: 'i16', tenantId: 'hnt', name: 'Pani Puri Shells', quantity: 500, unit: 'pcs', threshold: 50, costPerUnit: 1 },
+  { id: 'i15', tenantId: 'hnt', name: 'Noodles', quantity: 20, unit: 'pc', threshold: 5, costPerUnit: 40 },
+  { id: 'i16', tenantId: 'hnt', name: 'Pani Puri Shells', quantity: 500, unit: 'pc', threshold: 50, costPerUnit: 1 },
 ];
 
 export const SEED_MENU: MenuItem[] = [
@@ -114,8 +114,8 @@ export const SEED_CUSTOMERS: Customer[] = [
 ];
 
 export const SEED_EMPLOYEES: Employee[] = [
-    { id: 'emp1', tenantId: 'buzz', name: 'John Doe', role: 'Manager', pin: '1234', hourlyRate: 200, isClockedIn: false },
-    { id: 'emp2', tenantId: 'buzz', name: 'Jane Smith', role: 'Server', pin: '0000', hourlyRate: 100, isClockedIn: false },
-    { id: 'emp3', tenantId: 'buzz', name: 'Mike Chef', role: 'Chef', pin: '1111', hourlyRate: 150, isClockedIn: false },
-    { id: 'emp4', tenantId: 'hnt', name: 'Rahul Barista', role: 'Barista', pin: '2222', hourlyRate: 120, isClockedIn: false },
+    { id: 'emp1', tenantId: 'buzz', name: 'John Doe', role: 'manager', pin: '1234', hourlyRate: 200, isClockedIn: false },
+    { id: 'emp2', tenantId: 'buzz', name: 'Jane Smith', role: 'staff', pin: '0000', hourlyRate: 100, isClockedIn: false },
+    { id: 'emp3', tenantId: 'buzz', name: 'Mike Chef', role: 'kitchen', pin: '1111', hourlyRate: 150, isClockedIn: false },
+    { id: 'emp4', tenantId: 'hnt', name: 'Rahul Barista', role: 'counter', pin: '2222', hourlyRate: 120, isClockedIn: false },
 ];

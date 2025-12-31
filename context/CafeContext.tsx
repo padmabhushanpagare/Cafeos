@@ -1,14 +1,12 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
 import { MenuItem, Order, AppView, Tenant, User, UserRole, InventoryItem, Customer, TenantId, PaymentMethod, OrderType, OrderSource, InventoryLog, SignupCredentials, Shift, Reservation, Employee, TimeEntry } from '../types.ts';
-import { authService, TENANTS } from '../services/auth.ts';
+import { authService } from '../services/auth.ts';
 import { api } from '../services/api.ts';
 import { supabase, isConfigured } from '../services/supabase.ts';
-import { logger } from '../utils/logger.ts';
-import * as OrderService from '../services/modules/orderService.ts';
 import { Cache } from '../utils/cache.ts';
 import { RealtimeChannel } from '@supabase/supabase-js';
-import { CheckCircle2, AlertCircle, XCircle, Info } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Info } from 'lucide-react';
 import { ReceiptTemplate } from '../components/ReceiptTemplate.tsx';
 
 interface CafeContextType {
@@ -71,8 +69,6 @@ interface CafeContextType {
 }
 
 const CafeContext = createContext<CafeContextType | undefined>(undefined);
-
-export { TENANTS };
 
 export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -137,18 +133,13 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             
             if (mounted && user) {
                 // 2. IMMEDIATE SHIFT HYDRATION
-                // Wrap in strict try-catch so auth success isn't blocked by shift error
                 try {
                     const hydratedShift = await api.checkActiveShift(user.tenantId, user.id);
-                    if (hydratedShift) {
-                        console.log("[Init] Active shift restored:", hydratedShift.id);
-                        setActiveShift(hydratedShift);
-                    } else {
-                        setActiveShift(null);
-                    }
+                    if (hydratedShift) setActiveShift(hydratedShift);
+                    else setActiveShift(null);
                 } catch (shiftError) {
                     console.error("[Init] Shift hydration failed", shiftError);
-                    setActiveShift(null); // Proceed with no active shift
+                    setActiveShift(null);
                 }
 
                 // 3. Set User Context
@@ -160,7 +151,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             console.error("[Init] Critical Initialization Error", e);
             if (mounted) handleUserSession(null);
         } finally {
-            // CRITICAL: Ensure loading is disabled regardless of success/failure
             if (mounted) setIsLoading(false);
         }
     };
@@ -169,25 +159,19 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
         if (!mounted) return;
-        
-        // IGNORE INITIAL_SESSION: We handle initial load manually in `init()` 
-        // to ensure Shift Hydration order. This prevents race conditions.
         if (event === 'INITIAL_SESSION') return;
 
         const user = session?.user ? await authService.getCurrentSession() : null;
         
-        // If signing in (not just initial load), we should re-check shift
         if (event === 'SIGNED_IN' && user) {
              try {
                 const hydratedShift = await api.checkActiveShift(user.tenantId, user.id);
                 setActiveShift(hydratedShift || null);
-            } catch (e) {
-                console.error("Post-login shift check failed", e);
-            }
+            } catch (e) { }
         }
 
         handleUserSession(user);
-        setIsLoading(false); // Ensure loading is off after auth state change
+        setIsLoading(false);
     });
 
     return () => { mounted = false; subscription.unsubscribe(); };
@@ -195,21 +179,12 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const handleUserSession = (user: User | null) => {
       if (user) {
-          let tenant = authService.getTenantDetails(user.tenantId);
-          if (!tenant && user.organizationName) {
-              tenant = { id: user.tenantId, name: user.organizationName, type: 'Custom Workspace', themeColor: 'orange' };
-          }
-          if (tenant) {
-              setCurrentUser(user);
-              setCurrentTenant(tenant);
-              if (currentView === AppView.LOGIN) {
-                   const storedView = localStorage.getItem('verve_last_view') as AppView;
-                   setView(storedView || (user.role === 'kitchen' ? AppView.KITCHEN : AppView.POS));
-              }
-          } else {
-              setCurrentUser(null);
-              setCurrentTenant(null);
-              setView(AppView.LOGIN);
+          const tenant = authService.getTenantDetails(user.tenantId);
+          setCurrentUser(user);
+          setCurrentTenant(tenant);
+          if (currentView === AppView.LOGIN) {
+                const storedView = localStorage.getItem('verve_last_view') as AppView;
+                setView(storedView || (user.role === 'kitchen' ? AppView.KITCHEN : AppView.POS));
           }
       } else {
           setCurrentUser(null);
@@ -264,7 +239,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // --- REALTIME SUBSCRIPTION (TENANT WIDE) ---
   useEffect(() => {
     if (!currentUser || !currentTenant) return;
-    fetchData(); // Initial fetch
+    fetchData(); 
     
     if (realtimeChannel.current) supabase.removeChannel(realtimeChannel.current);
     
@@ -300,11 +275,12 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return () => { if (realtimeChannel.current) supabase.removeChannel(realtimeChannel.current); };
   }, [currentUser?.id, currentTenant?.id]);
 
-  // ... (Rest of actions mostly unchanged, using api calls)
+  // Wrappers for Actions
   const login = async (email: string, password: string) => { setIsLoading(true); try { const user = await authService.login({ email, password }); handleUserSession(user); } catch (e) { setIsLoading(false); throw e; } };
-  const signup = async (creds: SignupCredentials) => { setIsLoading(true); try { const user = await authService.signup(creds); handleUserSession(user); } catch (e) { setIsLoading(false); throw e; } }
+  const signup = async (creds: SignupCredentials) => { setIsLoading(true); try { await authService.signup(creds); setIsLoading(false); } catch (e) { setIsLoading(false); throw e; } } // Signup doesn't auto-login here
   const logout = async () => { setIsLoading(true); await authService.logout(); handleUserSession(null); };
   const forceOfflineMode = () => { setIsLoading(false); handleUserSession(null); };
+  
   const loadMoreOrders = async () => {
       if (!currentTenant) return;
       const nextPage = ordersPage + 1;
@@ -318,29 +294,14 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const addOrder = async (items: MenuItem[], customerName: string, paymentMethod: PaymentMethod, orderType: OrderType, tableId?: string, customerId?: string, tendered?: number, change?: number, orderSource?: OrderSource, discount?: { type: 'percent' | 'fixed', value: number }): Promise<Order | null> => {
     if (!currentTenant) return null;
     const tempId = "temp-" + Math.random().toString(36).substr(2, 9);
-    const tempOrder: Order = { id: tempId, tenantId: currentTenant.id, items: items.map(i => ({...i, quantity: (i as any).quantity || 1})), total: items.reduce((sum, i) => sum + i.price * ((i as any).quantity || 1), 0), status: 'pending', timestamp: Date.now(), customerName, customerId, paymentMethod, orderType, orderSource: orderSource || 'direct', tableId, discount };
+    const tempOrder: Order = { id: tempId, tenantId: currentTenant.id, userId: currentUser?.id, items: items.map(i => ({...i, quantity: (i as any).quantity || 1})), total: items.reduce((sum, i) => sum + i.price * ((i as any).quantity || 1), 0), status: 'pending', timestamp: Date.now(), customerName, customerId, paymentMethod, orderType, orderSource: orderSource || 'direct', tableId, discount };
     setOrders(prev => [tempOrder, ...prev]);
     try {
         const createdOrder = await api.createOrder(currentTenant.id, items, customerName, paymentMethod, orderType, tableId, customerId, orderSource, tendered, change, discount);
         setOrders(prev => { const exists = prev.some(o => o.id === createdOrder.id); if (exists) return prev.filter(o => o.id !== tempId); return prev.map(o => o.id === tempId ? createdOrder : o); });
-        
-        if (createdOrder) {
-            setInventory(prevInv => {
-                const newInv = [...prevInv];
-                createdOrder.items.forEach(orderItem => {
-                    const deduct = (recipe: any[], qty: number) => { recipe.forEach(ing => { const itemIndex = newInv.findIndex(i => i.id === ing.inventoryItemId); if (itemIndex > -1) newInv[itemIndex] = { ...newInv[itemIndex], quantity: Math.max(0, newInv[itemIndex].quantity - (ing.quantity * qty)) }; }); };
-                    if (orderItem.recipe) deduct(orderItem.recipe, orderItem.quantity);
-                    if (orderItem.modifiers) orderItem.modifiers.forEach(mod => { if (mod.recipe) deduct(mod.recipe, orderItem.quantity); });
-                });
-                return newInv;
-            });
-            Cache.invalidate('inventory_');
-            await fetchData();
-        }
         return createdOrder;
     } catch (e: any) { 
         setOrders(prev => prev.filter(o => o.id !== tempId)); 
-        console.error("Order Creation Failed:", e);
         showToast(`Failed: ${e.message}`, 'error');
         return null;
     }
@@ -349,7 +310,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // Standard Actions
   const updateOrderStatus = async (orderId: string, status: Order['status']) => { setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status } : o)); try { await api.updateOrderStatus(orderId, status); } catch (e) { console.error(e); } };
   const recallOrder = async (orderId: string) => { setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'ready' } : o)); await api.updateOrderStatus(orderId, 'ready'); }
-  const remakeOrder = async (orderId: string) => { const order = orders.find(o => o.id === orderId); if(!order || !currentTenant) return; setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'preparing' } : o)); await OrderService.remakeOrder(orderId, order.items, currentTenant.id); }
+  const remakeOrder = async (orderId: string) => { const order = orders.find(o => o.id === orderId); if(!order || !currentTenant) return; setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'preparing' } : o)); await api.remakeOrder(orderId, order.items, currentTenant.id); }
   const cancelOrder = async (orderId: string) => { const order = orders.find(o => o.id === orderId); setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'cancelled' } : o)); try { if (order && order.items && currentTenant) await api.cancelOrder(orderId, order.items, currentTenant.id); else await api.updateOrderStatus(orderId, 'cancelled'); } catch (e) { throw e; } };
   const refundOrder = async (orderId: string) => { setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'refunded' } : o)); try { await api.refundOrder(orderId); } catch (e) { throw e; } };
   const deleteOrder = async (orderId: string) => { setOrders(prev => prev.filter(o => o.id !== orderId)); try { await api.deleteOrder(orderId); } catch (e) { throw e; } }

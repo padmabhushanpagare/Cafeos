@@ -1,5 +1,5 @@
 
-export type TenantId = string; // Changed from union to string to support UUIDs
+export type TenantId = string; // UUID
 export type UserRole = 'owner' | 'manager' | 'staff' | 'counter' | 'kitchen';
 
 export interface Tenant {
@@ -11,11 +11,10 @@ export interface Tenant {
 
 export interface User {
   id: string;
-  name: string;
   email?: string;
+  name: string;
   role: UserRole;
-  tenantId: TenantId;
-  organizationName?: string; // Added to support dynamic workspace names
+  tenantId: TenantId; // Critical for RLS
   token?: string;
 }
 
@@ -26,15 +25,6 @@ export interface AuthCredentials {
 
 export interface SignupCredentials extends AuthCredentials {
   name: string;
-  tenantId: TenantId;
-  organizationName?: string; // Added to capture input during signup
-  role: UserRole;
-}
-
-export interface ApiResponse<T> {
-  success: boolean;
-  data?: T;
-  error?: string;
 }
 
 export interface RecipeIngredient {
@@ -45,7 +35,6 @@ export interface RecipeIngredient {
 export interface ModifierOption {
   name: string;
   price: number;
-  inStock?: boolean;
   recipe?: RecipeIngredient[];
 }
 
@@ -53,7 +42,6 @@ export interface ModifierGroup {
   id: string;
   name: string;
   selectionType: 'single' | 'multiple';
-  required?: boolean;
   options: ModifierOption[];
 }
 
@@ -75,8 +63,8 @@ export interface Modifier {
   price: number;
   category: 'milk' | 'syrup' | 'option';
   recipe?: RecipeIngredient[];
-  inventoryItemId?: string; // ID of inventory item to deduct (for SQL RPC)
-  deductQty?: number;       // Amount to deduct (e.g., 0.1 for 100ml milk)
+  inventoryItemId?: string;
+  deductQty?: number;
 }
 
 export interface OrderItem extends MenuItem {
@@ -87,11 +75,12 @@ export interface OrderItem extends MenuItem {
 
 export type PaymentMethod = 'cash' | 'upi' | 'card';
 export type OrderType = 'dine-in' | 'takeaway' | 'delivery';
-export type OrderSource = 'direct' | 'zomato' | 'swiggy' | 'magicpin' | 'uber-eats';
+export type OrderSource = 'direct' | 'zomato' | 'swiggy' | 'uber-eats';
 
 export interface Order {
   id: string;
   tenantId: TenantId;
+  userId?: string; // Links to Employee/User who placed it
   items: OrderItem[];
   total: number;
   status: 'pending' | 'preparing' | 'ready' | 'completed' | 'cancelled' | 'refunded';
@@ -114,7 +103,7 @@ export interface InventoryItem {
   tenantId: TenantId;
   name: string;
   quantity: number;
-  unit: string;
+  unit: 'kg' | 'g' | 'l' | 'ml' | 'pc'; // Strict union
   threshold: number;
   costPerUnit: number;
   category?: string;
@@ -154,11 +143,6 @@ export interface Reservation {
   status: 'confirmed' | 'seated' | 'cancelled';
 }
 
-export interface SalesData {
-  time: string;
-  amount: number;
-}
-
 export interface Expense {
   id: string;
   tenantId: TenantId;
@@ -191,8 +175,9 @@ export interface Shift {
 export interface Employee {
   id: string;
   tenantId: TenantId;
+  userId?: string;
   name: string;
-  role: 'Manager' | 'Server' | 'Chef' | 'Barista';
+  role: UserRole;
   pin: string;
   hourlyRate: number;
   isClockedIn: boolean;

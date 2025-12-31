@@ -10,6 +10,7 @@ const PAGE_SIZE = 50;
 const mapDbOrder = (o: any): Order => ({
     id: o.id,
     tenantId: o.tenant_id,
+    userId: o.user_id,
     items: o.items,
     total: o.total,
     status: o.status,
@@ -37,7 +38,8 @@ export const getOrders = async (
     const to = from + limit - 1;
 
     try {
-        // STRICT: Filter ONLY by tenant_id to ensure kitchen/manager visibility
+        // STRICT: Filter ONLY by tenant_id. 
+        // DO NOT filter by user_id. RLS policies on the server handle security.
         let query = supabase
             .from('orders')
             .select('*')
@@ -46,17 +48,14 @@ export const getOrders = async (
 
         if (statusFilter && statusFilter.length > 0) {
             query = query.in('status', statusFilter);
-            // KDS needs more items usually
-            query = query.range(from, Math.max(to, 99));
+            query = query.range(from, Math.max(to, 99)); // KDS needs more
         } else {
-            // List View
             query = query.range(from, to);
         }
 
         const { data, error } = await query;
 
         if (error) {
-            if (error.code === '42P01') return [];
             logger.error("API", "getOrders failed", error.message);
             return [];
         }
@@ -72,14 +71,13 @@ export const getOrderById = async (tenantId: TenantId, orderId: string): Promise
         const { data, error } = await supabase
             .from('orders')
             .select('*')
-            .eq('tenant_id', tenantId) // Tenant Security Only
+            .eq('tenant_id', tenantId) 
             .eq('id', orderId)
             .single();
 
         if (error || !data) return null;
         return mapDbOrder(data);
     } catch (e) {
-        logger.error("API", "getOrderById failed", e);
         return null;
     }
 };
@@ -94,13 +92,9 @@ export const searchOrders = async (tenantId: TenantId, term: string): Promise<Or
             .order('timestamp', { ascending: false })
             .limit(20);
 
-        if (error) {
-             if (error.code === '42P01') return [];
-             throw error;
-        }
+        if (error) throw error;
         return (data || []).map((o: any) => mapDbOrder(o));
     } catch (e) {
-        logger.error("API", "Search failed", e);
         return [];
     }
 }
@@ -113,12 +107,7 @@ export const getCustomerOrders = async (tenantId: TenantId, customerId: string):
         .eq('customer_id', customerId)
         .order('timestamp', { ascending: false });
 
-    if (error) {
-        if (error.code === '42P01') return [];
-        logger.error("API", "getCustomerOrders failed", error.message);
-        return [];
-    }
-    
+    if (error) return [];
     return (data || []).map((o: any) => mapDbOrder(o));
 };
 
@@ -137,19 +126,15 @@ export const createOrder = async (
     overrides?: { id?: string, timestamp?: number }
 ): Promise<Order> => {
     
+    // 1. Get current user for attribution
+    const { data: { user } } = await supabase.auth.getUser();
+
     const sanitizedItems: OrderItem[] = items.map(i => ({
         ...i, 
         image: undefined, 
         description: undefined,
         quantity: (i as any).quantity || 1, 
-        modifiers: (i as any).modifiers?.map((m: any) => ({
-            name: m.name,
-            price: m.price,
-            category: m.category,
-            recipe: m.recipe,
-            inventoryItemId: m.inventoryItemId,
-            deductQty: m.deductQty
-        })) || [], 
+        modifiers: (i as any).modifiers || [], 
         notes: (i as any).notes
     }));
 
@@ -164,54 +149,23 @@ export const createOrder = async (
         }
     }
     
-    const pointsEarned = Math.floor(finalTotal / 10);
-    let pointsRedeemed = 0;
-    if (discount && discount.reason === 'LOYALTY') {
-        pointsRedeemed = discount.value; 
-    }
-
     const timestamp = overrides?.timestamp || Date.now();
-    const tempId = overrides?.id || Math.random().toString(36).substr(2, 9);
-
-    const dbOrderPayload = {
-        id: tempId,
-        tenantId,
-        customerName,
-        customerId: customerId || null, 
-        paymentMethod,
-        orderType,
-        orderSource: orderSource || 'direct',
-        discount: discount || null,
-        tableId: tableId || null,
-        status: 'pending' as Order['status'],
-        total: finalTotal,
-        timestamp,
-        tenderedAmount: tendered,
-        change: change,
-        pointsEarned: pointsEarned,
-        pointsRedeemed: pointsRedeemed
-    };
-
-    const finalOrderObject: Order = { 
-        ...dbOrderPayload, 
-        items: sanitizedItems, 
-        tenantId
-    };
+    const tempId = overrides?.id || "ord-" + Math.random().toString(36).substr(2, 9);
 
     if (!navigator.onLine && !overrides) {
         offlineSync.addToQueue('create_order', {
-            ...dbOrderPayload, 
-            items: sanitizedItems,
-            tendered
+            id: tempId, tenantId, items: sanitizedItems, customerName, paymentMethod, orderType, tableId, customerId, orderSource, tendered, change, discount, timestamp
         });
-        logger.warn("DB", "Device offline. Queued order for sync.");
-        return finalOrderObject;
+        return {
+            id: tempId, tenantId, userId: user?.id, items: sanitizedItems, total: finalTotal, status: 'pending', timestamp, customerName, customerId, paymentMethod, orderType, orderSource, tableId, discount, tenderedAmount: tendered, change
+        };
     }
 
     try {
+        // Use RPC if available for atomic inventory deduction
         const { data, error } = await supabase.rpc('place_order', {
             p_org_id: tenantId, 
-            p_user_id: customerId || null,
+            p_user_id: user?.id || null, // Pass user ID
             p_table_number: tableId || (orderType === 'dine-in' ? 'Counter' : orderType),
             p_items: sanitizedItems, 
             p_total: finalTotal,
@@ -220,72 +174,65 @@ export const createOrder = async (
         });
 
         if (error) {
-            if (error.code === '42P01' || error.message?.includes('does not exist')) {
-                logger.warn("DB", "Database schema incomplete. Falling back to Demo Mode.");
-                return finalOrderObject;
-            }
-            logger.error("DB", "RPC Checkout Failed", error);
-            throw error; 
+            console.error("RPC Error", error);
+            // Fallback to direct insert if RPC fails/missing
+            const { data: insData, error: insError } = await supabase.from('orders').insert({
+                id: tempId,
+                tenant_id: tenantId,
+                user_id: user?.id,
+                customer_name: customerName,
+                customer_id: customerId,
+                items: sanitizedItems,
+                total: finalTotal,
+                status: 'pending',
+                payment_method: paymentMethod,
+                order_source: orderSource,
+                table_id: tableId,
+                timestamp: timestamp,
+                discount: discount
+            }).select().single();
+            
+            if (insError) throw insError;
+            return mapDbOrder(insData);
         }
 
-        const orderData = data || null;
-        if (!orderData || !orderData.id) {
-            console.error("RPC returned invalid data:", orderData);
-            throw new Error("Order ID missing from database response");
-        }
-
-        return mapDbOrder(orderData);
+        return mapDbOrder(data);
 
     } catch (e: any) {
-        if (e.message?.includes('function place_order') || e.code === '42883' || e.code === '42P01') {
-             logger.warn("DB", "RPC or Table missing. Running in Legacy/Demo Mode.");
-             return finalOrderObject;
-        }
         throw e;
     }
 };
 
 export const updateOrderStatus = async (orderId: string, status: Order['status']): Promise<void> => {
     const { error } = await supabase.from('orders').update({ status }).eq('id', orderId);
-    if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
+    if (error) throw error;
 };
 
 export const refundOrder = async (orderId: string): Promise<void> => {
     const { error } = await supabase.from('orders').update({ status: 'refunded' }).eq('id', orderId);
-    if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
+    if (error) throw error;
 };
 
 export const deleteOrder = async (orderId: string): Promise<void> => {
     const { error } = await supabase.from('orders').delete().eq('id', orderId);
-    if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
+    if (error) throw error;
 };
 
 export const cancelOrder = async (orderId: string, items: OrderItem[], tenantId: TenantId): Promise<void> => {
     try { await restoreInventory(items, tenantId); } catch (invError) {}
     const { error } = await supabase.from('orders').update({ status: 'cancelled' }).eq('id', orderId);
-    if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
+    if (error) throw error;
 };
 
 export const remakeOrder = async (orderId: string, items: OrderItem[], tenantId: TenantId): Promise<void> => {
     const { error } = await supabase.from('orders').update({ status: 'preparing' }).eq('id', orderId);
-    if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
+    if (error) throw error;
 };
 
 export const settleTableOrders = async (tenantId: TenantId, tableId: string, paymentMethod: PaymentMethod, orderIds?: string[]): Promise<void> => {
-    let query = supabase
-        .from('orders')
-        .select('id, total')
-        .eq('tenant_id', tenantId)
-        .eq('table_id', tableId)
-        .in('status', ['pending', 'preparing', 'ready']);
-
+    let query = supabase.from('orders').update({ status: 'completed', payment_method: paymentMethod })
+        .eq('tenant_id', tenantId).eq('table_id', tableId).in('status', ['pending', 'preparing', 'ready']);
+    
     if (orderIds && orderIds.length > 0) query = query.in('id', orderIds);
-    const { data: orders, error: fetchError } = await query;
-    
-    if (fetchError && (fetchError.code === '42P01' || fetchError.code === 'OFFLINE_MODE')) return;
-    
-    if (!orders || orders.length === 0) return;
-    const ids = orders.map((o: any) => o.id);
-    const { error } = await supabase.from('orders').update({ status: 'completed', payment_method: paymentMethod }).in('id', ids);
-    if (error && error.code !== '42P01' && error.code !== 'OFFLINE_MODE') throw error;
+    await query;
 };

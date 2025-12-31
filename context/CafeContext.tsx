@@ -14,7 +14,7 @@ interface CafeContextType {
   currentTenant: Tenant | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  signup: (creds: SignupCredentials) => Promise<void>;
+  signup: (creds: SignupCredentials) => Promise<any>;
   logout: () => void;
   menu: MenuItem[];
   orders: Order[];
@@ -306,7 +306,17 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   // Wrappers for Actions
   const login = async (email: string, password: string) => { setIsLoading(true); try { const user = await authService.login({ email, password }); handleUserSession(user); } catch (e) { setIsLoading(false); throw e; } };
-  const signup = async (creds: SignupCredentials) => { setIsLoading(true); try { await authService.signup(creds); setIsLoading(false); } catch (e) { setIsLoading(false); throw e; } } 
+  const signup = async (creds: SignupCredentials) => { 
+      setIsLoading(true); 
+      try { 
+          const data = await authService.signup(creds); 
+          setIsLoading(false); 
+          return data;
+      } catch (e) { 
+          setIsLoading(false); 
+          throw e; 
+      } 
+  }; 
   const logout = async () => { setIsLoading(true); await authService.logout(); handleUserSession(null); };
   const forceOfflineMode = () => { setIsLoading(false); handleUserSession(null); };
   

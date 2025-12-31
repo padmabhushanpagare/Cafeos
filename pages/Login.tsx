@@ -9,6 +9,7 @@ export const Login: React.FC = () => {
   const [isLoginMode, setIsLoginMode] = useState(true);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [verificationSent, setVerificationSent] = useState(false);
   
   // Form State
   const [email, setEmail] = useState('');
@@ -32,17 +33,23 @@ export const Login: React.FC = () => {
         } else {
             if (!name) { setError("Name is required for sign up."); return; }
             
-            // SECURITY FIX: Do NOT generate tenantId on client.
-            // Rely on Database Triggers to assign ID and create employee record.
-            await signup({ 
+            // Call signup which now returns Supabase response data
+            const data = await signup({ 
                 email, 
                 password, 
                 name
             });
             
-            setIsLoginMode(true);
-            setSuccessMsg("Account created! Please verify your email via the link sent to your inbox before logging in.");
-            setPassword('');
+            // Check for unverified session (typical for 'Confirm Email' enabled)
+            if (data?.user && !data?.session) {
+                setVerificationSent(true);
+                setSuccessMsg(""); // Clear generic message as specific UI will show
+            } else {
+                // Fallback for when email confirmation is off or auto-login happened
+                setIsLoginMode(true);
+                setSuccessMsg("Account created! Please log in.");
+                setPassword('');
+            }
         }
     } catch (err: any) {
         console.error(err);
@@ -58,6 +65,29 @@ export const Login: React.FC = () => {
       setError('');
       setSuccessMsg('');
       setEmail(''); setPassword(''); setName('');
+      setVerificationSent(false);
+  }
+
+  if (verificationSent) {
+      return (
+          <div className="min-h-[100dvh] bg-[#0a0a0a] flex items-center justify-center p-4 font-sans text-gray-100">
+              <div className="bg-white rounded-3xl p-8 max-w-md w-full text-center shadow-2xl animate-fade-in relative border border-gray-100">
+                  <div className="w-20 h-20 bg-indigo-50 rounded-full flex items-center justify-center mx-auto mb-6 border border-indigo-100">
+                      <Mail size={32} className="text-indigo-600" />
+                  </div>
+                  <h2 className="text-2xl font-black text-gray-900 mb-2">Verify your account</h2>
+                  <p className="text-gray-500 mb-8 leading-relaxed text-sm font-medium">
+                      We have sent a verification link to <span className="font-bold text-gray-900">{email}</span>. Please click the link to activate your account.
+                  </p>
+                  <button 
+                      onClick={() => { setVerificationSent(false); setIsLoginMode(true); }}
+                      className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold hover:bg-black transition-colors shadow-lg"
+                  >
+                      Back to Login
+                  </button>
+              </div>
+          </div>
+      );
   }
 
   return (

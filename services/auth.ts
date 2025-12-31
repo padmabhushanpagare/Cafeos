@@ -39,14 +39,14 @@ export const authService = {
     };
   },
 
-  signup: async ({ email, password, name }: SignupCredentials): Promise<void> => {
+  signup: async ({ email, password, name }: SignupCredentials) => {
     // 1. Just create the Auth User.
     // The SQL Trigger `handle_new_user` will automatically:
     // - Generate a new tenant_id
     // - Create the 'Owner' employee record linked to this user
     const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/` : undefined;
     
-    const { error } = await supabase.auth.signUp({ 
+    const { data, error } = await supabase.auth.signUp({ 
         email, 
         password, 
         options: { 
@@ -56,8 +56,7 @@ export const authService = {
     });
     
     if (error) throw error;
-    // We don't return the user here because we want them to verify email or login explicitly
-    // to trigger the employee fetch flow.
+    return data;
   },
 
   logout: async () => {

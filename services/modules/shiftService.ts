@@ -8,11 +8,12 @@ export const getActiveShift = async (tenantId: TenantId): Promise<Shift | null> 
     return checkActiveShift(tenantId, '');
 };
 
-// NEW: Explicit hydration check
+// NEW: Explicit hydration check with strict error handling
 export const checkActiveShift = async (tenantId: TenantId, userId: string): Promise<Shift | null> => {
     try {
+        if (!tenantId) return null;
+
         // Query for an open shift (where end_time is NULL). 
-        // We prioritize the tenant's open shift to ensure register continuity.
         const { data, error } = await supabase
             .from('shifts')
             .select('*')
@@ -21,12 +22,13 @@ export const checkActiveShift = async (tenantId: TenantId, userId: string): Prom
             .maybeSingle();
 
         if (error) {
-             if (error.code === 'PGRST116') return null;
+             console.warn("Shift check DB error:", error.message);
              return null;
         }
         
         return data ? mapDbShift(data) : null;
     } catch (e) {
+        console.warn("Shift check exception:", e);
         return null;
     }
 };

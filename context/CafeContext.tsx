@@ -135,38 +135,59 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             // 1. Get User Session
             const user = await authService.getCurrentSession();
             
-            if (mounted) {
-                if (user) {
-                    // 2. IMMEDIATE SHIFT HYDRATION (Critical for Persistence)
-                    try {
-                        const hydratedShift = await api.checkActiveShift(user.tenantId, user.id);
-                        if (hydratedShift) {
-                            console.log("[Init] Active shift restored:", hydratedShift.id);
-                            setActiveShift(hydratedShift);
-                        } else {
-                            setActiveShift(null);
-                        }
-                    } catch (e) {
-                        console.error("[Init] Shift hydration failed", e);
+            if (mounted && user) {
+                // 2. IMMEDIATE SHIFT HYDRATION
+                // Wrap in strict try-catch so auth success isn't blocked by shift error
+                try {
+                    const hydratedShift = await api.checkActiveShift(user.tenantId, user.id);
+                    if (hydratedShift) {
+                        console.log("[Init] Active shift restored:", hydratedShift.id);
+                        setActiveShift(hydratedShift);
+                    } else {
+                        setActiveShift(null);
                     }
-
-                    // 3. Set User Context
-                    handleUserSession(user);
-                } else {
-                    handleUserSession(null);
+                } catch (shiftError) {
+                    console.error("[Init] Shift hydration failed", shiftError);
+                    setActiveShift(null); // Proceed with no active shift
                 }
+
+                // 3. Set User Context
+                handleUserSession(user);
+            } else if (mounted) {
+                handleUserSession(null);
             }
         } catch (e) {
+            console.error("[Init] Critical Initialization Error", e);
+            if (mounted) handleUserSession(null);
+        } finally {
+            // CRITICAL: Ensure loading is disabled regardless of success/failure
             if (mounted) setIsLoading(false);
         }
     };
 
     init();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
         if (!mounted) return;
+        
+        // IGNORE INITIAL_SESSION: We handle initial load manually in `init()` 
+        // to ensure Shift Hydration order. This prevents race conditions.
+        if (event === 'INITIAL_SESSION') return;
+
         const user = session?.user ? await authService.getCurrentSession() : null;
+        
+        // If signing in (not just initial load), we should re-check shift
+        if (event === 'SIGNED_IN' && user) {
+             try {
+                const hydratedShift = await api.checkActiveShift(user.tenantId, user.id);
+                setActiveShift(hydratedShift || null);
+            } catch (e) {
+                console.error("Post-login shift check failed", e);
+            }
+        }
+
         handleUserSession(user);
+        setIsLoading(false); // Ensure loading is off after auth state change
     });
 
     return () => { mounted = false; subscription.unsubscribe(); };
@@ -197,7 +218,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           setReservations([]); setEmployees([]); setTimeEntries([]); setActiveShift(null);
           setView(AppView.LOGIN);
       }
-      setIsLoading(false);
   };
 
   const fetchData = async () => {
@@ -207,15 +227,12 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           setOrdersPage(0); 
           setHasMoreOrders(true);
           
-          // CRITICAL: Fetch ALL orders for today regardless of user. 
-          // Page 0 logic in orderService handles "today" filtering automatically.
           const results = await Promise.allSettled([
               api.getMenu(currentTenant.id), 
               api.getOrders(currentTenant.id, 0, 50), 
               api.getInventory(currentTenant.id),
               api.getCustomers(currentTenant.id), 
               api.getInventoryLogs(currentTenant.id, 0, 50), 
-              // Double check shift here just in case initial hydration missed a state change
               api.checkActiveShift(currentTenant.id, currentUser.id),
               api.getReservations(currentTenant.id), 
               api.getEmployees(currentTenant.id), 
@@ -251,7 +268,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     
     if (realtimeChannel.current) supabase.removeChannel(realtimeChannel.current);
     
-    // Subscribe to ALL changes for this tenant to avoid "Ghost Orders"
     const channel = supabase.channel(`room-${currentTenant.id}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'orders', filter: `tenant_id=eq.${currentTenant.id}` }, (payload) => {
             const { eventType, new: newOrder, old: oldOrder } = payload;

@@ -179,12 +179,19 @@ export const POS: React.FC = () => {
   };
 
   const handlePopupPrint = () => {
-      // Logic Check: Ensure we have an ID to print
-      if (lastPlacedOrder && lastPlacedOrder.id) {
-          const url = `/?print=order&id=${lastPlacedOrder.id}`;
-          window.open(url, 'Receipt', 'width=400,height=600,scrollbars=yes');
+      if (!lastPlacedOrder || !lastPlacedOrder.id) {
+          showToast("Error: No order available to print.", "error");
+          return;
+      }
+      
+      const url = `/?print=order&id=${lastPlacedOrder.id}`;
+      // Fix for mobile popups - try self navigation if popup blocked or just for better UX
+      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+      if (isMobile) {
+          // On mobile, opening a new tab/window often works better for PDF generation/print
+          window.open(url, '_blank');
       } else {
-          showToast("Error: Order ID is missing.", "error");
+          window.open(url, 'Receipt', 'width=400,height=600,scrollbars=yes');
       }
   };
 

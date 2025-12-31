@@ -27,47 +27,30 @@ const mapDbOrder = (o: any): Order => ({
     pointsRedeemed: o.points_redeemed
 });
 
-/**
- * Fetch orders with flexible filtering.
- * Enforces Tenant isolation.
- * Defaults to "Today" if no specific history page is requested, ensuring immediate visibility of new orders.
- */
 export const getOrders = async (
     tenantId: TenantId, 
     page: number = 0, 
     limit: number = PAGE_SIZE,
-    statusFilter?: string[] // Optional: ['pending', 'preparing'] for KDS
+    statusFilter?: string[]
 ): Promise<Order[]> => {
     const from = page * limit;
     const to = from + limit - 1;
-    
-    // Start of today (00:00:00)
-    const startOfToday = new Date().setHours(0,0,0,0);
 
     try {
+        // STRICT: Filter ONLY by tenant_id to ensure kitchen/manager visibility
         let query = supabase
             .from('orders')
             .select('*')
             .eq('tenant_id', tenantId)
             .order('timestamp', { ascending: false });
 
-        // CRITICAL: KDS Logic - If status provided, ignore date limits (show all active tickets)
         if (statusFilter && statusFilter.length > 0) {
             query = query.in('status', statusFilter);
-            // KDS usually needs more than 50 items if busy, allow limit override or higher default
+            // KDS needs more items usually
             query = query.range(from, Math.max(to, 99));
         } else {
-            // Standard List View: Default to Today's orders if on first page to ensure "Recent" visibility
-            // Otherwise apply standard pagination
-            if (page === 0) {
-                // Fetch today's orders OR the page limit, whichever covers more relevant data
-                // We use logic: (timestamp >= today) OR (order by desc limit N)
-                // Since we can't easily OR ranges in Supabase simple query, we stick to Range + Descending.
-                // This ensures the MOST RECENT orders always show up first.
-                query = query.range(from, to);
-            } else {
-                query = query.range(from, to);
-            }
+            // List View
+            query = query.range(from, to);
         }
 
         const { data, error } = await query;
@@ -89,7 +72,7 @@ export const getOrderById = async (tenantId: TenantId, orderId: string): Promise
         const { data, error } = await supabase
             .from('orders')
             .select('*')
-            .eq('tenant_id', tenantId)
+            .eq('tenant_id', tenantId) // Tenant Security Only
             .eq('id', orderId)
             .single();
 
@@ -154,8 +137,6 @@ export const createOrder = async (
     overrides?: { id?: string, timestamp?: number }
 ): Promise<Order> => {
     
-    console.log(`[OrderService] Creating Order for Tenant: ${tenantId}`);
-
     const sanitizedItems: OrderItem[] = items.map(i => ({
         ...i, 
         image: undefined, 

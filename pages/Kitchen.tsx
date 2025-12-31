@@ -57,6 +57,10 @@ export const Kitchen: React.FC = () => {
                   if (payload.eventType === 'INSERT') {
                       const newOrder = payload.new as any;
                       const mappedOrder = mapRealtimeOrder(newOrder);
+                      
+                      // KDS VISIBILITY FIX: Only show active orders
+                      if (['completed', 'cancelled', 'refunded'].includes(mappedOrder.status)) return;
+
                       setLocalOrders(prev => {
                           if (prev.some(o => o.id === mappedOrder.id)) return prev;
                           return [mappedOrder, ...prev];
@@ -74,6 +78,7 @@ export const Kitchen: React.FC = () => {
                           }
                           const exists = prev.some(o => o.id === mappedOrder.id);
                           if (exists) return prev.map(o => o.id === mappedOrder.id ? mappedOrder : o);
+                          // If it wasn't in list but now is active (e.g. from hold?), add it
                           return [mappedOrder, ...prev];
                       });
                   }

@@ -10,36 +10,40 @@ interface ReceiptTemplateProps {
 }
 
 export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, tenant, onComplete }) => {
-  const isPrinting = useRef(false);
+  // Use a unique ID for the print job to prevent reprocessing the same data
+  const printedDataId = useRef<string | null>(null);
+  const currentDataId = data ? (data.id || JSON.stringify(data)) : null;
 
   useEffect(() => {
     // CRITICAL: Guard clause to prevent rendering or printing if data is missing
     if (!data || !type || !tenant) return;
 
-    if (!isPrinting.current) {
-      isPrinting.current = true;
-      
-      // Allow DOM to settle before triggering print dialog
-      const timer = setTimeout(() => {
-        window.print();
-      }, 500);
+    // Prevent loop: If we already printed this exact data ID, do not trigger again.
+    if (printedDataId.current === currentDataId) {
+        return;
+    }
 
-      const cleanup = () => {
-        isPrinting.current = false;
+    printedDataId.current = currentDataId;
+      
+    // Allow DOM to settle before triggering print dialog
+    const timer = setTimeout(() => {
+        window.print();
+    }, 500);
+
+    const cleanup = () => {
+        // We do NOT reset printedDataId here, because we don't want to re-print the same prop.
+        // We only want to print again if the parent passes NEW data.
         onComplete();
         window.removeEventListener('afterprint', cleanup);
-      };
+    };
 
-      window.addEventListener('afterprint', cleanup);
+    window.addEventListener('afterprint', cleanup);
       
-      return () => {
+    return () => {
         clearTimeout(timer);
         window.removeEventListener('afterprint', cleanup);
-        // Reset ref on unmount to allow future prints
-        isPrinting.current = false;
-      };
-    }
-  }, [data, type, tenant, onComplete]);
+    };
+  }, [data, type, tenant, onComplete, currentDataId]);
 
   // Immediate return if no data to render to prevent crashing on undefined access
   if (!data || !type || !tenant) return null;

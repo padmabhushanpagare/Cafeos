@@ -6,33 +6,31 @@ interface ReceiptTemplateProps {
   data: Order | Shift | any | null;
   type: 'bill' | 'kot-full' | 'kot-kitchen' | 'kot-bar' | 'z-report' | 'consolidated-bill' | null;
   tenant: Tenant | null;
+  settings?: {
+      taxEnabled: boolean;
+      receiptFooter: string;
+  };
   onComplete: () => void;
 }
 
-export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, tenant, onComplete }) => {
-  // Use a unique ID for the print job to prevent reprocessing the same data
+export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, tenant, settings, onComplete }) => {
   const printedDataId = useRef<string | null>(null);
   const currentDataId = data ? (data.id || JSON.stringify(data)) : null;
 
   useEffect(() => {
-    // CRITICAL: Guard clause to prevent rendering or printing if data is missing
     if (!data || !type || !tenant) return;
 
-    // Prevent loop: If we already printed this exact data ID, do not trigger again.
     if (printedDataId.current === currentDataId) {
         return;
     }
 
     printedDataId.current = currentDataId;
       
-    // Allow DOM to settle before triggering print dialog
     const timer = setTimeout(() => {
         window.print();
     }, 500);
 
     const cleanup = () => {
-        // We do NOT reset printedDataId here, because we don't want to re-print the same prop.
-        // We only want to print again if the parent passes NEW data.
         onComplete();
         window.removeEventListener('afterprint', cleanup);
     };
@@ -45,7 +43,6 @@ export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, te
     };
   }, [data, type, tenant, onComplete, currentDataId]);
 
-  // Immediate return if no data to render to prevent crashing on undefined access
   if (!data || !type || !tenant) return null;
 
   const isKOT = type.includes('kot');
@@ -54,7 +51,7 @@ export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, te
 
   const formatCurrency = (amount: number) => `₹${(amount || 0).toFixed(0)}`;
 
-  // Z-REPORT RENDER
+  // --- Z-REPORT RENDER ---
   if (isZReport) {
     const report = data as Shift & { totalSales: number, orderCount: number, totalExpenses: number };
     return (
@@ -80,7 +77,7 @@ export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, te
             <div className="flex justify-between"><span>OPENING FLOAT</span><span>{formatCurrency(report.openingFloat)}</span></div>
             <div className="flex justify-between"><span>CASH SALES</span><span>{formatCurrency(report.cashSales)}</span></div>
             {report.totalExpenses > 0 && (
-               <div className="flex justify-between text-red-600"><span>EXPENSES</span><span>-{formatCurrency(report.totalExpenses)}</span></div>
+               <div className="flex justify-between text-black"><span>EXPENSES</span><span>-{formatCurrency(report.totalExpenses)}</span></div>
             )}
           </div>
 
@@ -110,12 +107,11 @@ export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, te
     );
   }
 
-  // ORDER / BILL RENDER
+  // --- ORDER / BILL RENDER ---
   const order = isConsolidated ? (data as Order[])[0] : (data as Order);
   
-  // Aggregate items logic
   let itemsToPrint: OrderItem[] = [];
-  let grandTotal = 0;
+  let subTotal = 0;
 
   if (isConsolidated) {
       const orders = data as Order[];
@@ -125,11 +121,12 @@ export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, te
               if (existing) existing.quantity += item.quantity;
               else itemsToPrint.push({ ...item });
           });
-          grandTotal += o.total; 
+          // Note: We recalculate raw total from items to ensure accuracy before tax
+          subTotal += o.items.reduce((s, i) => s + (i.price + (i.modifiers?.reduce((m, mod) => m + mod.price, 0) || 0)) * i.quantity, 0);
       });
-      grandTotal = Math.round(grandTotal * 1.05); 
   } else {
-      grandTotal = order.total;
+      subTotal = order.items.reduce((s, i) => s + (i.price + (i.modifiers?.reduce((m, mod) => m + mod.price, 0) || 0)) * i.quantity, 0);
+      
       if (type === 'kot-bar') itemsToPrint = order.items.filter(i => ['coffee', 'tea', 'beverage', 'pastry'].includes(i.category));
       else if (type === 'kot-kitchen') itemsToPrint = order.items.filter(i => !['coffee', 'tea', 'beverage', 'pastry'].includes(i.category));
       else itemsToPrint = order.items;
@@ -137,6 +134,19 @@ export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, te
 
   if (itemsToPrint.length === 0) return null;
 
+  // Financials
+  let taxAmount = 0;
+  if (!isKOT && settings?.taxEnabled) {
+      taxAmount = subTotal * 0.05;
+  }
+  
+  let discountAmount = 0;
+  if (order.discount) {
+      if (order.discount.type === 'percent') discountAmount = subTotal * (order.discount.value / 100);
+      else discountAmount = order.discount.value;
+  }
+
+  const grandTotal = Math.round(subTotal - discountAmount + taxAmount);
   const title = type === 'bill' || isConsolidated ? 'TAX INVOICE' : 'KITCHEN TICKET';
 
   return (
@@ -187,22 +197,38 @@ export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, te
 
         <div className="border-b border-black border-dashed my-2"></div>
 
-        {/* FOOTER */}
+        {/* FOOTER FINANCIALS */}
         {!isKOT ? (
             <>
-                {order.discount && (
-                    <div className="flex justify-between mb-1">
-                        <span>DISCOUNT</span>
-                        <span>- {order.discount.type === 'percent' ? order.discount.value + '%' : formatCurrency(order.discount.value)}</span>
+                <div className="text-right text-xs space-y-1">
+                    <div className="flex justify-between">
+                        <span>SUBTOTAL</span>
+                        <span>{formatCurrency(subTotal)}</span>
                     </div>
-                )}
-                <div className="flex justify-between text-base font-black mt-2">
-                    <span>TOTAL</span>
-                    <span>{formatCurrency(Math.round(grandTotal))}</span>
+                    
+                    {discountAmount > 0 && (
+                        <div className="flex justify-between">
+                            <span>DISCOUNT</span>
+                            <span>-{formatCurrency(discountAmount)}</span>
+                        </div>
+                    )}
+
+                    {settings?.taxEnabled && (
+                        <div className="flex justify-between">
+                            <span>CGST (2.5%) + SGST (2.5%)</span>
+                            <span>{formatCurrency(taxAmount)}</span>
+                        </div>
+                    )}
                 </div>
+
+                <div className="flex justify-between text-lg font-black mt-2 pt-2 border-t border-black border-dashed">
+                    <span>TOTAL</span>
+                    <span>{formatCurrency(grandTotal)}</span>
+                </div>
+                
                 <div className="border-b-2 border-black border-dashed my-4"></div>
-                <div className="text-center text-[10px] font-normal px-4">
-                    {localStorage.getItem('verve_receipt_footer') || 'Thank You! Visit Again.'}
+                <div className="text-center text-[10px] font-normal px-4 uppercase">
+                    {settings?.receiptFooter || 'Thank You! Visit Again.'}
                 </div>
             </>
         ) : (

@@ -30,8 +30,7 @@ export const Kitchen: React.FC = () => {
       if (!currentTenant) return;
       const fetchTickets = async () => {
           setLoading(true);
-          // Fetch pending, preparing, and ready tickets. Limit 100 to ensure board isn't empty.
-          // Note: api.getOrders has been updated to accept status filters.
+          // Fetch pending, preparing, and ready tickets.
           // @ts-ignore
           const tickets = await api.getOrders(currentTenant.id, 0, 100, ['pending', 'preparing', 'ready']);
           setLocalOrders(tickets);
@@ -44,41 +43,46 @@ export const Kitchen: React.FC = () => {
   useEffect(() => {
       if (!currentTenant) return;
 
-      const channel = supabase.channel('kds-global')
+      const channel = supabase.channel(`kds-room-${currentTenant.id}`)
           .on(
               'postgres_changes',
               {
                   event: '*', // Listen to INSERT and UPDATE
                   schema: 'public',
                   table: 'orders',
-                  filter: `tenant_id=eq.${currentTenant.id}` // TENANT VISIBILITY ONLY - No User Filter
+                  filter: `tenant_id=eq.${currentTenant.id}`
               },
               (payload) => {
                   if (payload.eventType === 'INSERT') {
                       const newOrder = payload.new as any;
                       const mappedOrder = mapRealtimeOrder(newOrder);
                       
-                      // KDS VISIBILITY FIX: Only show active orders
+                      // Filter inactive
                       if (['completed', 'cancelled', 'refunded'].includes(mappedOrder.status)) return;
 
                       setLocalOrders(prev => {
                           if (prev.some(o => o.id === mappedOrder.id)) return prev;
                           return [mappedOrder, ...prev];
                       });
+                      
                       if (!muted) playSound('ding');
                       setNewOrderAlert(`New Ticket #${mappedOrder.id.slice(0,4).toUpperCase()}`);
                       setNewlyAddedIds(prev => new Set(prev).add(mappedOrder.id));
                       setTimeout(() => setNewOrderAlert(null), 5000);
+
                   } else if (payload.eventType === 'UPDATE') {
                       const updatedOrder = payload.new as any;
                       const mappedOrder = mapRealtimeOrder(updatedOrder);
+                      
                       setLocalOrders(prev => {
+                          // Remove if completed/cancelled
                           if (['completed', 'cancelled', 'refunded'].includes(mappedOrder.status)) {
                               return prev.filter(o => o.id !== mappedOrder.id);
                           }
+                          // Update if exists
                           const exists = prev.some(o => o.id === mappedOrder.id);
                           if (exists) return prev.map(o => o.id === mappedOrder.id ? mappedOrder : o);
-                          // If it wasn't in list but now is active (e.g. from hold?), add it
+                          // Add if it wasn't there (edge case)
                           return [mappedOrder, ...prev];
                       });
                   }
@@ -215,7 +219,7 @@ export const Kitchen: React.FC = () => {
                                 </div>
                                 <div className="p-3 bg-black/5 border-t border-black/5 mt-2 rounded-b-lg">
                                     {order.status === 'ready' ? (
-                                        <button onClick={() => updateOrderStatus(order.id, 'completed')} className="w-full py-3 bg-green-600 text-white rounded-lg font-bold text-lg hover:bg-green-700 shadow-lg shadow-green-600/20 uppercase tracking-widest transition-all flex items-center justify-center gap-2"><CheckCircle size={20} /> Complete</button>
+                                        <button onClick={() => updateOrderStatus(order.id, 'completed')} className="w-full py-3 bg-green-600 text-white rounded-lg font-bold text-lg hover:bg-green-700 shadow-lg shadow-green-600/20 uppercase tracking-widest transition-all flex items-center justify-center gap-2"><CheckCircle size={20} /> Served</button>
                                     ) : (
                                         <button onClick={() => updateOrderStatus(order.id, order.status === 'pending' ? 'preparing' : 'ready')} className={`w-full py-3 rounded-lg font-bold text-lg uppercase tracking-widest transition-all ${order.status === 'pending' ? 'bg-yellow-400 hover:bg-yellow-500 text-yellow-900' : 'bg-gray-900 hover:bg-black text-white'}`}>
                                             {order.status === 'pending' ? 'Start Prep' : 'Mark Ready'}

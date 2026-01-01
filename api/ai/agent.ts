@@ -35,6 +35,7 @@ const TOOLS: FunctionDeclaration[] = [
   }
 ];
 
+// Fallback logic if thinking budget is causing issues or not needed for fast responses
 const FAST_CONFIG = { thinkingConfig: { thinkingBudget: 0 } };
 
 export default async function handler(req: Request) {
@@ -50,6 +51,7 @@ export default async function handler(req: Request) {
     }
 
     const token = authHeader.replace('Bearer ', '');
+    // Using environment variables securely on the server
     const supabase = createClient(
       process.env.VITE_SUPABASE_URL!,
       process.env.VITE_SUPABASE_ANON_KEY!
@@ -61,6 +63,7 @@ export default async function handler(req: Request) {
     }
 
     // 2. INITIALIZE GEMINI (Server-Side Key)
+    // Supports Vercel Env Vars (GOOGLE_API_KEY) or Vite Env Vars (VITE_API_KEY) as fallback
     const apiKey = process.env.GOOGLE_API_KEY || process.env.VITE_API_KEY;
     if (!apiKey) {
       return new Response(JSON.stringify({ error: 'Server Config Error: Missing AI Key' }), { status: 500 });

@@ -401,7 +401,13 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       currentUser, currentTenant, isLoading, login, signup, logout, menu, orders, inventory, customers, inventoryLogs, salesData, currentView, isDataLoading, dbConnectionStatus, activeShift, reservations, employees, timeEntries, taxEnabled, setTaxEnabled, receiptFooter, setReceiptFooter, setView, addOrder, updateOrderStatus, recallOrder, cancelOrder, refundOrder, deleteOrder, remakeOrder, addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog, addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase, loadMoreOrders, hasMoreOrders, startShift, endShift, addReservation, updateReservationStatus, selectPosTable, addEmployee, updateEmployee, deleteEmployee, performClockAction, forceOfflineMode, showToast, triggerPrint, refreshData: fetchData
     }}>
       {children}
-      <ReceiptTemplate data={printState?.data} type={printState?.type} tenant={currentTenant} onComplete={() => setPrintState(null)} />
+      <ReceiptTemplate 
+        data={printState?.data} 
+        type={printState?.type} 
+        tenant={currentTenant} 
+        settings={{ taxEnabled, receiptFooter }} // Pass dynamic settings here
+        onComplete={() => setPrintState(null)} 
+      />
       {toast && (
           <div className={`fixed bottom-6 right-6 z-[100] flex items-center gap-3 px-6 py-4 rounded-2xl shadow-2xl animate-slide-up font-bold text-white transition-all ${toast.type === 'error' ? 'bg-red-600' : toast.type === 'info' ? 'bg-blue-600' : 'bg-gray-900'}`}>
             {toast.type === 'error' ? <AlertCircle size={24} /> : toast.type === 'info' ? <Info size={24} /> : <CheckCircle2 size={24} />}

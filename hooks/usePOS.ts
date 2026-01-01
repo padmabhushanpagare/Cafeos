@@ -78,52 +78,47 @@ export const usePOS = () => {
   const calculateItemTotal = (item: OrderItem) => (item.price + (item.modifiers?.reduce((s, m) => s + m.price, 0) || 0)) * item.quantity;
   const currentTotal = useMemo(() => cart.reduce((sum, item) => sum + calculateItemTotal(item), 0), [cart]);
 
-  // --- INVENTORY LOGIC FIXED ---
-  // Aggregates usage across the ENTIRE cart to catch shared ingredient overages (e.g. Milk used in 3 diff coffees)
-  const checkStockStatus = (item: MenuItem, extraQty: number = 0) => {
+  // --- GLOBAL INVENTORY AGGREGATION ---
+  // Calculates total usage of all ingredients across the entire cart.
+  const checkStockStatus = (item: MenuItem, extraQty: number = 0, modifiers: Modifier[] = []) => {
     if (item.inStock === false) return { inStock: false, reason: "Item is 86'd" };
     
-    // If no recipe or no inventory loaded, bypass check
+    // Quick exit if no tracking needed
     if (!inventory || inventory.length === 0) return { inStock: true };
-    if (!item.recipe || item.recipe.length === 0) return { inStock: true };
+    if ((!item.recipe || item.recipe.length === 0) && modifiers.length === 0) return { inStock: true };
 
-    for (const ing of item.recipe) {
-        const invItem = inventory.find(i => i.id === ing.inventoryItemId);
-        if (!invItem) continue; // Skip if ingredient not found in tracking
+    // 1. Map Global Cart Usage
+    // Key: InventoryItemID, Value: Total Quantity Used
+    const usageMap = new Map<string, number>();
 
-        // 1. Calculate total current usage of this ingredient in the cart
-        let totalUsedInCart = 0;
-        
-        cart.forEach(cartItem => {
-            // A. Base Item Recipe
-            if (cartItem.recipe) {
-                const recipeMatch = cartItem.recipe.find(r => r.inventoryItemId === ing.inventoryItemId);
-                if (recipeMatch) {
-                    totalUsedInCart += (recipeMatch.quantity * cartItem.quantity);
-                }
-            }
-            // B. Modifiers Recipe (e.g. Extra Cheese)
-            if (cartItem.modifiers) {
-                cartItem.modifiers.forEach(mod => {
-                    if (mod.recipe) {
-                        const modMatch = mod.recipe.find(r => r.inventoryItemId === ing.inventoryItemId);
-                        if (modMatch) {
-                            totalUsedInCart += (modMatch.quantity * cartItem.quantity);
-                        }
-                    }
-                });
-            }
-        });
+    const addToUsage = (invId: string, qty: number) => {
+        const current = usageMap.get(invId) || 0;
+        usageMap.set(invId, current + qty);
+    };
 
-        // 2. Add the NEW requirement
-        const requiredForNewAction = ing.quantity * extraQty;
-        const totalProjected = totalUsedInCart + requiredForNewAction;
+    // Tally existing cart
+    cart.forEach(cartItem => {
+        cartItem.recipe?.forEach(ing => addToUsage(ing.inventoryItemId, ing.quantity * cartItem.quantity));
+        cartItem.modifiers?.forEach(mod => mod.recipe?.forEach(ing => addToUsage(ing.inventoryItemId, ing.quantity * cartItem.quantity)));
+    });
 
-        // 3. Compare with Available Stock (with slight float tolerance)
-        if (totalProjected > (invItem.quantity + 0.001)) {
+    // 2. Add Requirement for CURRENT action (The item being added/checked)
+    // Base Recipe
+    item.recipe?.forEach(ing => addToUsage(ing.inventoryItemId, ing.quantity * extraQty));
+    
+    // Active Modifiers (if provided, e.g. during customization)
+    modifiers.forEach(mod => {
+        mod.recipe?.forEach(ing => addToUsage(ing.inventoryItemId, ing.quantity * extraQty));
+    });
+
+    // 3. Compare against Inventory
+    for (const [invId, totalNeeded] of usageMap.entries()) {
+        const invItem = inventory.find(i => i.id === invId);
+        // Using slight tolerance for float math
+        if (invItem && invItem.quantity < (totalNeeded - 0.001)) {
             return { 
                 inStock: false, 
-                reason: `Low ${invItem.name}: Need ${totalProjected.toFixed(1)}${invItem.unit}, Have ${invItem.quantity.toFixed(1)}${invItem.unit}` 
+                reason: `Low ${invItem.name}: Need ${totalNeeded.toFixed(1)}${invItem.unit}, Have ${invItem.quantity.toFixed(1)}${invItem.unit}` 
             };
         }
     }
@@ -156,6 +151,10 @@ export const usePOS = () => {
 
   const confirmAddToCart = () => {
     if (customizingItem) {
+      // Check stock with modifiers included
+      const stock = checkStockStatus(customizingItem, customQuantity, selectedModifiers);
+      if (!stock.inStock) { showToast(stock.reason, 'error'); return; }
+
       const idx = cart.findIndex(item => {
           const sameId = item.id === customizingItem.id;
           const sameNotes = (item.notes || '') === (itemNote || '');
@@ -188,19 +187,16 @@ export const usePOS = () => {
       setCart(prev => {
           const newCart = [...prev];
           const item = newCart[index];
-          
           const qty = parseInt(String(newQty), 10);
           
           if (isNaN(qty) || qty <= 0) {
               return prev.filter((_, i) => i !== index);
           }
           
-          // Check stock with delta (New Total - Current Total)
-          // Because checkStockStatus adds 'extraQty' to 'currentCartUsage',
-          // we need to calculate how much *more* we are adding.
+          // Logic: Calculate difference. If adding more, check stock.
           if (qty > item.quantity) {
               const delta = qty - item.quantity;
-              const stock = checkStockStatus(item, delta);
+              const stock = checkStockStatus(item, delta, item.modifiers || []);
               if (!stock.inStock) {
                   showToast(stock.reason, 'error');
                   return prev;

@@ -15,7 +15,7 @@ export const Login: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
-  const [workspaceName, setWorkspaceName] = useState(''); // Kept for UI but not passed to simple signup yet
+  const [workspaceName, setWorkspaceName] = useState(''); 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,12 +40,12 @@ export const Login: React.FC = () => {
                 name
             });
             
-            // Check for unverified session (typical for 'Confirm Email' enabled)
+            // Check for pending verification (User exists, Session is null)
             if (data?.user && !data?.session) {
                 setVerificationSent(true);
                 setSuccessMsg(""); 
             } else {
-                // Fallback for when email confirmation is off or auto-login happened
+                // Auto-login or standard flow if verification is off
                 setIsLoginMode(true);
                 setSuccessMsg("Account created! Please log in.");
                 setPassword('');
@@ -76,7 +76,7 @@ export const Login: React.FC = () => {
                   <div className="w-20 h-20 bg-indigo-50 rounded-full flex items-center justify-center mx-auto mb-6 border border-indigo-100">
                       <Mail size={32} className="text-indigo-600" />
                   </div>
-                  <h2 className="text-2xl font-black text-gray-900 mb-2">Verify your account</h2>
+                  <h2 className="text-2xl font-black text-gray-900 mb-2">Check your inbox</h2>
                   <p className="text-gray-500 mb-8 leading-relaxed text-sm font-medium">
                       We have sent a verification link to <span className="font-bold text-gray-900">{email}</span>. Please click the link to activate your account.
                   </p>
@@ -95,7 +95,7 @@ export const Login: React.FC = () => {
     <div className="min-h-[100dvh] bg-[#0a0a0a] flex items-center justify-center lg:p-4 font-sans text-gray-100">
       <div className="w-full max-w-6xl lg:h-[800px] min-h-[100dvh] lg:min-h-0 bg-black lg:rounded-[40px] shadow-2xl overflow-hidden flex flex-col lg:flex-row relative border border-white/10">
         
-        {/* LEFT PANEL - BRANDING (Hidden on Mobile) */}
+        {/* LEFT PANEL - BRANDING */}
         <div className="w-1/2 relative hidden lg:flex flex-col justify-between p-16 overflow-hidden bg-black">
             {/* Ambient Background */}
             <div className="absolute top-0 left-0 w-full h-full bg-gradient-to-br from-indigo-900/40 via-black to-purple-900/20 z-0"></div>

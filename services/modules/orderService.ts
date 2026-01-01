@@ -159,10 +159,9 @@ export const createOrder = async (
         };
     }
 
+    // STRICT MODE: Use RPC for atomic inventory deduction.
+    // If RPC fails, we throw an error. No direct insert fallback.
     try {
-        // Use RPC if available for atomic inventory deduction
-        // CRITICAL FIX: DO NOT FALLBACK TO DIRECT INSERT.
-        // Direct inserts bypass inventory logic and are a security risk.
         const { data, error } = await supabase.rpc('place_order', {
             p_org_id: tenantId, 
             p_user_id: user?.id || null, 

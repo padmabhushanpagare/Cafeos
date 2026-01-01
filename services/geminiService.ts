@@ -16,6 +16,8 @@ async function callAgent(action: string, payload: any) {
     const { data: { session } } = await supabase.auth.getSession();
     const token = session?.access_token;
     
+    // We allow non-authenticated calls in demo mode if the backend supports it, 
+    // but typically we require auth for rate limiting.
     if (!token) throw new Error("Unauthorized: Login required for AI features");
 
     const response = await fetch(AGENT_ENDPOINT, {

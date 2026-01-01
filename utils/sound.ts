@@ -1,6 +1,7 @@
 
 let audioCtx: AudioContext | null = null;
 
+// Lazy-load Audio Context to respect browser autoplay policies
 export const initAudio = () => {
     if (!audioCtx) {
         audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -12,15 +13,20 @@ export const initAudio = () => {
 export const unlockAudio = () => {
     const ctx = initAudio();
     if (ctx.state === 'suspended') {
-        ctx.resume();
+        ctx.resume().catch(e => console.warn("Audio unlock failed:", e));
     }
 };
 
 export const playSound = (type: 'beep' | 'ding') => {
     try {
         const ctx = initAudio();
-        // If suspended, we can't play until user interaction resumes it
-        if (ctx.state === 'suspended') return;
+        
+        // Safety check: if context is still suspended (no user interaction yet), don't error out
+        if (ctx.state === 'suspended') {
+            // Attempt auto-resume (works in some browsers if triggered by code flow initiated by UI)
+            ctx.resume().catch(() => {}); 
+            return;
+        }
 
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();

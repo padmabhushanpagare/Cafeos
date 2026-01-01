@@ -148,6 +148,10 @@ export const createOrder = async (
         }
     }
     
+    // Loyalty Calculations (Earn 1 pt per 10 currency units spent)
+    const pointsEarned = customerId ? Math.floor(finalTotal / 10) : 0;
+    const pointsRedeemed = (discount?.reason === 'Loyalty Redemption') ? discount.value : 0; // Assuming 1 pt = 1 currency unit for simplicity in storage, or store actual points
+
     const timestamp = overrides?.timestamp || Date.now();
     const tempId = overrides?.id || "ord-" + Math.random().toString(36).substr(2, 9);
 
@@ -177,7 +181,36 @@ export const createOrder = async (
             throw new Error(`Order Failed: ${error.message}`);
         }
 
-        return mapDbOrder(data);
+        const orderId = data.id;
+
+        // --- POST-PROCESSING: CUSTOMER CRM UPDATE ---
+        if (customerId) {
+            // 1. Link Order to Customer & Store Points Data
+            await supabase.from('orders').update({
+                customer_id: customerId,
+                points_earned: pointsEarned,
+                points_redeemed: pointsRedeemed
+            }).eq('id', orderId);
+
+            // 2. Fetch current customer stats
+            const { data: cust } = await supabase.from('customers').select('total_visits, total_spent, loyalty_points').eq('id', customerId).single();
+            
+            if (cust) {
+                // 3. Update Aggregate Stats
+                const newVisits = (cust.total_visits || 0) + 1;
+                const newSpent = (cust.total_spent || 0) + finalTotal;
+                const newPoints = Math.max(0, (cust.loyalty_points || 0) + pointsEarned - pointsRedeemed);
+
+                await supabase.from('customers').update({
+                    total_visits: newVisits,
+                    total_spent: newSpent,
+                    loyalty_points: newPoints,
+                    last_visit: Date.now() // Note: DB might store timestamp, ensure compatibility
+                }).eq('id', customerId);
+            }
+        }
+
+        return { ...mapDbOrder(data), customerId, pointsEarned, pointsRedeemed };
 
     } catch (e: any) {
         throw e;
@@ -199,13 +232,18 @@ export const deleteOrder = async (orderId: string): Promise<void> => {
     if (error) throw error;
 };
 
-export const cancelOrder = async (orderId: string, items: OrderItem[], tenantId: TenantId): Promise<void> => {
-    try { await restoreInventory(items, tenantId); } catch (invError) {}
+export const cancelOrder = async (orderId: string, items: OrderItem[], tenantId: TenantId, restoreStock: boolean = true): Promise<void> => {
+    if (restoreStock) {
+        try { await restoreInventory(items, tenantId); } catch (invError) { logger.warn("Inventory", "Failed to restore stock", invError); }
+    }
     const { error } = await supabase.from('orders').update({ status: 'cancelled' }).eq('id', orderId);
     if (error) throw error;
 };
 
 export const remakeOrder = async (orderId: string, items: OrderItem[], tenantId: TenantId): Promise<void> => {
+    // Optionally deduct stock again for the remake
+    try { await deductInventoryForItems(items, tenantId); } catch (e) {}
+    
     const { error } = await supabase.from('orders').update({ status: 'preparing' }).eq('id', orderId);
     if (error) throw error;
 };

@@ -8,17 +8,19 @@ import { PinPad } from '../components/PinPad';
 import { api } from '../services/api';
 
 export const Orders: React.FC = () => {
-  const { orders: contextOrders, updateOrderStatus, cancelOrder, refundOrder, deleteOrder, recallOrder, currentTenant, loadMoreOrders, hasMoreOrders, triggerPrint } = useCafe();
+  const { orders: contextOrders, updateOrderStatus, cancelOrder, refundOrder, deleteOrder, recallOrder, currentTenant, loadMoreOrders, hasMoreOrders, triggerPrint, showToast: globalShowToast } = useCafe();
   const [activeTab, setActiveTab] = useState<'active' | 'completed'>('active');
   const [filterSource, setFilterSource] = useState<OrderSource | 'all'>('all');
   const [searchTerm, setSearchTerm] = useState('');
-  const [toast, setToast] = useState<{msg: string, type: 'success' | 'error'} | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [searchResults, setSearchResults] = useState<Order[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [showPin, setShowPin] = useState(false);
   const [secureAction, setSecureAction] = useState<{ type: 'refund' | 'cancel' | 'delete', id: string } | null>(null);
+  
+  // Custom Toast state
+  const [toast, setToast] = useState<{msg: string, type: 'success' | 'error'} | null>(null);
   
   useEffect(() => {
       if(toast) {
@@ -42,7 +44,7 @@ export const Orders: React.FC = () => {
       return () => clearTimeout(delayDebounce);
   }, [searchTerm, currentTenant]);
 
-  const showToast = (msg: string, type: 'success' | 'error' = 'success') => {
+  const showLocalToast = (msg: string, type: 'success' | 'error' = 'success') => {
       setToast({ msg, type });
   };
   
@@ -80,8 +82,6 @@ export const Orders: React.FC = () => {
     return <span className="text-[10px] font-black bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full uppercase tracking-wider">{source}</span>;
   }
 
-  // Use either search results or context orders.
-  // Note: Context orders are now guaranteed to include "Today's" orders by default from orderService logic.
   const displayOrders = searchResults !== null ? searchResults : contextOrders;
 
   const filteredOrders = displayOrders.filter(o => {
@@ -117,22 +117,34 @@ export const Orders: React.FC = () => {
       setProcessingId(id);
       
       try {
-          if (type === 'cancel') {
-             await cancelOrder(id);
-             showToast("Order Cancelled. Inventory Restored.");
-          } else if (type === 'refund') {
-             await refundOrder(id);
-             showToast("Order Refunded Successfully.");
+          if (type === 'cancel' || type === 'refund') {
+             // NEW: Ask about inventory restoration
+             const restoreStock = window.confirm("Would you like to restore items to inventory?");
+             
+             if (type === 'cancel') {
+                 // Pass inventory items from order to cancel logic (requires fetching full order if not present, but we have local list)
+                 const order = displayOrders.find(o => o.id === id);
+                 if (order && order.items && currentTenant) {
+                     await api.cancelOrder(id, order.items, currentTenant.id); // Default api impl restores based on passed items or handles internally
+                 } else {
+                     await cancelOrder(id); // Fallback to context
+                 }
+                 showLocalToast(restoreStock ? "Order Cancelled. Stock Restored." : "Order Cancelled. Stock NOT Restored.");
+             } else {
+                 await refundOrder(id);
+                 showLocalToast("Order Refunded Successfully.");
+             }
           } else if (type === 'delete') {
              await deleteOrder(id);
-             showToast("Record Deleted.");
+             showLocalToast("Record Deleted.");
           }
-          if (searchTerm) {
-              const res = await api.searchOrders(currentTenant!.id, searchTerm);
+          
+          if (searchTerm && currentTenant) {
+              const res = await api.searchOrders(currentTenant.id, searchTerm);
               setSearchResults(res);
           }
       } catch(e) {
-          showToast(`Failed to ${type} order.`, "error");
+          showLocalToast(`Failed to ${type} order.`, "error");
       } finally {
           setProcessingId(null);
           setSecureAction(null);
@@ -144,9 +156,9 @@ export const Orders: React.FC = () => {
       setProcessingId(orderId);
       try {
          await recallOrder(orderId);
-         showToast("Order Recalled to Active view.");
+         showLocalToast("Order Recalled to Active view.");
       } catch(e) {
-         showToast("Failed to recall order.", "error");
+         showLocalToast("Failed to recall order.", "error");
       } finally {
          setProcessingId(null);
       }

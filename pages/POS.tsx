@@ -2,12 +2,13 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { usePOS } from '../hooks/usePOS.ts';
 import { Modifier, PaymentMethod, OrderSource, ModifierGroup, ModifierOption } from '../types.ts';
-import { ShoppingCart, Plus, Minus, X, ChevronRight, Check, Printer, Search, Mic, MicOff, Edit3, AlertTriangle, Coffee, UtensilsCrossed, CreditCard, Banknote, Smartphone, Sparkles, User, ArrowRight, ArrowUp, LayoutGrid, Bike, ShoppingBag, Wand2, UserPlus, History, ChevronUp, Command, Loader2, Crown, CheckCircle2, Ticket, Percent, ToggleLeft, ToggleRight, Pizza, Sandwich, IceCream, Cigarette, Beer, Flame, Snowflake, Ban, MapPin, Globe, Heart, Lock, PenTool } from 'lucide-react';
+import { ShoppingCart, Plus, Minus, X, ChevronRight, Check, Printer, Search, Mic, MicOff, Edit3, AlertTriangle, Coffee, UtensilsCrossed, CreditCard, Banknote, Smartphone, Sparkles, User, ArrowRight, ArrowUp, LayoutGrid, Bike, ShoppingBag, Wand2, UserPlus, History, ChevronUp, Command, Loader2, Crown, CheckCircle2, Ticket, Percent, ToggleLeft, ToggleRight, Pizza, Sandwich, IceCream, Cigarette, Beer, Flame, Snowflake, Ban, MapPin, Globe, Heart, Lock, PenTool, Gift } from 'lucide-react';
 import { processNaturalLanguageOrder } from '../services/geminiService.ts';
 import { playSound } from '../utils/sound.ts';
 import { ShiftManager } from '../components/ShiftManager.tsx';
 import { useCafe } from '../context/CafeContext.tsx';
 import { VoiceInput } from '../components/common/VoiceInput.tsx';
+import { PinPad } from '../components/PinPad.tsx';
 
 const LEGACY_MODIFIERS: Record<string, Modifier[]> = {
     'coffee': [{ name: 'Oat Milk', price: 50, category: 'milk' }, { name: 'Less Sugar', price: 0, category: 'option' }],
@@ -55,13 +56,16 @@ export const POS: React.FC = () => {
   const [showShiftModal, setShowShiftModal] = useState(false);
   const [availableTables, setAvailableTables] = useState<string[]>([]);
   const [showTableSelector, setShowTableSelector] = useState(false);
-  const [discountInput, setDiscountInput] = useState('');
-  const [showDiscountInput, setShowDiscountInput] = useState(false);
   
-  // Custom Item State
+  // Custom Item & Discount State
   const [showCustomItemModal, setShowCustomItemModal] = useState(false);
   const [customItemName, setCustomItemName] = useState('');
   const [customItemPrice, setCustomItemPrice] = useState('');
+  
+  const [showDiscountModal, setShowDiscountModal] = useState(false);
+  const [showPinForDiscount, setShowPinForDiscount] = useState(false);
+  const [pendingDiscount, setPendingDiscount] = useState<{type: 'percent'|'fixed', value: number, reason: string} | null>(null);
+  const [discountForm, setDiscountForm] = useState({ type: 'percent', value: '', reason: 'Promo' });
 
   useEffect(() => {
       if (currentTenant) {
@@ -144,9 +148,41 @@ export const POS: React.FC = () => {
       setSelectedModifiers(item.modifiers || []); setEditingCartIndex(idx);
   };
   
-  const applyDiscount = () => {
-      const val = parseFloat(discountInput);
-      if (!isNaN(val) && val > 0) { setDiscount({ type: 'percent', value: val }); setShowDiscountInput(false); setDiscountInput(''); }
+  const handleApplyDiscount = (bypassPin = false) => {
+      const val = parseFloat(discountForm.value);
+      if (isNaN(val) || val <= 0) return;
+      
+      const disc = { type: discountForm.type as 'percent' | 'fixed', value: val, reason: discountForm.reason };
+      
+      // Security Check: >10% or >₹500 needs PIN
+      const needsPin = (disc.type === 'percent' && val > 10) || (disc.type === 'fixed' && val > 500);
+      
+      if (needsPin && !bypassPin) {
+          setPendingDiscount(disc);
+          setShowPinForDiscount(true);
+      } else {
+          setDiscount(disc);
+          setShowDiscountModal(false);
+          setPendingDiscount(null);
+          setDiscountForm({ type: 'percent', value: '', reason: 'Promo' });
+      }
+  };
+
+  const handleLoyaltyRedeem = () => {
+      const customer = customers.find(c => c.id === selectedCustomer);
+      if (!customer) return;
+      
+      // 1 Point = 1 Rupee Logic
+      const maxRedeemable = Math.min(customer.loyaltyPoints, currentTotal);
+      
+      if (maxRedeemable <= 0) {
+          showToast("No redeemable points available.", "error");
+          return;
+      }
+      
+      // Use "fixed" discount type for loyalty
+      setDiscount({ type: 'fixed', value: maxRedeemable, reason: 'Loyalty Redemption' });
+      showToast(`Redeemed ${maxRedeemable} points!`);
   };
 
   const handleCheckoutClick = (e: React.MouseEvent) => {
@@ -185,10 +221,8 @@ export const POS: React.FC = () => {
       }
       
       const url = `/?print=order&id=${lastPlacedOrder.id}`;
-      // Fix for mobile popups - try self navigation if popup blocked or just for better UX
       const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
       if (isMobile) {
-          // On mobile, opening a new tab/window often works better for PDF generation/print
           window.open(url, '_blank');
       } else {
           window.open(url, 'Receipt', 'width=400,height=600,scrollbars=yes');
@@ -207,9 +241,12 @@ export const POS: React.FC = () => {
   const isPayDisabled = isSubmitting || (paymentMethod === 'cash' && changeDue < 0);
   const payButtonLabel = isSubmitting ? <Loader2 size={24} className="animate-spin" /> : (paymentMethod === 'cash' && changeDue < 0) ? `Enter Amount (Short ₹${Math.abs(changeDue)})` : <><span>Pay ₹{finalTotal}</span><ArrowRight size={20} /></>;
 
+  const activeCustomerObj = customers.find(c => c.id === selectedCustomer);
+
   return (
     <div className="flex h-screen bg-gray-50/50 overflow-hidden relative font-sans">
       {showShiftModal && <ShiftManager onClose={() => setShowShiftModal(false)} />}
+      <PinPad isOpen={showPinForDiscount} onClose={() => setShowPinForDiscount(false)} onSuccess={() => { handleApplyDiscount(true); setShowPinForDiscount(false); }} title="Manager Authorization" description="High Value Discount" />
       
       {/* CUSTOM ITEM MODAL */}
       {showCustomItemModal && (
@@ -230,6 +267,42 @@ export const POS: React.FC = () => {
                       </div>
                       <button type="submit" className="w-full py-3 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition-colors">Add to Cart</button>
                   </form>
+              </div>
+          </div>
+      )}
+
+      {/* DISCOUNT MODAL */}
+      {showDiscountModal && (
+          <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden animate-in zoom-in-95">
+                  <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                      <h3 className="font-bold text-lg text-gray-900 flex items-center gap-2"><Percent size={20} /> Apply Discount</h3>
+                      <button onClick={() => setShowDiscountModal(false)} className="p-1 hover:bg-gray-200 rounded-full"><X size={20} /></button>
+                  </div>
+                  <div className="p-6 space-y-4">
+                      <div className="flex bg-gray-100 p-1 rounded-lg">
+                          <button onClick={() => setDiscountForm({...discountForm, type: 'percent'})} className={`flex-1 py-2 text-xs font-bold rounded-md transition-all ${discountForm.type === 'percent' ? 'bg-white shadow text-indigo-600' : 'text-gray-500'}`}>Percentage (%)</button>
+                          <button onClick={() => setDiscountForm({...discountForm, type: 'fixed'})} className={`flex-1 py-2 text-xs font-bold rounded-md transition-all ${discountForm.type === 'fixed' ? 'bg-white shadow text-indigo-600' : 'text-gray-500'}`}>Fixed Amount (₹)</button>
+                      </div>
+                      
+                      <div>
+                          <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Value</label>
+                          <input type="number" autoFocus className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 font-bold text-lg" placeholder="0" value={discountForm.value} onChange={e => setDiscountForm({...discountForm, value: e.target.value})} />
+                      </div>
+
+                      <div>
+                          <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Reason</label>
+                          <select className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" value={discountForm.reason} onChange={e => setDiscountForm({...discountForm, reason: e.target.value})}>
+                              <option value="Promo">Promotion / Offer</option>
+                              <option value="Staff">Staff Meal</option>
+                              <option value="Spillage">Spillage / Waste</option>
+                              <option value="Loyalty">Manual Loyalty</option>
+                              <option value="Other">Other</option>
+                          </select>
+                      </div>
+
+                      <button onClick={() => handleApplyDiscount()} className="w-full py-3 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 transition-colors">Apply</button>
+                  </div>
               </div>
           </div>
       )}
@@ -257,7 +330,6 @@ export const POS: React.FC = () => {
                     <button onClick={() => { setOrderType('delivery'); setSelectedTable(''); setOrderSource('direct'); }} className={`flex-1 py-2 text-xs font-bold rounded-md transition-all ${orderType === 'delivery' ? 'bg-white shadow-sm text-orange-700' : 'text-gray-500'}`}>Delivery</button>
                 </div>
                 
-                {/* DELIVERY SOURCE SELECTOR */}
                 {orderType === 'delivery' && (
                     <div className="grid grid-cols-4 gap-2 animate-fade-in">
                         <button onClick={() => setOrderSource('direct')} className={`py-2 px-1 rounded-lg border text-[10px] font-bold uppercase transition-all ${orderSource === 'direct' ? 'bg-gray-100 border-gray-300 text-gray-700' : 'border-gray-100 text-gray-400 hover:border-gray-200'}`}>Direct</button>
@@ -300,10 +372,26 @@ export const POS: React.FC = () => {
                 ))}
             </div>
             <div className="p-6 bg-gray-50 border-t border-gray-200 space-y-4 mt-auto">
+                <div className="flex justify-between items-center">
+                    <span className="text-gray-500 font-bold">Subtotal</span>
+                    <span className="text-lg font-bold">₹{currentTotal}</span>
+                </div>
+                {discount && (
+                    <div className="flex justify-between items-center text-green-600">
+                        <span className="font-bold text-sm flex items-center gap-1"><Ticket size={14} /> Discount ({discount.reason})</span>
+                        <span className="font-bold">-₹{discount.type === 'percent' ? Math.round(currentTotal * discount.value / 100) : discount.value}</span>
+                    </div>
+                )}
                 <div className="flex justify-between text-xl font-black text-gray-900 pt-2 border-t border-gray-200"><span>Total</span><span>₹{finalTotal}</span></div>
-                <button type="button" onClick={handleCheckoutClick} disabled={cart.length === 0 || isSubmitting} className={`w-full py-4 rounded-xl font-black text-white shadow-lg text-lg flex items-center justify-center gap-3 transition-all ${cart.length === 0 || isSubmitting ? 'bg-gray-300' : (activeShift ? theme.bg : 'bg-gray-900')}`}>
-                    {isSubmitting ? <Loader2 className="animate-spin" size={24} /> : !activeShift ? <><Lock size={20} /> Open Register To Sell</> : <>Checkout <ChevronRight size={20} /></>}
-                </button>
+                
+                <div className="grid grid-cols-2 gap-3">
+                    <button onClick={() => setShowDiscountModal(true)} className="py-2.5 bg-white border border-gray-300 rounded-xl text-xs font-bold text-gray-700 hover:bg-gray-50 flex items-center justify-center gap-1">
+                        <Percent size={14} /> {discount ? 'Edit Discount' : 'Add Discount'}
+                    </button>
+                    <button type="button" onClick={handleCheckoutClick} disabled={cart.length === 0 || isSubmitting} className={`py-2.5 rounded-xl font-black text-white shadow-md text-sm flex items-center justify-center gap-2 transition-all ${cart.length === 0 || isSubmitting ? 'bg-gray-300' : (activeShift ? theme.bg : 'bg-gray-900')}`}>
+                        {isSubmitting ? <Loader2 className="animate-spin" size={16} /> : !activeShift ? <Lock size={14} /> : <>Checkout <ChevronRight size={14} /></>}
+                    </button>
+                </div>
             </div>
       </div>
       <div className="flex-1 mr-0 md:mr-96 p-6 h-full overflow-y-auto pb-32">
@@ -539,16 +627,25 @@ export const POS: React.FC = () => {
                         </div>
                     )}
 
-                    <div className="flex justify-between items-center mb-6 pt-6 border-t border-gray-100">
-                        <button onClick={() => setShowDiscountInput(!showDiscountInput)} className="text-sm font-bold text-indigo-600 hover:underline flex items-center gap-1">
-                            <Percent size={14} /> {discount ? `Remove Discount (${discount.value}%)` : 'Add Discount'}
-                        </button>
-                        {showDiscountInput && (
-                            <div className="flex gap-2 animate-fade-in">
-                                <input className="w-20 p-2 border border-gray-200 rounded-lg text-sm" placeholder="%" value={discountInput} onChange={e => setDiscountInput(e.target.value)} />
-                                <button onClick={applyDiscount} className="bg-indigo-600 text-white px-3 py-2 rounded-lg text-xs font-bold">Apply</button>
+                    {activeCustomerObj && (
+                        <div className="flex items-center justify-between p-4 bg-purple-50 rounded-xl border border-purple-100 mb-6">
+                            <div className="flex items-center gap-3">
+                                <div className="p-2 bg-purple-100 rounded-lg text-purple-700"><Gift size={18} /></div>
+                                <div>
+                                    <p className="text-xs font-bold text-purple-900 uppercase tracking-wide">Loyalty Balance</p>
+                                    <p className="text-lg font-black text-purple-700">{activeCustomerObj.loyaltyPoints} Pts</p>
+                                </div>
                             </div>
-                        )}
+                            <button onClick={handleLoyaltyRedeem} disabled={activeCustomerObj.loyaltyPoints <= 0} className="px-4 py-2 bg-white text-purple-700 font-bold rounded-lg text-xs shadow-sm hover:bg-purple-50 disabled:opacity-50">
+                                Redeem
+                            </button>
+                        </div>
+                    )}
+
+                    <div className="flex justify-between items-center mb-6 pt-6 border-t border-gray-100">
+                        <button onClick={() => { setShowPaymentModal(false); setShowDiscountModal(true); }} className="text-sm font-bold text-indigo-600 hover:underline flex items-center gap-1">
+                            <Percent size={14} /> {discount ? `Edit Discount (${discount.value}${discount.type === 'percent' ? '%' : '₹'})` : 'Add Discount'}
+                        </button>
                     </div>
 
                     <button 

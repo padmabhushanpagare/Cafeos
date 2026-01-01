@@ -52,7 +52,7 @@ export const usePOS = () => {
   const [showTableModal, setShowTableModal] = useState(false);
   const [tenderedAmount, setTenderedAmount] = useState<number>(0);
   const [changeDue, setChangeDue] = useState<number>(0);
-  const [discount, setDiscount] = useState<{ type: 'percent' | 'fixed', value: number } | undefined>(undefined);
+  const [discount, setDiscount] = useState<{ type: 'percent' | 'fixed', value: number, reason?: string } | undefined>(undefined);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
@@ -79,42 +79,29 @@ export const usePOS = () => {
   const currentTotal = useMemo(() => cart.reduce((sum, item) => sum + calculateItemTotal(item), 0), [cart]);
 
   // --- GLOBAL INVENTORY AGGREGATION ---
-  // Calculates total usage of all ingredients across the entire cart.
   const checkStockStatus = (item: MenuItem, extraQty: number = 0, modifiers: Modifier[] = []) => {
     if (item.inStock === false) return { inStock: false, reason: "Item is 86'd" };
-    
-    // Quick exit if no tracking needed
     if (!inventory || inventory.length === 0) return { inStock: true };
     if ((!item.recipe || item.recipe.length === 0) && modifiers.length === 0) return { inStock: true };
 
-    // 1. Map Global Cart Usage
-    // Key: InventoryItemID, Value: Total Quantity Used
     const usageMap = new Map<string, number>();
-
     const addToUsage = (invId: string, qty: number) => {
         const current = usageMap.get(invId) || 0;
         usageMap.set(invId, current + qty);
     };
 
-    // Tally existing cart
     cart.forEach(cartItem => {
         cartItem.recipe?.forEach(ing => addToUsage(ing.inventoryItemId, ing.quantity * cartItem.quantity));
         cartItem.modifiers?.forEach(mod => mod.recipe?.forEach(ing => addToUsage(ing.inventoryItemId, ing.quantity * cartItem.quantity)));
     });
 
-    // 2. Add Requirement for CURRENT action (The item being added/checked)
-    // Base Recipe
     item.recipe?.forEach(ing => addToUsage(ing.inventoryItemId, ing.quantity * extraQty));
-    
-    // Active Modifiers (if provided, e.g. during customization)
     modifiers.forEach(mod => {
         mod.recipe?.forEach(ing => addToUsage(ing.inventoryItemId, ing.quantity * extraQty));
     });
 
-    // 3. Compare against Inventory
     for (const [invId, totalNeeded] of usageMap.entries()) {
         const invItem = inventory.find(i => i.id === invId);
-        // Using slight tolerance for float math
         if (invItem && invItem.quantity < (totalNeeded - 0.001)) {
             return { 
                 inStock: false, 
@@ -151,7 +138,6 @@ export const usePOS = () => {
 
   const confirmAddToCart = () => {
     if (customizingItem) {
-      // Check stock with modifiers included
       const stock = checkStockStatus(customizingItem, customQuantity, selectedModifiers);
       if (!stock.inStock) { showToast(stock.reason, 'error'); return; }
 
@@ -162,7 +148,6 @@ export const usePOS = () => {
           return sameId && sameNotes && sameModifiers;
       });
       if (idx > -1 && editingCartIndex !== idx) {
-          // Merge with existing item if essentially same, but prevent self-merge
           setCart(prev => {
               const newCart = [...prev];
               newCart[idx] = { ...newCart[idx], quantity: newCart[idx].quantity + customQuantity };
@@ -189,11 +174,8 @@ export const usePOS = () => {
           const item = newCart[index];
           const qty = parseInt(String(newQty), 10);
           
-          if (isNaN(qty) || qty <= 0) {
-              return prev.filter((_, i) => i !== index);
-          }
+          if (isNaN(qty) || qty <= 0) return prev.filter((_, i) => i !== index);
           
-          // Logic: Calculate difference. If adding more, check stock.
           if (qty > item.quantity) {
               const delta = qty - item.quantity;
               const stock = checkStockStatus(item, delta, item.modifiers || []);
@@ -210,8 +192,14 @@ export const usePOS = () => {
 
   const initiateCheckout = () => {
       if(cart.length === 0) return;
-      let total = Math.round(currentTotal * (taxEnabled ? 1.05 : 1));
-      setIsSubmitting(false); setTenderedAmount(0); setChangeDue(-total); setShowPaymentModal(true);
+      // Pre-calculate discount if loyalty is active logic (optional)
+      let total = currentTotal;
+      if (discount) {
+          total = discount.type === 'percent' ? total * (1 - discount.value/100) : Math.max(0, total - discount.value);
+      }
+      let final = Math.round(total * (taxEnabled ? 1.05 : 1));
+      
+      setIsSubmitting(false); setTenderedAmount(0); setChangeDue(-final); setShowPaymentModal(true);
   };
 
   const finalizeCheckout = async () => {

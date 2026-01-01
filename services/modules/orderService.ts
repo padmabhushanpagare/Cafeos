@@ -121,6 +121,7 @@ export const createOrder = async (
     tendered?: number, 
     change?: number, 
     discount?: any,
+    shiftId?: string, 
     overrides?: { id?: string, timestamp?: number }
 ): Promise<Order> => {
     
@@ -152,15 +153,13 @@ export const createOrder = async (
 
     if (!navigator.onLine && !overrides) {
         offlineSync.addToQueue('create_order', {
-            id: tempId, tenantId, items: sanitizedItems, customerName, paymentMethod, orderType, tableId, customerId, orderSource, tendered, change, discount, timestamp
+            id: tempId, tenantId, items: sanitizedItems, customerName, paymentMethod, orderType, tableId, customerId, orderSource, tendered, change, discount, shiftId, timestamp
         });
         return {
             id: tempId, tenantId, userId: user?.id, items: sanitizedItems, total: finalTotal, status: 'pending', timestamp, customerName, customerId, paymentMethod, orderType, orderSource, tableId, discount, tenderedAmount: tendered, change
         };
     }
 
-    // STRICT MODE: Use RPC for atomic inventory deduction.
-    // If RPC fails, we throw an error. No direct insert fallback.
     try {
         const { data, error } = await supabase.rpc('place_order', {
             p_org_id: tenantId, 
@@ -169,7 +168,8 @@ export const createOrder = async (
             p_items: sanitizedItems, 
             p_total: finalTotal,
             p_payment_method: paymentMethod,
-            p_order_source: orderSource || 'direct'
+            p_order_source: orderSource || 'direct',
+            p_shift_id: shiftId || null
         });
 
         if (error) {

@@ -27,8 +27,8 @@ export const api = {
   getOrderById: OrderService.getOrderById,
   searchOrders: OrderService.searchOrders,
   getCustomerOrders: OrderService.getCustomerOrders,
-  createOrder: async (tenantId: TenantId, items: MenuItem[], customerName: string, paymentMethod: PaymentMethod, orderType: OrderType, tableId?: string, customerId?: string, orderSource?: OrderSource, tendered?: number, change?: number, discount?: any, overrides?: any): Promise<Order> => {
-      return OrderService.createOrder(tenantId, items, customerName, paymentMethod, orderType, tableId, customerId, orderSource, tendered, change, discount, overrides);
+  createOrder: async (tenantId: TenantId, items: MenuItem[], customerName: string, paymentMethod: PaymentMethod, orderType: OrderType, tableId?: string, customerId?: string, orderSource?: OrderSource, tendered?: number, change?: number, discount?: any, shiftId?: string, overrides?: any): Promise<Order> => {
+      return OrderService.createOrder(tenantId, items, customerName, paymentMethod, orderType, tableId, customerId, orderSource, tendered, change, discount, shiftId, overrides);
   },
   updateOrderStatus: OrderService.updateOrderStatus,
   refundOrder: OrderService.refundOrder,
@@ -58,7 +58,7 @@ export const api = {
 
   // Shifts
   getActiveShift: ShiftService.getActiveShift,
-  checkActiveShift: ShiftService.checkActiveShift, // NEW EXPORT
+  checkActiveShift: ShiftService.checkActiveShift,
   startShift: ShiftService.startShift,
   endShift: ShiftService.endShift,
   getShiftStats: ShiftService.getShiftStats,

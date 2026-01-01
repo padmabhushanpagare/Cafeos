@@ -1,4 +1,3 @@
-
 import { logger } from '../utils/logger.ts';
 import { api } from './api.ts';
 
@@ -63,6 +62,7 @@ export const offlineSync = {
                         action.payload.tendered,
                         action.payload.change,
                         action.payload.discount,
+                        action.payload.shiftId,
                         { id: action.payload.id, timestamp: action.payload.timestamp }
                     );
                     logger.success("SYNC", "Order synced successfully", action.payload.id);

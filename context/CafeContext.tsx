@@ -343,7 +343,20 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     const tempOrder: Order = { id: tempId, tenantId: currentTenant.id, userId: currentUser?.id, items: items.map(i => ({...i, quantity: (i as any).quantity || 1})), total: items.reduce((sum, i) => sum + i.price * ((i as any).quantity || 1), 0), status: 'pending', timestamp: Date.now(), customerName, customerId, paymentMethod, orderType, orderSource: orderSource || 'direct', tableId, discount };
     setOrders(prev => [tempOrder, ...prev]);
     try {
-        const createdOrder = await api.createOrder(currentTenant.id, items, customerName, paymentMethod, orderType, tableId, customerId, orderSource, tendered, change, discount);
+        const createdOrder = await api.createOrder(
+            currentTenant.id, 
+            items, 
+            customerName, 
+            paymentMethod, 
+            orderType, 
+            tableId, 
+            customerId, 
+            orderSource, 
+            tendered, 
+            change, 
+            discount,
+            activeShift?.id // PASSING SHIFT ID
+        );
         setOrders(prev => { const exists = prev.some(o => o.id === createdOrder.id); if (exists) return prev.filter(o => o.id !== tempId); return prev.map(o => o.id === tempId ? createdOrder : o); });
         return createdOrder;
     } catch (e: any) { 

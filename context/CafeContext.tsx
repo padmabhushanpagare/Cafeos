@@ -6,8 +6,9 @@ import { api } from '../services/api.ts';
 import { supabase, isConfigured } from '../services/supabase.ts';
 import { Cache } from '../utils/cache.ts';
 import { RealtimeChannel } from '@supabase/supabase-js';
-import { CheckCircle2, AlertCircle, Info } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Info, WifiOff } from 'lucide-react';
 import { ReceiptTemplate } from '../components/ReceiptTemplate.tsx';
+import { offlineSync } from '../services/offlineSync.ts';
 
 interface CafeContextType {
   currentUser: User | null;
@@ -36,6 +37,9 @@ interface CafeContextType {
   currentView: AppView;
   isDataLoading: boolean;
   dbConnectionStatus: 'connected' | 'disconnected' | 'checking';
+  isOffline: boolean;
+  usbPrinter: USBDevice | null;
+  setUsbPrinter: (device: USBDevice | null) => void;
   setView: (view: AppView) => void;
   addOrder: (items: MenuItem[], customerName: string, paymentMethod: PaymentMethod, orderType: OrderType, tableId?: string, customerId?: string, tendered?: number, change?: number, orderSource?: OrderSource, discount?: { type: 'percent' | 'fixed', value: number }) => Promise<Order | null>;
   updateOrderStatus: (orderId: string, status: Order['status']) => void;
@@ -91,6 +95,9 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [hasMoreOrders, setHasMoreOrders] = useState(true);
   const [isDataLoading, setIsDataLoading] = useState(false);
   const [dbConnectionStatus, setDbConnectionStatus] = useState<'connected' | 'disconnected' | 'checking'>('checking');
+  const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const [usbPrinter, setUsbPrinter] = useState<USBDevice | null>(null);
+  
   const realtimeChannel = useRef<RealtimeChannel | null>(null);
   const [currentView, setView] = useState<AppView>(() => (localStorage.getItem('verve_last_view') as AppView) || AppView.LOGIN);
 
@@ -105,8 +112,37 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => setToast({ message, type });
   const triggerPrint = (data: any, type: any) => setPrintState({ data, type });
 
+  // --- NETWORK STATUS & SYNC ---
+  useEffect(() => {
+      const handleOnline = () => {
+          setIsOffline(false);
+          showToast("Back Online. Syncing...", 'info');
+          offlineSync.processQueue().then(() => {
+              if (offlineSync.getQueue().length === 0) showToast("All offline data synced!", 'success');
+          });
+      };
+      const handleOffline = () => {
+          setIsOffline(true);
+          showToast("You are offline. Orders will be saved locally.", 'info');
+      };
+
+      window.addEventListener('online', handleOnline);
+      window.addEventListener('offline', handleOffline);
+      
+      // Initial Sync Check
+      if (navigator.onLine) {
+          offlineSync.processQueue();
+      }
+
+      return () => {
+          window.removeEventListener('online', handleOnline);
+          window.removeEventListener('offline', handleOffline);
+      };
+  }, []);
+
   const checkConnection = async () => {
       if (!isConfigured()) { setDbConnectionStatus('disconnected'); return; }
+      if (!navigator.onLine) { setDbConnectionStatus('disconnected'); return; }
       try {
           const { error } = await supabase.from('menu_items').select('count').limit(1).single();
           setDbConnectionStatus(error ? 'disconnected' : 'connected');
@@ -116,8 +152,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   useEffect(() => {
       checkConnection();
       const interval = setInterval(checkConnection, 30000);
-      window.addEventListener('online', checkConnection);
-      return () => { clearInterval(interval); window.removeEventListener('online', checkConnection); };
+      return () => clearInterval(interval);
   }, []);
 
   // --- STABILIZED INITIALIZATION LOGIC ---
@@ -168,7 +203,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             if (!emp) {
                 console.error("[Init] No employee record found after retries. User has no workspace access.");
                 setIsLoading(false);
-                // Optionally could logout here if state is invalid, but let's just stop loading.
                 return;
             }
 
@@ -360,6 +394,11 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         setOrders(prev => { const exists = prev.some(o => o.id === createdOrder.id); if (exists) return prev.filter(o => o.id !== tempId); return prev.map(o => o.id === tempId ? createdOrder : o); });
         return createdOrder;
     } catch (e: any) { 
+        // If offline queue handled it, we keep the temp order but warn user if it was a real error
+        if (!navigator.onLine) {
+             showToast("Offline Mode: Order saved locally. Will sync when online.", "info");
+             return tempOrder;
+        }
         setOrders(prev => prev.filter(o => o.id !== tempId)); 
         showToast(`Failed: ${e.message}`, 'error');
         return null;
@@ -398,7 +437,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   return (
     <CafeContext.Provider value={{
-      currentUser, currentTenant, isLoading, login, signup, logout, menu, orders, inventory, customers, inventoryLogs, salesData, currentView, isDataLoading, dbConnectionStatus, activeShift, reservations, employees, timeEntries, taxEnabled, setTaxEnabled, receiptFooter, setReceiptFooter, setView, addOrder, updateOrderStatus, recallOrder, cancelOrder, refundOrder, deleteOrder, remakeOrder, addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog, addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase, loadMoreOrders, hasMoreOrders, startShift, endShift, addReservation, updateReservationStatus, selectPosTable, addEmployee, updateEmployee, deleteEmployee, performClockAction, forceOfflineMode, showToast, triggerPrint, refreshData: fetchData
+      currentUser, currentTenant, isLoading, login, signup, logout, menu, orders, inventory, customers, inventoryLogs, salesData, currentView, isDataLoading, dbConnectionStatus, activeShift, reservations, employees, timeEntries, taxEnabled, setTaxEnabled, receiptFooter, setReceiptFooter, isOffline, usbPrinter, setUsbPrinter, setView, addOrder, updateOrderStatus, recallOrder, cancelOrder, refundOrder, deleteOrder, remakeOrder, addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog, addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase, loadMoreOrders, hasMoreOrders, startShift, endShift, addReservation, updateReservationStatus, selectPosTable, addEmployee, updateEmployee, deleteEmployee, performClockAction, forceOfflineMode, showToast, triggerPrint, refreshData: fetchData
     }}>
       {children}
       <ReceiptTemplate 
@@ -408,6 +447,12 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         settings={{ taxEnabled, receiptFooter }} // Pass dynamic settings here
         onComplete={() => setPrintState(null)} 
       />
+      {/* Offline Toast */}
+      {isOffline && (
+          <div className="fixed bottom-24 right-6 z-[99] bg-gray-800 text-gray-300 px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 shadow-lg border border-gray-700 animate-pulse">
+              <WifiOff size={14} /> Offline Mode
+          </div>
+      )}
       {toast && (
           <div className={`fixed bottom-6 right-6 z-[100] flex items-center gap-3 px-6 py-4 rounded-2xl shadow-2xl animate-slide-up font-bold text-white transition-all ${toast.type === 'error' ? 'bg-red-600' : toast.type === 'info' ? 'bg-blue-600' : 'bg-gray-900'}`}>
             {toast.type === 'error' ? <AlertCircle size={24} /> : toast.type === 'info' ? <Info size={24} /> : <CheckCircle2 size={24} />}

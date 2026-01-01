@@ -1,13 +1,73 @@
 
 import { Order, OrderItem, Tenant, Shift } from '../types';
+import { ESC, buildReceipt, encodeText, ThermalPrinter } from './thermalPrinter';
 
 export type PrintType = 'bill' | 'kot-full' | 'kot-kitchen' | 'kot-bar' | 'z-report' | 'consolidated-bill';
 
 const formatCurrency = (amount: number) => `₹${(amount || 0).toFixed(0)}`;
 
-// Helper to get custom footer from local storage to avoid prop drilling everywhere
 const getCustomFooter = () => localStorage.getItem('verve_receipt_footer') || 'Thank You! Visit Again.';
 
+// --- HARDWARE PRINTING LOGIC ---
+const printViaHardware = async (data: Order | Shift | any, type: PrintType, tenant: Tenant, device: USBDevice) => {
+    try {
+        const printer = new ThermalPrinter(device);
+        await printer.connect();
+
+        const cmds: (Uint8Array | number[])[] = [
+            ESC.INIT,
+            ESC.ALIGN_CENTER,
+            ESC.TEXT_BIG,
+            encodeText((tenant.name || 'CAFE').toUpperCase() + '\n'),
+            ESC.TEXT_NORMAL,
+            encodeText('--------------------------------\n')
+        ];
+
+        // Basic Text Generation (Simplified for RAW printing compared to HTML)
+        if (type === 'z-report') {
+            cmds.push(encodeText('Z-REPORT\n'));
+            cmds.push(encodeText(`Total Sales: ${formatCurrency(data.totalSales)}\n`));
+            cmds.push(encodeText(`Cash Sales: ${formatCurrency(data.cashSales)}\n`));
+        } else {
+            // Receipt / KOT
+            const order = Array.isArray(data) ? data[0] : data as Order;
+            const title = type.includes('kot') ? 'KOT' : 'INVOICE';
+            cmds.push(encodeText(`${title} #${order.id.slice(0,4).toUpperCase()}\n`));
+            cmds.push(ESC.ALIGN_LEFT);
+            
+            order.items.forEach((item: any) => {
+               cmds.push(encodeText(`${item.quantity} x ${item.name}  ${formatCurrency(item.price * item.quantity)}\n`));
+               if (item.modifiers) {
+                   item.modifiers.forEach((m: any) => cmds.push(encodeText(`  + ${m.name}\n`)));
+               }
+            });
+            
+            if (!type.includes('kot')) {
+                cmds.push(ESC.ALIGN_RIGHT);
+                cmds.push(encodeText('--------------------------------\n'));
+                cmds.push(ESC.TEXT_BOLD);
+                cmds.push(encodeText(`TOTAL: ${formatCurrency(order.total)}\n`));
+                cmds.push(ESC.TEXT_NORMAL);
+                cmds.push(ESC.ALIGN_CENTER);
+                cmds.push(encodeText(`\n${getCustomFooter()}\n`));
+            }
+        }
+
+        cmds.push(ESC.LF);
+        cmds.push(ESC.LF);
+        cmds.push(ESC.LF);
+        cmds.push(ESC.CUT);
+
+        const payload = buildReceipt(cmds);
+        await printer.print(payload);
+        // await printer.disconnect(); // Keep open or close depending on preference
+    } catch (e) {
+        console.error("Hardware Print Failed:", e);
+        alert("Printer Error: " + (e as Error).message);
+    }
+};
+
+// --- HTML GENERATION (Fallback) ---
 const generateReceiptHTML = (data: Order | Order[] | any, type: PrintType, tenant: Tenant | null) => {
     const isKOT = type.includes('kot');
     const isZReport = type === 'z-report';
@@ -87,7 +147,6 @@ const generateReceiptHTML = (data: Order | Order[] | any, type: PrintType, tenan
 
     // Standard Receipts
     const order = isConsolidated ? (data as Order[])[0] : (data as Order);
-    const date = new Date().toLocaleString('en-IN');
     
     // Item aggregation logic
     let itemsToPrint: OrderItem[] = [];
@@ -176,22 +235,29 @@ const generateReceiptHTML = (data: Order | Order[] | any, type: PrintType, tenan
     </body></html>`;
 };
 
-export const printReceipt = (data: Order | Order[] | any, type: PrintType, tenant: Tenant | null) => {
+// --- PUBLIC PRINT FUNCTION ---
+export const printReceipt = async (data: Order | Order[] | any, type: PrintType, tenant: Tenant | null, hardwareDevice?: USBDevice | null) => {
+    // 1. Try Hardware Print
+    if (hardwareDevice) {
+        try {
+            await printViaHardware(data, type, tenant!, hardwareDevice);
+            return; // Success
+        } catch (e) {
+            console.warn("Falling back to browser print due to hardware error");
+        }
+    }
+
+    // 2. Browser Print Fallback
     const html = generateReceiptHTML(data, type, tenant);
     if (!html) return;
 
-    // Open a minimalist popup for printing
     const printWindow = window.open('', '_blank', 'width=400,height=600,toolbar=0,location=0,menubar=0');
     if (printWindow) {
         printWindow.document.write(html);
         printWindow.document.close();
         printWindow.focus();
-        
-        // Auto-print after small delay for rendering
         setTimeout(() => {
             printWindow.print();
-            // Optional: Close after print. Some users prefer to keep it open to verify.
-            // printWindow.close(); 
         }, 500);
     } else {
         alert("Popups are blocked. Please allow popups for this site to print receipts.");

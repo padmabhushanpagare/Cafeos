@@ -3,12 +3,12 @@ import React, { useState, useEffect } from 'react';
 import { useCafe } from '../context/CafeContext';
 import { api } from '../services/api';
 import { PageLayout } from '../components/PageLayout';
-import { Printer, Server, CloudUpload, Loader2, Download, ToggleLeft, ToggleRight, Percent, Receipt, Database, CheckCircle2, XCircle, AlertTriangle, PlayCircle } from 'lucide-react';
+import { Printer, Server, CloudUpload, Loader2, Download, ToggleLeft, ToggleRight, Percent, Receipt, Database, CheckCircle2, XCircle, AlertTriangle, PlayCircle, Usb, Plus } from 'lucide-react';
 import { PinPad } from '../components/PinPad';
 import { supabase } from '../services/supabase';
 
 export const Settings: React.FC = () => {
-  const { currentTenant, seedDatabase, dbConnectionStatus, menu, inventory, customers, orders, taxEnabled, setTaxEnabled, receiptFooter, setReceiptFooter } = useCafe();
+  const { currentTenant, seedDatabase, dbConnectionStatus, menu, inventory, customers, orders, taxEnabled, setTaxEnabled, receiptFooter, setReceiptFooter, usbPrinter, setUsbPrinter } = useCafe();
   const [seeding, setSeeding] = useState(false);
   const [seedSuccess, setSeedSuccess] = useState<boolean | null>(null);
   const [seedError, setSeedError] = useState('');
@@ -22,7 +22,7 @@ export const Settings: React.FC = () => {
   const [showPin, setShowPin] = useState(false);
   const [pendingAction, setPendingAction] = useState<{ fn: () => void } | null>(null);
   
-  // Persistent Printer State
+  // Persistent Printer IP (Network Fallback)
   const [printerIp, setPrinterIp] = useState(() => localStorage.getItem('verve_printer_ip') || '');
 
   useEffect(() => {
@@ -67,6 +67,18 @@ export const Settings: React.FC = () => {
       } catch(e) { alert("Export failed."); } finally { setExporting(false); }
   }
 
+  const handleConnectPrinter = async () => {
+      try {
+          const device = await navigator.usb.requestDevice({ filters: [] }); // Empty filters to see all devices, or specific VendorID
+          if (device) {
+              setUsbPrinter(device);
+          }
+      } catch (e) {
+          console.error(e);
+          alert("Could not connect to USB device. Ensure you are on HTTPS and using Chrome.");
+      }
+  };
+
   const runDiagnostics = async () => {
       setRunningDiag(true);
       const results: Record<string, boolean> = {};
@@ -83,14 +95,11 @@ export const Settings: React.FC = () => {
           results['Table: Inventory'] = !t3;
 
           // Check RPC
-          // We call it with null params just to see if it exists (it might error on logic, but not "function not found")
           const { error: rpc1 } = await supabase.rpc('place_order', { 
               p_org_id: 'test', p_user_id: null, p_table_number: 't1', 
               p_items: [], p_total: 0, p_payment_method: 'cash', p_order_source: 'test' 
           });
           
-          // 42883 is undefined_function. If code is different (e.g. 22P02 invalid input syntax), the function exists.
-          // If error is null, function exists.
           results['Function: place_order'] = !(rpc1 && rpc1.code === '42883');
 
       } catch (e) {
@@ -120,6 +129,40 @@ export const Settings: React.FC = () => {
                   </div>
               </div>
 
+              {/* Printer Stations */}
+              <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+                  <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><Printer size={20} /> Hardware Printer</h3>
+                  
+                  {/* WebUSB Section */}
+                  <div className="mb-6 bg-gray-50 p-4 rounded-xl border border-gray-100">
+                      <div className="flex justify-between items-center mb-2">
+                          <span className="text-sm font-bold text-gray-700 flex items-center gap-2"><Usb size={16} /> USB Thermal Printer</span>
+                          {usbPrinter ? (
+                              <span className="text-xs font-bold text-green-600 flex items-center gap-1"><CheckCircle2 size={12}/> Connected</span>
+                          ) : (
+                              <span className="text-xs font-bold text-gray-400">Not Connected</span>
+                          )}
+                      </div>
+                      <p className="text-xs text-gray-500 mb-3">Connect a compatible ESC/POS thermal printer via USB for instant raw printing.</p>
+                      {usbPrinter ? (
+                          <div className="flex justify-between items-center bg-white p-3 rounded-lg border border-gray-200">
+                              <span className="text-sm font-mono font-bold text-gray-800">{usbPrinter.productName || 'Unknown Device'}</span>
+                              <button onClick={() => setUsbPrinter(null)} className="text-red-600 text-xs font-bold hover:underline">Disconnect</button>
+                          </div>
+                      ) : (
+                          <button onClick={handleConnectPrinter} className="px-4 py-2 bg-gray-900 text-white rounded-lg text-xs font-bold hover:bg-black transition-colors flex items-center gap-2">
+                              <Plus size={14} /> Pair New Device
+                          </button>
+                      )}
+                  </div>
+
+                  <div>
+                      <label className="block text-xs font-bold text-gray-500 mb-2 uppercase tracking-wider">Network Printer IP (Fallback)</label>
+                      <input type="text" placeholder="192.168.1.100" value={printerIp} onChange={(e) => setPrinterIp(e.target.value)} className="w-full max-w-sm p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-mono" />
+                      <p className="text-[10px] text-gray-400 mt-2 italic">Leave blank to use standard browser printing.</p>
+                  </div>
+              </div>
+
               {/* Database Diagnostics */}
               <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
                   <div className="flex justify-between items-start mb-4">
@@ -140,12 +183,6 @@ export const Settings: React.FC = () => {
                                   {passed ? <CheckCircle2 size={16} className="text-green-600" /> : <XCircle size={16} className="text-red-600" />}
                               </div>
                           ))}
-                          {!Object.values(diagResults).every(Boolean) && (
-                              <div className="col-span-2 mt-2 p-3 bg-orange-50 border border-orange-100 rounded-xl flex gap-3 text-orange-800 text-xs items-start">
-                                  <AlertTriangle size={16} className="shrink-0 mt-0.5" />
-                                  <p>Some checks failed. Please copy the SQL Schema from the documentation and run it in your Supabase SQL Editor.</p>
-                              </div>
-                          )}
                       </div>
                   )}
               </div>
@@ -174,16 +211,6 @@ export const Settings: React.FC = () => {
                             className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 text-sm" 
                           />
                       </div>
-                  </div>
-              </div>
-
-              {/* Printer Stations */}
-              <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
-                  <h3 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2"><Printer size={20} /> Printer Setup</h3>
-                  <div>
-                      <label className="block text-xs font-bold text-gray-500 mb-2 uppercase tracking-wider">Thermal Receipt Printer IP</label>
-                      <input type="text" placeholder="192.168.1.100" value={printerIp} onChange={(e) => setPrinterIp(e.target.value)} className="w-full max-w-sm p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 text-sm font-mono" />
-                      <p className="text-[10px] text-gray-400 mt-2 italic">Leave blank to use standard browser printing.</p>
                   </div>
               </div>
           </div>

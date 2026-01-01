@@ -9,6 +9,20 @@ import { initMonitoring } from './services/monitoring.ts';
 // Initialize monitoring if configured
 initMonitoring();
 
+// PWA Service Worker Registration
+if ('serviceWorker' in navigator && import.meta.env.MODE === 'production') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/serviceWorker.js').then(
+      (registration) => {
+        console.log('[PWA] ServiceWorker registration successful with scope: ', registration.scope);
+      },
+      (err) => {
+        console.log('[PWA] ServiceWorker registration failed: ', err);
+      }
+    );
+  });
+}
+
 const rootElement = document.getElementById('root');
 if (!rootElement) {
   throw new Error("Could not find root element to mount to");

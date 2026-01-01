@@ -1,7 +1,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
-import { FileText, LayoutGrid, ShoppingBag, Bike, List, ChefHat, Coffee, Monitor, Volume2, VolumeX, AlertCircle, Clock, CheckCircle } from 'lucide-react';
+import { FileText, LayoutGrid, ShoppingBag, Bike, List, ChefHat, Coffee, Monitor, Volume2, VolumeX, AlertCircle, Clock, CheckCircle, QrCode } from 'lucide-react';
 import { playSound } from '../utils/sound.ts';
 import { supabase } from '../services/supabase.ts';
 import { api } from '../services/api.ts';
@@ -121,15 +121,20 @@ export const Kitchen: React.FC = () => {
       return grouped;
   }, [activeOrders, station]);
 
-  const getUrgencyStyles = (timestamp: number, status: string) => {
-    if (status !== 'pending') return 'border-gray-200 bg-white';
-    const elapsed = (now - timestamp) / 60000;
+  const getUrgencyStyles = (order: Order) => {
+    // QR Order Highlight
+    if (order.orderSource === 'qr') return 'border-blue-500 border-2 bg-blue-50/30';
+
+    // Time-based urgency
+    if (order.status !== 'pending') return 'border-gray-200 bg-white';
+    const elapsed = (now - order.timestamp) / 60000;
     if (elapsed > 15) return 'border-red-500 border-2 bg-red-50/30';
     if (elapsed > 8) return 'border-yellow-400 border-2 bg-yellow-50/30';
     return 'border-gray-200 bg-white';
   };
 
   const getOrderTypeBadge = (order: any) => {
+      if (order.orderSource === 'qr') return <div className="flex items-center gap-1 bg-blue-600 text-white px-2 py-1 rounded text-xs font-bold uppercase"><QrCode size={12} /> Table {order.tableId}</div>;
       if (order.orderType === 'dine-in') return <div className="flex items-center gap-1 bg-gray-900 text-white px-2 py-1 rounded text-xs font-bold uppercase"><LayoutGrid size={12} /> {order.tableId || 'Table'}</div>;
       if (order.orderType === 'takeaway') return <div className="flex items-center gap-1 bg-blue-100 text-blue-700 px-2 py-1 rounded text-xs font-bold uppercase"><ShoppingBag size={12} /> Takeaway</div>;
       if (order.orderType === 'delivery') return <div className="flex items-center gap-1 bg-orange-100 text-orange-700 px-2 py-1 rounded text-xs font-bold uppercase"><Bike size={12} /> Delivery</div>;
@@ -180,7 +185,7 @@ export const Kitchen: React.FC = () => {
                         if (relevantItems.length === 0) return null;
                         
                         return (
-                            <div key={order.id} className={`shadow-sm border rounded-t-lg flex flex-col h-full relative group transition-all duration-500 ${getUrgencyStyles(order.timestamp, order.status)}`} style={{ paddingBottom: '24px' }}>
+                            <div key={order.id} className={`shadow-sm border rounded-t-lg flex flex-col h-full relative group transition-all duration-500 ${getUrgencyStyles(order)}`} style={{ paddingBottom: '24px' }}>
                                 {isNew && (
                                     <span className="absolute -top-3 -right-3 bg-red-600 text-white text-[10px] font-black px-3 py-1 rounded-full shadow-lg z-10 animate-pulse border-2 border-white uppercase tracking-wider">
                                         New Ticket

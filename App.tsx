@@ -17,6 +17,7 @@ import { Staff } from './pages/Staff.tsx';
 import { Reservations } from './pages/Reservations.tsx';
 import { Reports } from './pages/Reports.tsx';
 import { PrintOrder } from './pages/PrintOrder.tsx';
+import { TableMenu } from './pages/public/TableMenu.tsx';
 import { AppView } from './types.ts';
 import { Loader2 } from 'lucide-react';
 import { unlockAudio } from './utils/sound.ts';
@@ -77,10 +78,21 @@ const MainContent: React.FC = () => {
     }
   }, []);
 
-  // --- PRINT MODE INTERCEPTION ---
+  // --- ROUTE INTERCEPTION ---
+  const path = window.location.pathname;
   const params = new URLSearchParams(window.location.search);
   const printMode = params.get('print') === 'order';
   const printOrderId = params.get('id');
+
+  // Public Menu Route: /menu/tenantId/tableId
+  if (path.startsWith('/menu/')) {
+      const parts = path.split('/');
+      const tenantId = parts[2];
+      const tableId = parts[3];
+      if (tenantId && tableId) {
+          return <TableMenu tenantId={tenantId} tableId={tableId} />;
+      }
+  }
 
   if (isLoading) {
       return <LoadingScreen status={printMode ? "Loading Receipt..." : loadingStatus} />;
@@ -98,51 +110,37 @@ const MainContent: React.FC = () => {
 
   const renderView = () => {
     // RBAC: Defined allowed roles for specific views
-    const ALL_STAFF = ['owner', 'manager', 'staff', 'counter', 'kitchen'] as const;
     const FRONT_OF_HOUSE = ['owner', 'manager', 'staff', 'counter'] as const;
-    const BACK_OF_HOUSE = ['owner', 'manager', 'kitchen', 'staff', 'counter'] as const; // Kitchen accessible by staff too usually
+    const BACK_OF_HOUSE = ['owner', 'manager', 'kitchen', 'staff', 'counter'] as const; 
     const MANAGEMENT = ['owner', 'manager'] as const;
 
     switch (currentView) {
       case AppView.POS: 
         return <ProtectedRoute allowedRoles={[...FRONT_OF_HOUSE]}><POS /></ProtectedRoute>;
-      
       case AppView.TABLES: 
         return <ProtectedRoute allowedRoles={[...FRONT_OF_HOUSE]}><Tables /></ProtectedRoute>;
-      
       case AppView.ORDERS: 
         return <ProtectedRoute allowedRoles={[...FRONT_OF_HOUSE]}><Orders /></ProtectedRoute>;
-      
       case AppView.KITCHEN: 
         return <ProtectedRoute allowedRoles={[...BACK_OF_HOUSE]}><Kitchen /></ProtectedRoute>;
-      
       case AppView.MENU: 
         return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><MenuManager /></ProtectedRoute>;
-      
       case AppView.DASHBOARD: 
         return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><Dashboard /></ProtectedRoute>;
-      
       case AppView.AI_ASSISTANT: 
         return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><AIAssistant /></ProtectedRoute>;
-      
       case AppView.INVENTORY: 
         return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><Inventory /></ProtectedRoute>;
-      
       case AppView.CUSTOMERS: 
         return <ProtectedRoute allowedRoles={[...FRONT_OF_HOUSE]}><Customers /></ProtectedRoute>;
-      
       case AppView.STAFF: 
         return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><Staff /></ProtectedRoute>;
-      
       case AppView.SETTINGS: 
         return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><Settings /></ProtectedRoute>;
-      
       case 'RESERVATIONS' as AppView:
         return <ProtectedRoute allowedRoles={[...FRONT_OF_HOUSE]}><Reservations /></ProtectedRoute>;
-
       case 'REPORTS' as AppView:
         return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><Reports /></ProtectedRoute>;
-
       default: return <POS />;
     }
   };

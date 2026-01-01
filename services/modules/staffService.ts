@@ -1,3 +1,4 @@
+
 import { Employee, TimeEntry, TenantId } from '../../types';
 import { supabase } from '../supabase';
 import { logger } from '../../utils/logger';

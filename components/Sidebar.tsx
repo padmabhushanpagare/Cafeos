@@ -174,12 +174,12 @@ export const Sidebar: React.FC = () => {
 
       <div className="p-4 border-t border-white/5 bg-black/20">
         {(!isOnline || pendingSyncCount > 0) && (
-            <div className={`mb-3 px-3 py-2 rounded-lg flex items-center justify-between text-xs font-bold ${isOnline ? 'bg-yellow-500/20 text-yellow-400 border border-yellow-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'}`}>
+            <div className={`mb-3 px-3 py-2 rounded-lg flex items-center justify-center lg:justify-between text-xs font-bold ${isOnline ? 'bg-yellow-500/20 text-yellow-400 border border-yellow-500/30' : 'bg-red-500/20 text-red-400 border border-red-500/30'}`}>
                 <div className="flex items-center gap-2">
                     {isOnline ? <UploadCloud size={14} className="animate-pulse"/> : <WifiOff size={14} />}
-                    <span className="block md:hidden lg:inline">{isOnline ? 'Syncing...' : 'Offline'}</span>
+                    <span className="hidden lg:inline">{isOnline ? 'Syncing...' : 'Offline'}</span>
                 </div>
-                {pendingSyncCount > 0 && <span className="md:hidden lg:inline">{pendingSyncCount} Saved</span>}
+                {pendingSyncCount > 0 && <span className="hidden lg:inline">{pendingSyncCount} Saved</span>}
             </div>
         )}
 

@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { Coffee, LayoutDashboard, UtensilsCrossed, ChefHat, Sparkles, LogOut, Package, Users, Settings, ClipboardList, Cloud, Lock, Unlock, LayoutGrid, UserCircle, DollarSign, WifiOff, UploadCloud, Menu, X, Download, Loader2 } from 'lucide-react';
+import { Coffee, LayoutDashboard, UtensilsCrossed, ChefHat, Sparkles, LogOut, Package, Users, Settings, ClipboardList, Cloud, Lock, Unlock, LayoutGrid, UserCircle, DollarSign, WifiOff, UploadCloud, Menu, X, Download, Loader2, Calendar, Moon, Sun, FileBarChart } from 'lucide-react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { AppView, UserRole } from '../types.ts';
 import { ShiftManager } from './ShiftManager.tsx';
@@ -9,7 +9,7 @@ import { offlineSync } from '../services/offlineSync.ts';
 import { useUserRole } from '../hooks/useUserRole.ts';
 
 export const Sidebar: React.FC = () => {
-  const { currentView, setView, logout, currentUser, currentTenant, dbConnectionStatus, activeShift } = useCafe();
+  const { currentView, setView, logout, currentUser, currentTenant, dbConnectionStatus, activeShift, darkMode, toggleDarkMode } = useCafe();
   const userRole = useUserRole();
   const [showShiftManager, setShowShiftManager] = useState(false);
   const [showExpenseModal, setShowExpenseModal] = useState(false);
@@ -80,43 +80,45 @@ export const Sidebar: React.FC = () => {
         items.push({ view: AppView.ORDERS, label: 'Orders', icon: ClipboardList });
     }
     
-    // Kitchen (Everyone can see kitchen view generally, or just kitchen staff/management)
+    // Kitchen
     if (isManagement || role === 'kitchen' || isFrontHouse) {
         items.push({ view: AppView.KITCHEN, label: 'KDS', icon: ChefHat });
     }
 
-    // Management (Front House)
+    // Front of House
     if (isFrontHouse) {
         items.push({ view: AppView.CUSTOMERS, label: 'People', icon: Users });
-        items.push({ view: AppView.TABLES, label: 'Tables', icon: LayoutGrid });
+        items.push({ view: AppView.TABLES, label: 'Floor Plan', icon: LayoutGrid });
+        items.push({ view: 'RESERVATIONS' as AppView, label: 'Reservations', icon: Calendar });
     }
 
-    // Admin / Back Office (Strictly Owner/Manager)
+    // Admin
     if (isManagement) {
-        items.push({ view: AppView.DASHBOARD, label: 'Stats', icon: LayoutDashboard });
+        items.push({ view: AppView.DASHBOARD, label: 'Dashboard', icon: LayoutDashboard });
+        items.push({ view: 'REPORTS' as AppView, label: 'Reports', icon: FileBarChart });
         items.push({ view: AppView.MENU, label: 'Menu', icon: UtensilsCrossed });
         items.push({ view: AppView.INVENTORY, label: 'Stock', icon: Package });
         items.push({ view: AppView.STAFF, label: 'Staff', icon: UserCircle });
-        items.push({ view: AppView.AI_ASSISTANT, label: 'AI', icon: Sparkles });
-        items.push({ view: AppView.SETTINGS, label: 'Config', icon: Settings });
+        items.push({ view: AppView.AI_ASSISTANT, label: 'AI Manager', icon: Sparkles });
+        items.push({ view: AppView.SETTINGS, label: 'Settings', icon: Settings });
     }
     return items;
   };
 
   const navItems = getNavItems(userRole);
   const isEmerald = currentTenant.themeColor === 'emerald';
-  const sidebarBg = isEmerald ? 'bg-slate-900' : 'bg-zinc-900'; 
+  const sidebarBg = isEmerald ? 'bg-slate-900 dark:bg-slate-950' : 'bg-zinc-900 dark:bg-black'; 
   const activeClass = isEmerald 
     ? 'bg-emerald-500/10 text-emerald-400 border-r-2 border-emerald-400' 
     : 'bg-orange-500/10 text-orange-400 border-r-2 border-orange-400';
   const logoColor = isEmerald ? 'text-emerald-400' : 'text-orange-400';
 
   const roleStyles: Record<string, { bg: string, text: string }> = {
-      owner: { bg: 'bg-blue-100', text: 'text-blue-600' },
-      manager: { bg: 'bg-purple-100', text: 'text-purple-600' },
-      counter: { bg: 'bg-orange-100', text: 'text-orange-600' },
-      staff: { bg: 'bg-orange-100', text: 'text-orange-600' },
-      kitchen: { bg: 'bg-red-100', text: 'text-red-600' }
+      owner: { bg: 'bg-blue-100 dark:bg-blue-900', text: 'text-blue-600 dark:text-blue-300' },
+      manager: { bg: 'bg-purple-100 dark:bg-purple-900', text: 'text-purple-600 dark:text-purple-300' },
+      counter: { bg: 'bg-orange-100 dark:bg-orange-900', text: 'text-orange-600 dark:text-orange-300' },
+      staff: { bg: 'bg-orange-100 dark:bg-orange-900', text: 'text-orange-600 dark:text-orange-300' },
+      kitchen: { bg: 'bg-red-100 dark:bg-red-900', text: 'text-red-600 dark:text-red-300' }
   };
   const roleStyle = roleStyles[userRole] || roleStyles.counter;
 
@@ -125,7 +127,7 @@ export const Sidebar: React.FC = () => {
     {/* MOBILE TOGGLE BUTTON */}
     <button 
         onClick={() => setIsMobileOpen(!isMobileOpen)}
-        className="md:hidden fixed top-4 left-4 z-50 p-2 bg-gray-900 text-white rounded-lg shadow-lg hover:bg-black transition-colors"
+        className="md:hidden fixed top-4 left-4 z-50 p-2 bg-gray-900 dark:bg-gray-800 text-white rounded-lg shadow-lg hover:bg-black transition-colors"
     >
         {isMobileOpen ? <X size={20} /> : <Menu size={20} />}
     </button>
@@ -223,14 +225,23 @@ export const Sidebar: React.FC = () => {
             )}
         </div>
 
-        <div className="flex items-center gap-3 mb-4 px-2">
-            <div className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shadow-lg flex-shrink-0 ${roleStyle.bg} ${roleStyle.text} border border-white/10`}>
-                {currentUser.name.charAt(0)}
+        <div className="flex items-center justify-between gap-3 mb-4 px-2">
+            <div className="flex items-center gap-3">
+                <div className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shadow-lg flex-shrink-0 ${roleStyle.bg} ${roleStyle.text} border border-white/10`}>
+                    {currentUser.name.charAt(0)}
+                </div>
+                <div className="block md:hidden lg:block overflow-hidden">
+                    <p className="text-sm font-semibold text-gray-200 truncate">{currentUser.name}</p>
+                    <p className="text-[10px] text-gray-500 uppercase tracking-widest">{currentUser.role}</p>
+                </div>
             </div>
-            <div className="block md:hidden lg:block overflow-hidden">
-                <p className="text-sm font-semibold text-gray-200 truncate">{currentUser.name}</p>
-                <p className="text-[10px] text-gray-500 uppercase tracking-widest">{currentUser.role}</p>
-            </div>
+            <button 
+                onClick={toggleDarkMode} 
+                className="p-2 rounded-full hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
+                title="Toggle Dark Mode"
+            >
+                {darkMode ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
         </div>
         <button onClick={logout} className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-white/5 text-gray-400 hover:bg-red-500/10 hover:text-red-400 hover:border-red-500/20 border border-transparent rounded-lg transition-all text-xs font-semibold uppercase tracking-wide">
           <LogOut size={14} />

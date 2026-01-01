@@ -55,6 +55,7 @@ export const api = {
 
   // Analytics
   getDashboardMetrics: AnalyticsService.getDashboardMetrics,
+  getRawReportData: AnalyticsService.getRawReportData,
 
   // Shifts
   getActiveShift: ShiftService.getActiveShift,

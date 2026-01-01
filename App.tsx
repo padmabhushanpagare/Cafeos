@@ -14,6 +14,8 @@ import { Settings } from './pages/Settings.tsx';
 import { Orders } from './pages/Orders.tsx';
 import { Tables } from './pages/Tables.tsx';
 import { Staff } from './pages/Staff.tsx';
+import { Reservations } from './pages/Reservations.tsx';
+import { Reports } from './pages/Reports.tsx';
 import { PrintOrder } from './pages/PrintOrder.tsx';
 import { AppView } from './types.ts';
 import { Loader2 } from 'lucide-react';
@@ -21,16 +23,16 @@ import { unlockAudio } from './utils/sound.ts';
 import { ProtectedRoute } from './components/ProtectedRoute.tsx';
 
 const LoadingScreen: React.FC<{ status: string }> = ({ status }) => (
-    <div className="h-screen w-screen bg-gray-50 flex items-center justify-center font-sans">
+    <div className="h-screen w-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center font-sans">
         <div className="flex flex-col items-center w-full max-w-sm px-8">
-            <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center shadow-xl shadow-indigo-100 mb-8 border border-indigo-50">
-                <Loader2 size={32} className="text-indigo-600 animate-spin" />
+            <div className="w-16 h-16 bg-white dark:bg-gray-800 rounded-2xl flex items-center justify-center shadow-xl shadow-indigo-100 dark:shadow-none mb-8 border border-indigo-50 dark:border-gray-700">
+                <Loader2 size={32} className="text-indigo-600 dark:text-indigo-400 animate-spin" />
             </div>
             
-            <h2 className="text-xl font-bold text-gray-900 mb-2">Verve OS</h2>
-            <p className="text-sm text-gray-500 font-medium mb-8 text-center">{status}</p>
+            <h2 className="text-xl font-bold text-gray-900 dark:text-white mb-2">Verve OS</h2>
+            <p className="text-sm text-gray-500 dark:text-gray-400 font-medium mb-8 text-center">{status}</p>
             
-            <div className="w-full bg-gray-200 h-1.5 rounded-full overflow-hidden mb-8">
+            <div className="w-full bg-gray-200 dark:bg-gray-700 h-1.5 rounded-full overflow-hidden mb-8">
                 <div className="h-full bg-indigo-600 rounded-full animate-[slide-left_1.5s_ease-in-out_infinite]"></div>
             </div>
         </div>
@@ -135,12 +137,18 @@ const MainContent: React.FC = () => {
       case AppView.SETTINGS: 
         return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><Settings /></ProtectedRoute>;
       
+      case 'RESERVATIONS' as AppView:
+        return <ProtectedRoute allowedRoles={[...FRONT_OF_HOUSE]}><Reservations /></ProtectedRoute>;
+
+      case 'REPORTS' as AppView:
+        return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><Reports /></ProtectedRoute>;
+
       default: return <POS />;
     }
   };
 
   return (
-    <div className="flex h-screen bg-gray-50">
+    <div className="flex h-screen bg-gray-50 dark:bg-black">
       <Sidebar />
       <main className="flex-1 ml-0 md:ml-20 lg:ml-72 h-full relative overflow-hidden transition-all duration-300">
         {renderView()}

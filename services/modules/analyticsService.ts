@@ -72,3 +72,28 @@ export const getDashboardMetrics = async (tenantId: TenantId, range: 'today' | '
         typeSplit: Object.entries(typeMap).map(([name, value]) => ({ name, value })).sort((a,b) => b.value - a.value)
     };
 };
+
+export const getRawReportData = async (tenantId: TenantId, startDate: Date, endDate: Date) => {
+    const start = startDate.getTime();
+    const end = endDate.getTime();
+
+    // Fetch Orders
+    const { data: orders } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('tenant_id', tenantId)
+        .gte('timestamp', start)
+        .lte('timestamp', end)
+        .order('timestamp', { ascending: false });
+
+    // Fetch Inventory
+    const { data: inventory } = await supabase
+        .from('inventory')
+        .select('*')
+        .eq('tenant_id', tenantId);
+
+    return {
+        orders: orders || [],
+        inventory: inventory || []
+    };
+};

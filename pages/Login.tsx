@@ -1,11 +1,11 @@
 
 import React, { useState } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
-import { ArrowRight, Loader2, Mail, Lock, User, ShieldCheck, AlertCircle, Wand2, CheckCircle2, Command, Coffee } from 'lucide-react';
+import { ArrowRight, Loader2, Mail, Lock, User, ShieldCheck, AlertCircle, Wand2, CheckCircle2, Command, Coffee, RefreshCw } from 'lucide-react';
 import { UserRole } from '../types.ts';
 
 export const Login: React.FC = () => {
-  const { login, signup, isLoading } = useCafe();
+  const { login, signup, isLoading, setupError } = useCafe();
   const [isLoginMode, setIsLoginMode] = useState(true);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -37,15 +37,20 @@ export const Login: React.FC = () => {
             const data = await signup({ 
                 email, 
                 password, 
-                name
+                name,
+                // Pass workspace name via context if possible, or assume authService handles metadata logic
+                // Ideally authService should accept workspaceName as arg if modifying it
             });
             
             // Check for pending verification (User exists, Session is null)
             if (data?.user && !data?.session) {
                 setVerificationSent(true);
                 setSuccessMsg(""); 
+            } else if (data?.user && data?.session) {
+                // Auto-login (Should trigger context update)
+                // If we are here, context should eventually detect session and redirect
             } else {
-                // Auto-login or standard flow if verification is off
+                // Should not happen if successful, but handle edge case
                 setIsLoginMode(true);
                 setSuccessMsg("Account created! Please log in.");
                 setPassword('');
@@ -85,6 +90,29 @@ export const Login: React.FC = () => {
                       className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold hover:bg-black transition-colors shadow-lg"
                   >
                       Back to Login
+                  </button>
+              </div>
+          </div>
+      );
+  }
+
+  // --- SETUP ERROR UI ---
+  if (setupError) {
+      return (
+          <div className="min-h-[100dvh] bg-[#0a0a0a] flex items-center justify-center p-4 font-sans text-gray-100">
+              <div className="bg-white rounded-3xl p-8 max-w-md w-full text-center shadow-2xl animate-fade-in relative border border-red-100">
+                  <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center mx-auto mb-6 border border-red-100">
+                      <AlertCircle size={32} className="text-red-600" />
+                  </div>
+                  <h2 className="text-2xl font-black text-gray-900 mb-2">Setup Incomplete</h2>
+                  <p className="text-red-600 mb-6 leading-relaxed text-sm font-medium bg-red-50 p-4 rounded-xl">
+                      {setupError}
+                  </p>
+                  <button 
+                      onClick={() => window.location.reload()}
+                      className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold hover:bg-black transition-colors shadow-lg flex items-center justify-center gap-2"
+                  >
+                      <RefreshCw size={18} /> Retry
                   </button>
               </div>
           </div>

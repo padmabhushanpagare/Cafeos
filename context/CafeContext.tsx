@@ -6,7 +6,7 @@ import { api } from '../services/api.ts';
 import { supabase, isConfigured } from '../services/supabase.ts';
 import { Cache } from '../utils/cache.ts';
 import { RealtimeChannel } from '@supabase/supabase-js';
-import { CheckCircle2, AlertCircle, Info, WifiOff } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Info, WifiOff, Loader2, RefreshCw } from 'lucide-react';
 import { ReceiptTemplate } from '../components/ReceiptTemplate.tsx';
 import { offlineSync } from '../services/offlineSync.ts';
 
@@ -14,6 +14,7 @@ interface CafeContextType {
   currentUser: User | null;
   currentTenant: Tenant | null;
   isLoading: boolean;
+  setupError: string | null; // New state for setup failures
   login: (email: string, password: string) => Promise<void>;
   signup: (creds: SignupCredentials) => Promise<any>;
   logout: () => void;
@@ -79,7 +80,8 @@ const CafeContext = createContext<CafeContextType | undefined>(undefined);
 export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [currentTenant, setCurrentTenant] = useState<Tenant | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true); 
+  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [setupError, setSetupError] = useState<string | null>(null); 
   const [menu, setMenu] = useState<MenuItem[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
@@ -128,9 +130,6 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => setToast({ message, type });
   const triggerPrint = (data: any, type: any) => setPrintState({ data, type });
 
-  // ... (Rest of existing logic: Sync, Init, Fetch, Realtime, Actions) ...
-  // [Preserving all existing methods like addOrder, updateOrderStatus, etc. exactly as they were]
-  
   // --- NETWORK STATUS & SYNC ---
   useEffect(() => {
       const handleOnline = () => {
@@ -171,53 +170,108 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       return () => clearInterval(interval);
   }, []);
 
+  // --- ROBUST INITIALIZATION LOGIC ---
   useEffect(() => {
     if (isInitializing.current) return;
     isInitializing.current = true;
     
     const initialize = async () => {
         try {
+            console.log("[INIT] Starting App Initialization...");
             if (!isConfigured()) {
+                console.warn("[INIT] Supabase keys missing. Switching to offline mode.");
                 setIsLoading(false);
                 setDbConnectionStatus('disconnected');
                 return;
             }
+
             const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+            
             if (sessionError || !session?.user) {
+                console.log("[INIT] No active session found.");
                 handleUserSession(null);
                 setIsLoading(false);
                 return;
             }
+
+            console.log("[INIT] Session found for user:", session.user.id);
+
+            // Fetch Employee Record with Retry Logic (Triggers can be slow)
             let emp = null;
-            const maxRetries = 3;
+            const maxRetries = 5;
+            
             for (let i = 0; i < maxRetries; i++) {
-                const { data } = await supabase.from('employees').select('*').eq('user_id', session.user.id).single();
-                if (data) { emp = data; break; }
-                if (i < maxRetries - 1) await new Promise(res => setTimeout(res, 500));
+                console.log(`[INIT] Fetching employee profile... Attempt ${i + 1}/${maxRetries}`);
+                const { data, error } = await supabase
+                    .from('employees')
+                    .select('*')
+                    .eq('user_id', session.user.id)
+                    .single();
+                
+                if (data) { 
+                    emp = data; 
+                    console.log("[INIT] Employee profile found:", data.id);
+                    break; 
+                }
+                
+                if (error) console.warn(`[INIT] Fetch attempt ${i + 1} failed:`, error.message);
+                
+                // Wait 1s before retry
+                if (i < maxRetries - 1) await new Promise(res => setTimeout(res, 1000));
             }
+
             if (!emp) {
+                console.error("[INIT] CRITICAL: Auth exists but Employee record missing after retries.");
+                setSetupError("Account created, but setup is incomplete. The database trigger failed to create your profile. Please contact support.");
                 setIsLoading(false);
                 return;
             }
-            const userObj: User = { id: session.user.id, email: session.user.email, name: emp.name, role: emp.role as any, tenantId: emp.tenant_id, token: session.access_token };
+
+            const userObj: User = { 
+                id: session.user.id, 
+                email: session.user.email, 
+                name: emp.name, 
+                role: emp.role as any, 
+                tenantId: emp.tenant_id, 
+                token: session.access_token 
+            };
+            
             handleUserSession(userObj);
+            
+            // Check for active shift
             try {
                 const shift = await api.checkActiveShift(userObj.tenantId, userObj.id);
                 setActiveShift(shift);
-            } catch (shiftErr) {}
-        } catch (e) {
+            } catch (shiftErr) {
+                console.warn("[INIT] Shift check failed", shiftErr);
+            }
+
+        } catch (e: any) {
+            console.error("[INIT] Fatal Initialization Error:", e);
+            setSetupError(e.message || "Unknown initialization error");
             handleUserSession(null);
+        } finally {
             setIsLoading(false);
         }
     };
+
     initialize();
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
         if (event === 'SIGNED_OUT') {
+            console.log("[AUTH] Signed out");
             handleUserSession(null);
             setIsLoading(false);
+            setSetupError(null);
             isInitializing.current = false; 
+        } else if (event === 'SIGNED_IN' && session) {
+            console.log("[AUTH] Signed in event detected, re-initializing...");
+            isInitializing.current = false;
+            setIsLoading(true);
+            initialize();
         }
     });
+
     return () => { subscription.unsubscribe(); };
   }, []);
 
@@ -295,8 +349,31 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return () => { if (realtimeChannel.current) supabase.removeChannel(realtimeChannel.current); };
   }, [currentUser?.id, currentTenant?.id]);
 
-  const login = async (email: string, password: string) => { setIsLoading(true); try { const user = await authService.login({ email, password }); handleUserSession(user); } catch (e) { setIsLoading(false); throw e; } };
-  const signup = async (creds: SignupCredentials) => { setIsLoading(true); try { const data = await authService.signup(creds); setIsLoading(false); return data; } catch (e) { setIsLoading(false); throw e; } }; 
+  const login = async (email: string, password: string) => { 
+      setIsLoading(true); 
+      setSetupError(null);
+      try { 
+          const user = await authService.login({ email, password }); 
+          handleUserSession(user); 
+      } catch (e) { 
+          setIsLoading(false); 
+          throw e; 
+      } 
+  };
+  
+  const signup = async (creds: SignupCredentials) => { 
+      setIsLoading(true); 
+      setSetupError(null);
+      try { 
+          const data = await authService.signup(creds); 
+          setIsLoading(false); 
+          return data; 
+      } catch (e) { 
+          setIsLoading(false); 
+          throw e; 
+      } 
+  }; 
+  
   const logout = async () => { setIsLoading(true); await authService.logout(); handleUserSession(null); };
   const forceOfflineMode = () => { setIsLoading(false); handleUserSession(null); };
   
@@ -325,6 +402,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
+  // ... [Other methods remain unchanged] ...
   const updateOrderStatus = async (orderId: string, status: Order['status']) => { setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status } : o)); try { await api.updateOrderStatus(orderId, status); } catch (e) { console.error(e); } };
   const recallOrder = async (orderId: string) => { setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'ready' } : o)); await api.updateOrderStatus(orderId, 'ready'); }
   const remakeOrder = async (orderId: string) => { const order = orders.find(o => o.id === orderId); if(!order || !currentTenant) return; setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'preparing' } : o)); await api.remakeOrder(orderId, order.items, currentTenant.id); }
@@ -356,7 +434,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   return (
     <CafeContext.Provider value={{
-      currentUser, currentTenant, isLoading, login, signup, logout, menu, orders, inventory, customers, inventoryLogs, salesData, currentView, isDataLoading, dbConnectionStatus, activeShift, reservations, employees, timeEntries, taxEnabled, setTaxEnabled, receiptFooter, setReceiptFooter, darkMode, toggleDarkMode, isOffline, usbPrinter, setUsbPrinter, setView, addOrder, updateOrderStatus, recallOrder, cancelOrder, refundOrder, deleteOrder, remakeOrder, addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog, addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase, loadMoreOrders, hasMoreOrders, startShift, endShift, addReservation, updateReservationStatus, selectPosTable, addEmployee, updateEmployee, deleteEmployee, performClockAction, forceOfflineMode, showToast, triggerPrint, refreshData: fetchData
+      currentUser, currentTenant, isLoading, setupError, login, signup, logout, menu, orders, inventory, customers, inventoryLogs, salesData, currentView, isDataLoading, dbConnectionStatus, activeShift, reservations, employees, timeEntries, taxEnabled, setTaxEnabled, receiptFooter, setReceiptFooter, darkMode, toggleDarkMode, isOffline, usbPrinter, setUsbPrinter, setView, addOrder, updateOrderStatus, recallOrder, cancelOrder, refundOrder, deleteOrder, remakeOrder, addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog, addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase, loadMoreOrders, hasMoreOrders, startShift, endShift, addReservation, updateReservationStatus, selectPosTable, addEmployee, updateEmployee, deleteEmployee, performClockAction, forceOfflineMode, showToast, triggerPrint, refreshData: fetchData
     }}>
       {children}
       <ReceiptTemplate 

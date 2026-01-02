@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { api } from '../../services/api';
 import { MenuItem, OrderItem } from '../../types';
-import { ShoppingBag, X, ChevronRight, Plus, Minus, CreditCard, User, UtensilsCrossed, CheckCircle2, Loader2, Sparkles, Coffee } from 'lucide-react';
+import { ShoppingBag, X, ChevronRight, Plus, Minus, User, UtensilsCrossed, CheckCircle2, Loader2, Coffee } from 'lucide-react';
 import { supabase } from '../../services/supabase';
 
 interface TableMenuProps {
@@ -99,7 +99,7 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
 
     if (isOrderPlaced) {
         return (
-            <div className="h-screen bg-green-50 flex flex-col items-center justify-center p-8 text-center">
+            <div className="h-screen bg-green-50 flex flex-col items-center justify-center p-8 text-center animate-fade-in">
                 <div className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center text-green-600 mb-6 shadow-inner">
                     <CheckCircle2 size={48} />
                 </div>
@@ -111,7 +111,7 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
                     <p className="text-xs text-gray-400 uppercase tracking-wider font-bold">Order ID</p>
                     <p className="text-xl font-mono font-black text-gray-800">#{placedOrderId.slice(0, 4).toUpperCase()}</p>
                 </div>
-                <button onClick={() => { setIsOrderPlaced(false); setIsCheckoutOpen(false); }} className="px-6 py-3 bg-white border border-gray-200 text-gray-900 font-bold rounded-xl shadow-sm">
+                <button onClick={() => { setIsOrderPlaced(false); setIsCheckoutOpen(false); }} className="px-6 py-3 bg-white border border-gray-200 text-gray-900 font-bold rounded-xl shadow-sm hover:bg-gray-50 transition-colors">
                     Order More Items
                 </button>
             </div>
@@ -123,13 +123,13 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
             {/* Header */}
             <div className="bg-white px-6 py-4 shadow-sm border-b border-gray-100 z-10 flex justify-between items-center shrink-0">
                 <div>
-                    <h1 className="font-bold text-gray-900 leading-none">{tenantName}</h1>
+                    <h1 className="font-bold text-gray-900 leading-none text-lg">{tenantName}</h1>
                     <p className="text-xs text-gray-500 mt-1 font-medium flex items-center gap-1">
                         <UtensilsCrossed size={10} /> Table {tableId}
                     </p>
                 </div>
-                <div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center">
-                    <Coffee size={16} className="text-gray-400" />
+                <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center">
+                    <Coffee size={20} className="text-gray-400" />
                 </div>
             </div>
 
@@ -149,7 +149,7 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
                     {filteredItems.map(item => (
                         <div key={item.id} className="bg-white p-3 rounded-2xl border border-gray-100 shadow-sm flex gap-3">
                             <div className="w-24 h-24 bg-gray-100 rounded-xl shrink-0 overflow-hidden relative">
-                                <img src={item.image || 'https://placehold.co/200'} className="w-full h-full object-cover" />
+                                <img src={item.image || 'https://placehold.co/200'} className="w-full h-full object-cover" loading="lazy" />
                             </div>
                             <div className="flex-1 flex flex-col">
                                 <h3 className="font-bold text-gray-900 text-sm line-clamp-1">{item.name}</h3>
@@ -158,12 +158,12 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
                                     <span className="font-black text-gray-900">₹{item.price}</span>
                                     {cart.find(c => c.id === item.id) ? (
                                         <div className="flex items-center gap-3 bg-black text-white px-2 py-1 rounded-lg shadow-md">
-                                            <button onClick={() => removeFromCart(item.id)} className="p-0.5"><Minus size={14}/></button>
+                                            <button onClick={() => removeFromCart(item.id)} className="p-0.5 hover:text-gray-300"><Minus size={14}/></button>
                                             <span className="text-xs font-bold w-3 text-center">{cart.find(c => c.id === item.id)?.quantity}</span>
-                                            <button onClick={() => addToCart(item)} className="p-0.5"><Plus size={14}/></button>
+                                            <button onClick={() => addToCart(item)} className="p-0.5 hover:text-gray-300"><Plus size={14}/></button>
                                         </div>
                                     ) : (
-                                        <button onClick={() => addToCart(item)} className="bg-gray-100 hover:bg-gray-200 text-gray-900 px-3 py-1.5 rounded-lg text-xs font-bold">ADD</button>
+                                        <button onClick={() => addToCart(item)} className="bg-gray-100 hover:bg-gray-200 text-gray-900 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors">ADD</button>
                                     )}
                                 </div>
                             </div>
@@ -175,7 +175,7 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
             {/* Floating Cart */}
             {cart.length > 0 && !isCheckoutOpen && (
                 <div className="fixed bottom-6 left-4 right-4 z-20">
-                    <button onClick={() => setIsCheckoutOpen(true)} className="w-full bg-black text-white p-4 rounded-2xl shadow-2xl flex justify-between items-center animate-slide-up">
+                    <button onClick={() => setIsCheckoutOpen(true)} className="w-full bg-black text-white p-4 rounded-2xl shadow-2xl flex justify-between items-center animate-slide-up hover:scale-[1.02] transition-transform">
                         <div className="flex items-center gap-3">
                             <div className="bg-gray-800 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold">{cartCount}</div>
                             <span className="font-bold">View Cart</span>
@@ -193,13 +193,13 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
                 <div className="fixed inset-0 z-50 flex flex-col bg-white animate-slide-up">
                     <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gray-50">
                         <h2 className="font-black text-xl text-gray-900">Your Order</h2>
-                        <button onClick={() => setIsCheckoutOpen(false)} className="p-2 bg-white rounded-full shadow-sm"><X size={20} /></button>
+                        <button onClick={() => setIsCheckoutOpen(false)} className="p-2 bg-white rounded-full shadow-sm hover:bg-gray-100 transition-colors"><X size={20} /></button>
                     </div>
                     
                     <div className="flex-1 overflow-y-auto p-6">
                         <div className="space-y-4 mb-8">
                             {cart.map(item => (
-                                <div key={item.id} className="flex justify-between items-center">
+                                <div key={item.id} className="flex justify-between items-center border-b border-dashed border-gray-100 pb-3 last:border-0">
                                     <div className="flex items-center gap-3">
                                         <div className="font-bold text-gray-400 text-sm">{item.quantity}x</div>
                                         <div className="font-bold text-gray-900 text-sm">{item.name}</div>
@@ -207,8 +207,8 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
                                     <div className="flex items-center gap-3">
                                         <span className="font-mono font-bold text-sm">₹{item.price * item.quantity}</span>
                                         <div className="flex bg-gray-100 rounded-lg p-0.5">
-                                            <button onClick={() => removeFromCart(item.id)} className="p-1 text-gray-600"><Minus size={12}/></button>
-                                            <button onClick={() => addToCart(item)} className="p-1 text-gray-600"><Plus size={12}/></button>
+                                            <button onClick={() => removeFromCart(item.id)} className="p-1 text-gray-600 hover:text-black"><Minus size={12}/></button>
+                                            <button onClick={() => addToCart(item)} className="p-1 text-gray-600 hover:text-black"><Plus size={12}/></button>
                                         </div>
                                     </div>
                                 </div>
@@ -248,7 +248,7 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
                             disabled={isSubmitting}
                             className="w-full py-4 bg-black text-white font-black text-lg rounded-2xl shadow-xl hover:scale-[1.02] active:scale-95 transition-all flex items-center justify-center gap-2"
                         >
-                            {isSubmitting ? <Loader2 className="animate-spin" /> : <>Pay at Counter <ChevronRight size={18} /></>}
+                            {isSubmitting ? <Loader2 className="animate-spin" /> : <>Place Order <ChevronRight size={18} /></>}
                         </button>
                         <p className="text-[10px] text-center text-gray-400 mt-3 font-medium">
                             Proceed to counter for payment after placing order.

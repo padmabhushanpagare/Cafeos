@@ -123,7 +123,7 @@ export const Kitchen: React.FC = () => {
 
   const getUrgencyStyles = (order: Order) => {
     // QR Order Highlight
-    if (order.orderSource === 'qr') return 'border-blue-500 border-2 bg-blue-50/30';
+    if (order.orderSource === 'qr') return 'border-blue-500 border-2 bg-blue-50/30 ring-2 ring-blue-200';
 
     // Time-based urgency
     if (order.status !== 'pending') return 'border-gray-200 bg-white';
@@ -134,7 +134,7 @@ export const Kitchen: React.FC = () => {
   };
 
   const getOrderTypeBadge = (order: any) => {
-      if (order.orderSource === 'qr') return <div className="flex items-center gap-1 bg-blue-600 text-white px-2 py-1 rounded text-xs font-bold uppercase"><QrCode size={12} /> Table {order.tableId}</div>;
+      if (order.orderSource === 'qr') return <div className="flex items-center gap-1 bg-blue-600 text-white px-2 py-1 rounded text-xs font-bold uppercase animate-pulse"><QrCode size={12} /> Table {order.tableId} (Self)</div>;
       if (order.orderType === 'dine-in') return <div className="flex items-center gap-1 bg-gray-900 text-white px-2 py-1 rounded text-xs font-bold uppercase"><LayoutGrid size={12} /> {order.tableId || 'Table'}</div>;
       if (order.orderType === 'takeaway') return <div className="flex items-center gap-1 bg-blue-100 text-blue-700 px-2 py-1 rounded text-xs font-bold uppercase"><ShoppingBag size={12} /> Takeaway</div>;
       if (order.orderType === 'delivery') return <div className="flex items-center gap-1 bg-orange-100 text-orange-700 px-2 py-1 rounded text-xs font-bold uppercase"><Bike size={12} /> Delivery</div>;

@@ -214,16 +214,30 @@ export const Tables: React.FC = () => {
   };
 
   const renderChairs = (table: TableNode, status: 'free' | 'occupied' | 'reserved') => {
-      // (Simplified logic for brevity, keeping existing implementation)
       const chairs = [];
       let chairColor = 'bg-white border-gray-300';
       if (status === 'occupied') chairColor = 'bg-red-50 border-red-300';
       if (status === 'reserved') chairColor = 'bg-blue-50 border-blue-300';
       const chairStyle = `absolute w-8 h-8 rounded-full border shadow-sm transition-colors ${chairColor}`;
-      // ... (chair positioning logic remains same)
-      if (table.type === 'square') { // Minimal example for replacement context
-          chairs.push(<div key={0} className={chairStyle} style={{ left: 24, top: -20 }}></div>);
-          chairs.push(<div key={1} className={chairStyle} style={{ left: 24, bottom: -20 }}></div>);
+      
+      const render = (count: number, positions: any[]) => {
+          for (let i = 0; i < Math.min(count, positions.length); i++) {
+              chairs.push(<div key={i} className={chairStyle} style={positions[i]}></div>);
+          }
+      };
+
+      if (table.type === 'square') {
+          render(table.seats, [{left:24, top:-20}, {left:24, bottom:-20}, {top:24, left:-20}, {top:24, right:-20}]);
+      } else if (table.type === 'rect') {
+          render(table.seats, [{left:20, top:-20}, {left:60, top:-20}, {left:20, bottom:-20}, {left:60, bottom:-20}, {top:24, left:-20}, {top:24, right:-20}]);
+      } else if (table.type === 'round') {
+          const radius = 50;
+          for (let i = 0; i < table.seats; i++) {
+              const angle = (i * 2 * Math.PI) / table.seats;
+              const top = 40 + radius * Math.sin(angle) - 16;
+              const left = 40 + radius * Math.cos(angle) - 16;
+              chairs.push(<div key={i} className={chairStyle} style={{ top, left }}></div>);
+          }
       }
       return chairs;
   };
@@ -294,7 +308,7 @@ export const Tables: React.FC = () => {
                                     cursor: editMode ? (isDragging ? 'grabbing' : 'grab') : 'pointer',
                                     zIndex: isSelected ? 10 : 1
                                 }}
-                                className={`flex flex-col items-center justify-center border shadow-md ${isOccupied ? 'bg-red-50 border-red-500 text-red-800' : 'bg-white border-gray-300 text-gray-700'} ${isSelected && editMode ? 'ring-2 ring-blue-500' : ''}`}
+                                className={`flex flex-col items-center justify-center border shadow-md group ${isOccupied ? 'bg-red-50 border-red-500 text-red-800' : 'bg-white border-gray-300 text-gray-700'} ${isSelected && editMode ? 'ring-2 ring-blue-500' : ''}`}
                               >
                                   <div className="absolute inset-0 pointer-events-none opacity-50">{renderChairs(table, isOccupied ? 'occupied' : 'free')}</div>
                                   <span className="font-black text-lg z-10">{table.label}</span>
@@ -304,13 +318,15 @@ export const Tables: React.FC = () => {
                                           <span className="text-[8px] opacity-75">{Math.floor((Date.now() - startTime)/60000)}m</span>
                                       </div>
                                   )}
+                                  
+                                  {/* QR Code Button */}
                                   {!editMode && (
                                       <button 
                                         onClick={(e) => { e.stopPropagation(); setQrTable(table); }} 
                                         className="absolute -top-3 -right-3 p-1.5 bg-gray-900 text-white rounded-full shadow-lg hover:scale-110 transition-transform z-20 opacity-0 group-hover:opacity-100"
-                                        style={{ opacity: isSelected ? 1 : undefined }} // Show if selected/hovered logic handled by parent class in CSS usually, forcing manual opacity here simplified
+                                        title="Print QR"
                                       >
-                                          <QrCode size={10} />
+                                          <QrCode size={12} />
                                       </button>
                                   )}
                               </div>

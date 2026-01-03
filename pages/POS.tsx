@@ -1,4 +1,3 @@
-
 import React, { useRef, useEffect, useState } from 'react';
 import { usePOS } from '../hooks/usePOS.ts';
 import { Modifier, PaymentMethod, OrderSource, ModifierGroup, ModifierOption } from '../types.ts';
@@ -669,7 +668,7 @@ export const POS: React.FC = () => {
                   </div>
                   <h3 className="text-2xl font-black text-gray-900 mb-2">Order Placed!</h3>
                   <p className="text-gray-500 font-medium mb-6">
-                      {lastPlacedOrder ? `Order #${lastPlacedOrder.id.slice(0,4).toUpperCase()} has been sent to the kitchen.` : 'Order confirmed.'}
+                      {lastPlacedOrder?.id ? <span className="font-mono font-bold">#{lastPlacedOrder.id.slice(0, 4).toUpperCase()}</span> : 'Order'} has been sent to the kitchen.
                   </p>
                   
                   <div className="space-y-3">

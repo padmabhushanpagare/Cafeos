@@ -1,4 +1,3 @@
-
 import { Order, OrderItem, MenuItem, PaymentMethod, OrderType, OrderSource, TenantId } from '../../types.ts';
 import { supabase } from '../supabase.ts';
 import { restoreInventory, deductInventoryForItems } from './inventoryService.ts'; 
@@ -150,7 +149,7 @@ export const createOrder = async (
     
     // Loyalty Calculations (Earn 1 pt per 10 currency units spent)
     const pointsEarned = customerId ? Math.floor(finalTotal / 10) : 0;
-    const pointsRedeemed = (discount?.reason === 'Loyalty Redemption') ? discount.value : 0; // Assuming 1 pt = 1 currency unit for simplicity in storage, or store actual points
+    const pointsRedeemed = (discount?.reason === 'Loyalty Redemption') ? discount.value : 0; 
 
     const timestamp = overrides?.timestamp || Date.now();
     const tempId = overrides?.id || "ord-" + Math.random().toString(36).substr(2, 9);
@@ -165,6 +164,8 @@ export const createOrder = async (
     }
 
     try {
+        console.log('🚀 Sending Order Payload:', { items: sanitizedItems.length, total: finalTotal, method: paymentMethod });
+        
         const { data, error } = await supabase.rpc('place_order', {
             p_org_id: tenantId, 
             p_user_id: user?.id || null, 
@@ -177,11 +178,18 @@ export const createOrder = async (
         });
 
         if (error) {
-            console.error("RPC Error", error);
+            console.error("X RPC Error:", error);
             throw new Error(`Order Failed: ${error.message}`);
         }
 
-        const orderId = data.id;
+        console.log('✓ Place Order Raw Response:', data);
+
+        // Robust ID Extraction: Check all possible locations
+        const rawId = data?.order_id || data?.id || (typeof data === 'string' ? data : null);
+        
+        if (!rawId) { 
+            throw new Error('Order placed, but no ID was returned from the database.'); 
+        }
 
         // --- POST-PROCESSING: CUSTOMER CRM UPDATE ---
         if (customerId) {
@@ -190,7 +198,7 @@ export const createOrder = async (
                 customer_id: customerId,
                 points_earned: pointsEarned,
                 points_redeemed: pointsRedeemed
-            }).eq('id', orderId);
+            }).eq('id', rawId);
 
             // 2. Fetch current customer stats
             const { data: cust } = await supabase.from('customers').select('total_visits, total_spent, loyalty_points').eq('id', customerId).single();
@@ -205,14 +213,36 @@ export const createOrder = async (
                     total_visits: newVisits,
                     total_spent: newSpent,
                     loyalty_points: newPoints,
-                    last_visit: Date.now() // Note: DB might store timestamp, ensure compatibility
+                    last_visit: Date.now() 
                 }).eq('id', customerId);
             }
         }
 
-        return { ...mapDbOrder(data), customerId, pointsEarned, pointsRedeemed };
+        // Optimistic Return: Don't wait for fetch if not strictly necessary, to avoid lag crashes
+        // We construct the Order object manually so the UI updates instantly
+        return { 
+            id: rawId,
+            tenantId,
+            userId: user?.id,
+            items: sanitizedItems,
+            total: finalTotal,
+            status: 'pending',
+            timestamp: Date.now(),
+            customerName,
+            customerId,
+            paymentMethod,
+            tenderedAmount: tendered,
+            change,
+            orderType,
+            orderSource: orderSource || 'direct',
+            tableId,
+            discount,
+            pointsEarned,
+            pointsRedeemed
+        };
 
     } catch (e: any) {
+        console.error('Order Service Failed:', e.message);
         throw e;
     }
 };

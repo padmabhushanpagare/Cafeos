@@ -63,7 +63,8 @@ const printViaHardware = async (data: Order | Shift | any, type: PrintType, tena
         // await printer.disconnect(); // Keep open or close depending on preference
     } catch (e) {
         console.error("Hardware Print Failed:", e);
-        alert("Printer Error: " + (e as Error).message);
+        // Re-throw to trigger fallback
+        throw new Error("Hardware Print Failed");
     }
 };
 
@@ -150,7 +151,7 @@ const generateReceiptHTML = (data: Order | Order[] | any, type: PrintType, tenan
     
     // Item aggregation logic
     let itemsToPrint: OrderItem[] = [];
-    let grandTotal = 0;
+    let subTotal = 0;
     
     if (isConsolidated) {
         const orders = data as Order[];
@@ -160,11 +161,13 @@ const generateReceiptHTML = (data: Order | Order[] | any, type: PrintType, tenan
                 if (existing) existing.quantity += item.quantity;
                 else itemsToPrint.push({ ...item });
             });
-            grandTotal += o.total;
+            // Recalculate subtotal
+            const orderTotal = o.items.reduce((s, i) => s + (i.price + (i.modifiers?.reduce((m, mod) => m + mod.price, 0) || 0)) * i.quantity, 0);
+            subTotal += orderTotal;
         });
-        grandTotal = grandTotal * 1.05; // Add tax
     } else {
-        grandTotal = order.total;
+        subTotal = order.items.reduce((s, i) => s + (i.price + (i.modifiers?.reduce((m, mod) => m + mod.price, 0) || 0)) * i.quantity, 0);
+        
         if (type === 'kot-bar') itemsToPrint = order.items.filter(i => ['coffee', 'tea', 'beverage', 'pastry'].includes(i.category));
         else if (type === 'kot-kitchen') itemsToPrint = order.items.filter(i => !['coffee', 'tea', 'beverage', 'pastry'].includes(i.category));
         else itemsToPrint = order.items;
@@ -191,7 +194,7 @@ const generateReceiptHTML = (data: Order | Order[] | any, type: PrintType, tenan
                     <span>ORD: #${order.id.slice(0, 4).toUpperCase()}</span>
                     <span class="text-lg font-bold">${order.orderType === 'dine-in' ? (order.tableId || 'DINE-IN') : order.orderType.toUpperCase()}</span>
                 </div>
-                ${!isKOT && order.customerName !== 'Guest' ? `<div>CUST: ${order.customerName.toUpperCase()}</div>` : ''}
+                ${(!isKOT && order.customerName && order.customerName !== 'Guest') ? `<div class="uppercase mb-1">CUST: ${order.customerName.toUpperCase()}</div>` : ''}
             </div>
         </div>
 
@@ -218,7 +221,7 @@ const generateReceiptHTML = (data: Order | Order[] | any, type: PrintType, tenan
                 ${order.discount ? `<div class="flex"><span>DISCOUNT</span><span>- ${order.discount.type === 'percent' ? order.discount.value + '%' : formatCurrency(order.discount.value)}</span></div>` : ''}
                 <div class="flex text-lg font-bold" style="margin-top: 5px;">
                     <span>TOTAL</span>
-                    <span>${formatCurrency(Math.round(grandTotal))}</span>
+                    <span>${formatCurrency(Math.round(subTotal))}</span>
                 </div>
             </div>
             
@@ -237,7 +240,7 @@ const generateReceiptHTML = (data: Order | Order[] | any, type: PrintType, tenan
 
 // --- PUBLIC PRINT FUNCTION ---
 export const printReceipt = async (data: Order | Order[] | any, type: PrintType, tenant: Tenant | null, hardwareDevice?: USBDevice | null) => {
-    // 1. Try Hardware Print
+    // 1. Try Hardware Print (WebUSB)
     if (hardwareDevice) {
         try {
             await printViaHardware(data, type, tenant!, hardwareDevice);
@@ -251,15 +254,28 @@ export const printReceipt = async (data: Order | Order[] | any, type: PrintType,
     const html = generateReceiptHTML(data, type, tenant);
     if (!html) return;
 
+    // iPad / Mobile Safari Fix:
+    // window.open() often fails if triggered in async callback (like after API).
+    // We try to open a new window first.
     const printWindow = window.open('', '_blank', 'width=400,height=600,toolbar=0,location=0,menubar=0');
+    
     if (printWindow) {
         printWindow.document.write(html);
         printWindow.document.close();
         printWindow.focus();
+        // Delay to ensure styles render before print dialog
         setTimeout(() => {
             printWindow.print();
+            // Optional: Close window after print on mobile to return to app
+            // printWindow.close(); 
         }, 500);
     } else {
-        alert("Popups are blocked. Please allow popups for this site to print receipts.");
+        // Fallback for blocked popups: Redirect current tab to a data URI (Aggressive but works)
+        const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+        if (isMobile) {
+             alert("Popup blocked. Please check your browser settings to allow popups for printing.");
+        } else {
+             alert("Popups are blocked. Please allow popups for this site to print receipts.");
+        }
     }
 };

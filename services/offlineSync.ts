@@ -2,6 +2,7 @@ import { logger } from '../utils/logger.ts';
 import { api } from './api.ts';
 
 const STORAGE_KEY = 'verve_offline_queue';
+const MAX_RETRIES = 3;
 
 interface QueuedAction {
     id: string;
@@ -44,9 +45,16 @@ export const offlineSync = {
 
     processQueue: async () => {
         if (!navigator.onLine) return;
+        
         const queue = offlineSync.getQueue();
         if (queue.length === 0) return;
+        
         logger.info("SYNC", `Processing ${queue.length} offline actions...`);
+        
+        // We rebuild the queue to handle successes and retries atomically
+        const remainingQueue: QueuedAction[] = [];
+        let hasChanges = false;
+
         for (const action of queue) {
             try {
                 if (action.type === 'create_order') {
@@ -66,11 +74,27 @@ export const offlineSync = {
                         { id: action.payload.id, timestamp: action.payload.timestamp }
                     );
                     logger.success("SYNC", "Order synced successfully", action.payload.id);
+                    hasChanges = true; // Item processed and removed (not added to remaining)
                 }
-                offlineSync.removeFromQueue(action.id);
-            } catch (e) {
-                console.error("Sync failed for action", action, e);
+            } catch (e: any) {
+                console.error("Sync failed for action", action.id, e);
+                
+                // Poison Pill Protection
+                action.retryCount = (action.retryCount || 0) + 1;
+                
+                if (action.retryCount <= MAX_RETRIES) {
+                    remainingQueue.push(action); // Keep for retry
+                } else {
+                    logger.error("SYNC", `Dropping Poison Pill Action ${action.id} after ${MAX_RETRIES} attempts.`);
+                    // Ideally, save this to a separate "Dead Letter" log in DB if possible, or just local error log
+                }
+                hasChanges = true; // Queue structure changed (retry count updated or item dropped)
             }
+        }
+
+        if (hasChanges) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(remainingQueue));
+            window.dispatchEvent(new Event('verve-sync-update'));
         }
     }
 };

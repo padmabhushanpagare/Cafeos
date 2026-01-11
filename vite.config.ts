@@ -8,10 +8,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
-    // Defines global constants that are replaced at build time.
-    // This allows us to use process.env.API_KEY in the browser for the GenAI SDK.
+    // SECURITY PATCH: Removed global process.env.API_KEY definition.
+    // Secrets must not be embedded in the client bundle. 
     define: {
-      'process.env.API_KEY': JSON.stringify(env.VITE_GEMINI_API_KEY || env.VITE_API_KEY),
       'process.env.NODE_ENV': JSON.stringify(mode),
     },
     build: {

@@ -39,10 +39,10 @@ export const authService = {
     };
   },
 
-  signup: async ({ email, password, name }: SignupCredentials) => {
+  signup: async ({ email, password, name, workspaceName }: SignupCredentials) => {
     // 1. Just create the Auth User.
     // The SQL Trigger `handle_new_user` will automatically:
-    // - Generate a new tenant_id
+    // - Generate a new tenant_id (using workspaceName)
     // - Create the 'Owner' employee record linked to this user
     const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/` : undefined;
     
@@ -50,7 +50,7 @@ export const authService = {
         email, 
         password, 
         options: { 
-            data: { name }, // Passed to trigger via raw_user_meta_data
+            data: { name, workspaceName }, // Passed to trigger via raw_user_meta_data
             emailRedirectTo: redirectTo
         } 
     });
@@ -97,15 +97,14 @@ export const authService = {
 
   getTenantDetails: (tenantId: TenantId): Tenant => {
       // Dynamic Tenant ID handling (UUIDs)
-      // Since we are now using generated UUIDs, we create a display object.
-      // In a full app, we would fetch the 'tenants' table details.
-      // For now, we return a generic wrapper if not in the static list.
       const staticTenant = TENANTS.find(t => t.id === tenantId);
       if (staticTenant) return staticTenant;
 
+      // Return generic wrapper for DB tenants
+      // In a real app, this would be fetched from the 'tenants' table
       return {
           id: tenantId,
-          name: 'My Workspace', // Default name for new tenants
+          name: 'My Workspace', // Default display name until fetched
           type: 'Generic',
           themeColor: 'indigo'
       };

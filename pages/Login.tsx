@@ -1,11 +1,11 @@
 
 import React, { useState } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
-import { ArrowRight, Loader2, Mail, Lock, User, ShieldCheck, AlertCircle, Wand2, CheckCircle2, Command, Coffee, RefreshCw } from 'lucide-react';
+import { ArrowRight, Loader2, Mail, Lock, User, ShieldCheck, AlertCircle, Wand2, CheckCircle2, Command, Coffee, RefreshCw, LogOut } from 'lucide-react';
 import { UserRole } from '../types.ts';
 
 export const Login: React.FC = () => {
-  const { login, signup, isLoading, setupError } = useCafe();
+  const { login, signup, isLoading, setupError, logout } = useCafe();
   const [isLoginMode, setIsLoginMode] = useState(true);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -38,8 +38,7 @@ export const Login: React.FC = () => {
                 email, 
                 password, 
                 name,
-                // Pass workspace name via context if possible, or assume authService handles metadata logic
-                // Ideally authService should accept workspaceName as arg if modifying it
+                workspaceName: workspaceName || undefined
             });
             
             // Check for pending verification (User exists, Session is null)
@@ -108,12 +107,20 @@ export const Login: React.FC = () => {
                   <p className="text-red-600 mb-6 leading-relaxed text-sm font-medium bg-red-50 p-4 rounded-xl">
                       {setupError}
                   </p>
-                  <button 
-                      onClick={() => window.location.reload()}
-                      className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold hover:bg-black transition-colors shadow-lg flex items-center justify-center gap-2"
-                  >
-                      <RefreshCw size={18} /> Retry
-                  </button>
+                  <div className="flex flex-col gap-3">
+                      <button 
+                          onClick={() => window.location.reload()}
+                          className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold hover:bg-black transition-colors shadow-lg flex items-center justify-center gap-2"
+                      >
+                          <RefreshCw size={18} /> Retry
+                      </button>
+                      <button 
+                          onClick={() => { logout(); window.location.reload(); }}
+                          className="w-full py-3 bg-white text-gray-600 border border-gray-200 rounded-xl font-bold hover:bg-gray-50 transition-colors flex items-center justify-center gap-2"
+                      >
+                          <LogOut size={18} /> Sign Out
+                      </button>
+                  </div>
               </div>
           </div>
       );

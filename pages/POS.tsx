@@ -1,3 +1,4 @@
+
 import React, { useRef, useEffect, useState } from 'react';
 import { usePOS } from '../hooks/usePOS.ts';
 import { Modifier, PaymentMethod, OrderSource, ModifierGroup, ModifierOption } from '../types.ts';
@@ -198,7 +199,7 @@ export const POS: React.FC = () => {
       if (isNaN(price)) return;
       
       const customItem: any = {
-          id: 'custom-' + Date.now(),
+          id: crypto.randomUUID(), // Fixed: Use valid UUID
           name: customItemName,
           price: price,
           category: 'food',

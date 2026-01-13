@@ -115,7 +115,7 @@ export const Login: React.FC = () => {
                           <RefreshCw size={18} /> Retry
                       </button>
                       <button 
-                          onClick={() => { logout(); window.location.reload(); }}
+                          onClick={async () => { await logout(); }}
                           className="w-full py-3 bg-white text-gray-600 border border-gray-200 rounded-xl font-bold hover:bg-gray-50 transition-colors flex items-center justify-center gap-2"
                       >
                           <LogOut size={18} /> Sign Out

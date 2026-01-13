@@ -1,3 +1,4 @@
+
 import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
 import { MenuItem, Order, AppView, Tenant, User, UserRole, InventoryItem, Customer, TenantId, PaymentMethod, OrderType, OrderSource, InventoryLog, SignupCredentials, Shift, Reservation, Employee, TimeEntry } from '../types.ts';
 import { authService } from '../services/auth.ts';
@@ -16,7 +17,7 @@ interface CafeContextType {
   setupError: string | null;
   login: (email: string, password: string) => Promise<void>;
   signup: (creds: SignupCredentials) => Promise<any>;
-  logout: () => void;
+  logout: () => Promise<void>;
   menu: MenuItem[];
   orders: Order[];
   inventory: InventoryItem[];
@@ -197,7 +198,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
             // Fetch Employee Record with Retry Logic (Triggers can be slow)
             let emp = null;
-            const maxRetries = 5;
+            const maxRetries = 3; // Reduced retry count for faster fail
             
             for (let i = 0; i < maxRetries; i++) {
                 console.log(`[INIT] Fetching employee profile... Attempt ${i + 1}/${maxRetries}`);
@@ -353,7 +354,17 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   // --- ACTIONS ---
   const login = async (e: string, p: string) => { await authService.login({email: e, password: p}); window.location.reload(); };
   const signup = async (c: SignupCredentials) => authService.signup(c);
-  const logout = () => { authService.logout(); window.location.reload(); };
+  
+  // FIXED LOGOUT: Async and clears session properly
+  const logout = async () => { 
+      try {
+          await authService.logout(); 
+      } catch(e) {
+          console.warn("Logout error", e);
+      }
+      // Manually force redirect to clear any React state
+      window.location.href = '/'; 
+  };
   
   const addOrder = async (items: MenuItem[], customerName: string, paymentMethod: PaymentMethod, orderType: OrderType, tableId?: string, customerId?: string, tendered?: number, change?: number, orderSource?: OrderSource, discount?: { type: 'percent'|'fixed', value: number }) => {
       if (!currentTenant) return null;

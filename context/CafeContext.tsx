@@ -73,6 +73,7 @@ interface CafeContextType {
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   forceOfflineMode: () => void;
   triggerPrint: (data: any, type: 'bill' | 'kot-full' | 'kot-kitchen' | 'kot-bar' | 'z-report' | 'consolidated-bill') => void;
+  hardReset: () => void;
 }
 
 const CafeContext = createContext<CafeContextType | undefined>(undefined);
@@ -198,7 +199,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
             // Fetch Employee Record with Retry Logic (Triggers can be slow)
             let emp = null;
-            const maxRetries = 3; // Reduced retry count for faster fail
+            const maxRetries = 3; 
             
             for (let i = 0; i < maxRetries; i++) {
                 console.log(`[INIT] Fetching employee profile... Attempt ${i + 1}/${maxRetries}`);
@@ -237,6 +238,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             };
             
             handleUserSession(userObj);
+            setSetupError(null);
             
             // Check for active shift
             try {
@@ -261,19 +263,22 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         if (event === 'SIGNED_OUT') {
             console.log("[AUTH] Signed out");
             handleUserSession(null);
-            setIsLoading(false);
             setSetupError(null);
+            setIsLoading(false);
             isInitializing.current = false; 
         } else if (event === 'SIGNED_IN' && session) {
             console.log("[AUTH] Signed in event detected, re-initializing...");
-            isInitializing.current = false;
-            setIsLoading(true);
-            initialize();
+            // Only re-initialize if we aren't already logged in with this user
+            if (currentUser?.id !== session.user.id) {
+                isInitializing.current = false;
+                setIsLoading(true);
+                initialize();
+            }
         }
     });
 
     return () => { subscription.unsubscribe(); };
-  }, []);
+  }, [currentUser?.id]); // Added dependency to prevent spurious re-runs
 
   const handleUserSession = (user: User | null) => {
       if (user) {
@@ -355,15 +360,21 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const login = async (e: string, p: string) => { await authService.login({email: e, password: p}); window.location.reload(); };
   const signup = async (c: SignupCredentials) => authService.signup(c);
   
-  // FIXED LOGOUT: Async and clears session properly
+  // Safe Logout
   const logout = async () => { 
       try {
           await authService.logout(); 
       } catch(e) {
           console.warn("Logout error", e);
       }
-      // Manually force redirect to clear any React state
-      window.location.href = '/'; 
+      // Rely on auth state listener to reset context
+  };
+
+  const hardReset = () => {
+      console.warn("Executing Hard Reset");
+      localStorage.clear();
+      sessionStorage.clear();
+      window.location.reload();
   };
   
   const addOrder = async (items: MenuItem[], customerName: string, paymentMethod: PaymentMethod, orderType: OrderType, tableId?: string, customerId?: string, tendered?: number, change?: number, orderSource?: OrderSource, discount?: { type: 'percent'|'fixed', value: number }) => {
@@ -534,7 +545,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog,
       addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase,
       startShift, endShift, addReservation, updateReservationStatus, selectPosTable,
-      addEmployee, updateEmployee, deleteEmployee, performClockAction, showToast, forceOfflineMode, triggerPrint
+      addEmployee, updateEmployee, deleteEmployee, performClockAction, showToast, forceOfflineMode, triggerPrint, hardReset
     }}>
       {children}
       {toast && (

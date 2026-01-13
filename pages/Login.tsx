@@ -1,11 +1,11 @@
 
 import React, { useState } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
-import { ArrowRight, Loader2, Mail, Lock, User, ShieldCheck, AlertCircle, Wand2, CheckCircle2, Command, Coffee, RefreshCw, LogOut } from 'lucide-react';
+import { ArrowRight, Loader2, Mail, Lock, User, ShieldCheck, AlertCircle, Wand2, CheckCircle2, Command, Coffee, RefreshCw, LogOut, Trash2 } from 'lucide-react';
 import { UserRole } from '../types.ts';
 
 export const Login: React.FC = () => {
-  const { login, signup, isLoading, setupError, logout } = useCafe();
+  const { login, signup, isLoading, setupError, logout, hardReset } = useCafe();
   const [isLoginMode, setIsLoginMode] = useState(true);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
@@ -119,6 +119,12 @@ export const Login: React.FC = () => {
                           className="w-full py-3 bg-white text-gray-600 border border-gray-200 rounded-xl font-bold hover:bg-gray-50 transition-colors flex items-center justify-center gap-2"
                       >
                           <LogOut size={18} /> Sign Out
+                      </button>
+                      <button 
+                          onClick={() => hardReset()}
+                          className="w-full py-3 bg-red-50 text-red-600 border border-red-100 rounded-xl font-bold hover:bg-red-100 transition-colors flex items-center justify-center gap-2 mt-2"
+                      >
+                          <Trash2 size={18} /> Hard Reset App
                       </button>
                   </div>
               </div>

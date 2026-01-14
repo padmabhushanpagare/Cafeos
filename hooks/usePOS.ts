@@ -4,6 +4,12 @@ import { useCafe } from '../context/CafeContext.tsx';
 import { getUpsellRecommendations } from '../services/geminiService.ts';
 import { MenuItem, Modifier, OrderItem, PaymentMethod, Order, OrderType, OrderSource } from '../types.ts';
 
+// Helper to validate UUIDs
+const isValidUUID = (id: string) => {
+    const regex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    return regex.test(id);
+};
+
 export const usePOS = () => {
   const { menu, addOrder, customers, currentTenant, inventory, taxEnabled, setTaxEnabled, showToast } = useCafe();
   
@@ -11,8 +17,21 @@ export const usePOS = () => {
       try {
           const saved = localStorage.getItem('verve_cart');
           if (!saved) return [];
-          return JSON.parse(saved) as OrderItem[];
+          const parsed = JSON.parse(saved) as OrderItem[];
+          
+          // STRICT SANITIZATION: Remove items with non-UUID ids (legacy custom items)
+          const cleanCart = parsed.filter(item => {
+              if (!isValidUUID(item.id)) {
+                  console.warn(`[POS] Removing corrupt item from cart: ${item.id}`);
+                  return false;
+              }
+              return true;
+          });
+          
+          return cleanCart;
       } catch (e) {
+          console.error("Failed to parse cart", e);
+          localStorage.removeItem('verve_cart');
           return [];
       }
   });
@@ -21,6 +40,7 @@ export const usePOS = () => {
       if (menu.length > 0 && cart.length > 0) {
           let hasDiscrepancy = false;
           const validatedCart = cart.map(cartItem => {
+              // Skip price check for custom items (which might not be in menu array)
               const menuItem = menu.find(m => m.id === cartItem.id);
               if (menuItem && menuItem.price !== cartItem.price) {
                   hasDiscrepancy = true;

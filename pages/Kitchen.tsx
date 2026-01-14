@@ -118,6 +118,120 @@ export const Kitchen: React.FC = () => {
       return null;
   };
 
+  // --- RENDER HELPERS (Split to avoid nested JSX syntax errors) ---
+
+  const renderTickets = () => {
+      return (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5 pb-6">
+            {activeOrders.map((order) => {
+                const elapsedMinutes = Math.floor((now - order.timestamp) / 60000);
+                const relevantItems = filterItemsByStation(order.items);
+                const isNew = newlyAddedIds.has(order.id);
+                
+                // If this station filters out all items, hide the ticket
+                if (relevantItems.length === 0) return null;
+                
+                return (
+                    <div key={order.id} className={`shadow-sm border rounded-t-lg flex flex-col h-full relative group transition-all duration-500 animate-fade-in ${getUrgencyStyles(order)}`} style={{ paddingBottom: '24px' }}>
+                        {isNew && (
+                            <span className="absolute -top-3 -right-3 bg-red-600 text-white text-[10px] font-black px-3 py-1 rounded-full shadow-lg z-10 animate-pulse border-2 border-white uppercase tracking-wider">
+                                New
+                            </span>
+                        )}
+                        
+                        <div className="absolute -bottom-3 left-0 w-full h-3 bg-inherit" style={{ background: 'inherit', maskImage: 'linear-gradient(45deg, transparent 50%, black 50%), linear-gradient(-45deg, transparent 50%, black 50%)', maskSize: '16px 16px', maskRepeat: 'repeat-x', WebkitMaskImage: 'linear-gradient(45deg, transparent 50%, black 50%), linear-gradient(-45deg, transparent 50%, black 50%)', WebkitMaskSize: '16px 16px', WebkitMaskRepeat: 'repeat-x' }}></div>
+                        <div className="p-4 border-b border-black/5 flex justify-between items-start">
+                            <div>
+                                <div className="flex items-center gap-2 mb-1">
+                                    <span className="text-2xl font-black text-gray-800 block">#{order.id.slice(0, 4).toUpperCase()}</span>
+                                    {getOrderTypeBadge(order)}
+                                </div>
+                                <span className="text-xs font-bold text-gray-500 uppercase">{order.customerName}</span>
+                            </div>
+                            <div className="text-right">
+                                <div className={`text-xl font-mono font-bold flex items-center gap-1 justify-end ${elapsedMinutes > 15 ? 'text-red-600' : 'text-gray-700'}`}>
+                                    <Clock size={16} /> {elapsedMinutes}m
+                                </div>
+                                <span className="block text-[10px] text-gray-400 uppercase font-bold">Elapsed</span>
+                            </div>
+                        </div>
+                        <div className="p-4 flex-1">
+                            <ul className="space-y-4">
+                                {relevantItems.map((item: any, i: number) => (
+                                <li key={i} className="flex items-start gap-3">
+                                    <div className="w-8 h-8 bg-gray-900 text-white rounded-md flex items-center justify-center text-lg font-bold shrink-0 shadow-sm">{item.quantity}</div>
+                                    <div className="flex-1">
+                                        <span className="font-bold text-gray-900 text-lg leading-tight block">{item.name}</span>
+                                        <div className="flex flex-wrap gap-1 mt-1.5">{item.modifiers?.map((mod: any, midx: number) => <span key={midx} className="text-[10px] uppercase font-bold bg-gray-200 text-gray-700 px-1.5 py-0.5 rounded">{mod.name}</span>)}</div>
+                                        {item.notes && <div className="mt-2 bg-red-50 text-red-700 px-2 py-1.5 rounded border border-red-100 text-sm font-bold flex gap-2"><FileText size={16} /> {item.notes}</div>}
+                                    </div>
+                                </li>
+                                ))}
+                            </ul>
+                        </div>
+                        <div className="p-3 bg-black/5 border-t border-black/5 mt-2 rounded-b-lg">
+                            {order.status === 'ready' ? (
+                                <button onClick={() => updateOrderStatus(order.id, 'completed')} className="w-full py-3 bg-green-600 text-white rounded-lg font-bold text-lg hover:bg-green-700 shadow-lg shadow-green-600/20 uppercase tracking-widest transition-all flex items-center justify-center gap-2"><CheckCircle size={20} /> Served</button>
+                            ) : (
+                                <button onClick={() => updateOrderStatus(order.id, order.status === 'pending' ? 'preparing' : 'ready')} className={`w-full py-3 rounded-lg font-bold text-lg uppercase tracking-widest transition-all ${order.status === 'pending' ? 'bg-yellow-400 hover:bg-yellow-500 text-yellow-900' : 'bg-gray-900 hover:bg-black text-white'}`}>
+                                    {order.status === 'pending' ? 'Start Prep' : 'Mark Ready'}
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                );
+            })}
+            {activeOrders.length === 0 && (
+                <div className="col-span-full flex flex-col items-center justify-center h-64 text-gray-400">
+                    <FileText size={48} className="opacity-20 mb-2" />
+                    <p className="font-bold">Kitchen Clear</p>
+                </div>
+            )}
+        </div>
+      );
+  };
+
+  const renderSummary = () => {
+      const hasCategories = Object.keys(categorySummary).length > 0;
+      
+      if (!hasCategories) {
+          return (
+            <div className="flex flex-col items-center justify-center py-20 text-gray-400">
+                <ChefHat size={64} className="opacity-20 mb-4" />
+                <p className="text-xl font-bold">No Active Orders</p>
+                <p className="text-sm">Wait for incoming tickets.</p>
+            </div>
+          );
+      }
+
+      return (
+        <div className="max-w-4xl mx-auto space-y-6 pb-12">
+            {Object.entries(categorySummary).map(([category, items]) => {
+                const totalQty = (items as any[]).reduce((s,i) => s + i.qty, 0);
+                
+                return (
+                    <div key={category} className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
+                        <div className="p-4 bg-gray-50 border-b border-gray-100 flex justify-between items-center">
+                            <h3 className="text-lg font-black text-gray-800 uppercase tracking-wide">{category}</h3>
+                            <span className="text-xs font-bold text-gray-500 bg-white px-2 py-1 rounded border border-gray-200">{totalQty} Items</span>
+                        </div>
+                        <div className="divide-y divide-gray-100">
+                            {(items as any[]).map((item, idx) => (
+                                <div key={idx} className="flex justify-between items-center p-5 hover:bg-gray-50/50 transition-colors">
+                                    <div className="text-xl font-bold text-gray-900">{item.name}</div>
+                                    <div className="w-14 h-14 bg-gray-900 text-white rounded-2xl flex items-center justify-center text-3xl font-black shadow-lg shadow-gray-200">
+                                        {item.qty}
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                );
+            })}
+        </div>
+      );
+  };
+
   return (
     <div className="p-4 md:p-6 h-screen overflow-y-auto bg-gray-100 flex flex-col relative">
       {newOrderAlert && (
@@ -154,104 +268,8 @@ export const Kitchen: React.FC = () => {
       </header>
       
       <div className="flex-1 overflow-y-auto">
-        {viewMode === 'tickets' ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5 pb-6">
-                    {activeOrders.map((order) => {
-                        const elapsedMinutes = Math.floor((now - order.timestamp) / 60000);
-                        const relevantItems = filterItemsByStation(order.items);
-                        const isNew = newlyAddedIds.has(order.id);
-                        
-                        // If this station filters out all items, hide the ticket
-                        if (relevantItems.length === 0) return null;
-                        
-                        return (
-                            <div key={order.id} className={`shadow-sm border rounded-t-lg flex flex-col h-full relative group transition-all duration-500 animate-fade-in ${getUrgencyStyles(order)}`} style={{ paddingBottom: '24px' }}>
-                                {isNew && (
-                                    <span className="absolute -top-3 -right-3 bg-red-600 text-white text-[10px] font-black px-3 py-1 rounded-full shadow-lg z-10 animate-pulse border-2 border-white uppercase tracking-wider">
-                                        New
-                                    </span>
-                                )}
-                                
-                                <div className="absolute -bottom-3 left-0 w-full h-3 bg-inherit" style={{ background: 'inherit', maskImage: 'linear-gradient(45deg, transparent 50%, black 50%), linear-gradient(-45deg, transparent 50%, black 50%)', maskSize: '16px 16px', maskRepeat: 'repeat-x', WebkitMaskImage: 'linear-gradient(45deg, transparent 50%, black 50%), linear-gradient(-45deg, transparent 50%, black 50%)', WebkitMaskSize: '16px 16px', WebkitMaskRepeat: 'repeat-x' }}></div>
-                                <div className="p-4 border-b border-black/5 flex justify-between items-start">
-                                    <div>
-                                        <div className="flex items-center gap-2 mb-1">
-                                            <span className="text-2xl font-black text-gray-800 block">#{order.id.slice(0, 4).toUpperCase()}</span>
-                                            {getOrderTypeBadge(order)}
-                                        </div>
-                                        <span className="text-xs font-bold text-gray-500 uppercase">{order.customerName}</span>
-                                    </div>
-                                    <div className="text-right">
-                                        <div className={`text-xl font-mono font-bold flex items-center gap-1 justify-end ${elapsedMinutes > 15 ? 'text-red-600' : 'text-gray-700'}`}>
-                                            <Clock size={16} /> {elapsedMinutes}m
-                                        </div>
-                                        <span className="block text-[10px] text-gray-400 uppercase font-bold">Elapsed</span>
-                                    </div>
-                                </div>
-                                <div className="p-4 flex-1">
-                                    <ul className="space-y-4">
-                                        {relevantItems.map((item: any, i: number) => (
-                                        <li key={i} className="flex items-start gap-3">
-                                            <div className="w-8 h-8 bg-gray-900 text-white rounded-md flex items-center justify-center text-lg font-bold shrink-0 shadow-sm">{item.quantity}</div>
-                                            <div className="flex-1">
-                                                <span className="font-bold text-gray-900 text-lg leading-tight block">{item.name}</span>
-                                                <div className="flex flex-wrap gap-1 mt-1.5">{item.modifiers?.map((mod: any, midx: number) => <span key={midx} className="text-[10px] uppercase font-bold bg-gray-200 text-gray-700 px-1.5 py-0.5 rounded">{mod.name}</span>)}</div>
-                                                {item.notes && <div className="mt-2 bg-red-50 text-red-700 px-2 py-1.5 rounded border border-red-100 text-sm font-bold flex gap-2"><FileText size={16} /> {item.notes}</div>}
-                                            </div>
-                                        </li>
-                                        ))}
-                                    </ul>
-                                </div>
-                                <div className="p-3 bg-black/5 border-t border-black/5 mt-2 rounded-b-lg">
-                                    {order.status === 'ready' ? (
-                                        <button onClick={() => updateOrderStatus(order.id, 'completed')} className="w-full py-3 bg-green-600 text-white rounded-lg font-bold text-lg hover:bg-green-700 shadow-lg shadow-green-600/20 uppercase tracking-widest transition-all flex items-center justify-center gap-2"><CheckCircle size={20} /> Served</button>
-                                    ) : (
-                                        <button onClick={() => updateOrderStatus(order.id, order.status === 'pending' ? 'preparing' : 'ready')} className={`w-full py-3 rounded-lg font-bold text-lg uppercase tracking-widest transition-all ${order.status === 'pending' ? 'bg-yellow-400 hover:bg-yellow-500 text-yellow-900' : 'bg-gray-900 hover:bg-black text-white'}`}>
-                                            {order.status === 'pending' ? 'Start Prep' : 'Mark Ready'}
-                                        </button>
-                                    )}
-                                </div>
-                            </div>
-                        );
-                    })}
-                    {activeOrders.length === 0 && (
-                        <div className="col-span-full flex flex-col items-center justify-center h-64 text-gray-400">
-                            <FileText size={48} className="opacity-20 mb-2" />
-                            <p className="font-bold">Kitchen Clear</p>
-                        </div>
-                    )}
-                </div>
-            ) : (
-                <div className="max-w-4xl mx-auto space-y-6 pb-12">
-                    {Object.keys(categorySummary).length > 0 ? (
-                        Object.entries(categorySummary).map(([category, items]) => (
-                            <div key={category} className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
-                                <div className="p-4 bg-gray-50 border-b border-gray-100 flex justify-between items-center">
-                                    <h3 className="text-lg font-black text-gray-800 uppercase tracking-wide">{category}</h3>
-                                    <span className="text-xs font-bold text-gray-500 bg-white px-2 py-1 rounded border border-gray-200">{(items as any[]).reduce((s,i) => s + i.qty, 0)} Items</span>
-                                </div>
-                                <div className="divide-y divide-gray-100">
-                                    {(items as any[]).map((item, idx) => (
-                                        <div key={idx} className="flex justify-between items-center p-5 hover:bg-gray-50/50 transition-colors">
-                                            <div className="text-xl font-bold text-gray-900">{item.name}</div>
-                                            <div className="w-14 h-14 bg-gray-900 text-white rounded-2xl flex items-center justify-center text-3xl font-black shadow-lg shadow-gray-200">
-                                                {item.qty}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        ))
-                    ) : (
-                        <div className="flex flex-col items-center justify-center py-20 text-gray-400">
-                            <ChefHat size={64} className="opacity-20 mb-4" />
-                            <p className="text-xl font-bold">No Active Orders</p>
-                            <p className="text-sm">Wait for incoming tickets.</p>
-                        </div>
-                    )}
-                </div>
-            )
-      }
+        {viewMode === 'tickets' ? renderTickets() : renderSummary()}
+      </div>
     </div>
   );
 };

@@ -87,6 +87,8 @@ export const Kitchen: React.FC = () => {
               summary[key].qty += item.quantity;
           });
       });
+      
+      // Group by Category
       const grouped: Record<string, { name: string, qty: number }[]> = {};
       Object.entries(summary).forEach(([name, data]) => {
           const cat = data.category || 'Other';

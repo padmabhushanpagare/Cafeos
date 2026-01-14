@@ -237,7 +237,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 token: session.access_token 
             };
             
-            handleUserSession(userObj);
+            await handleUserSession(userObj);
             setSetupError(null);
             
             // Check for active shift
@@ -280,9 +280,20 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return () => { subscription.unsubscribe(); };
   }, [currentUser?.id]); // Added dependency to prevent spurious re-runs
 
-  const handleUserSession = (user: User | null) => {
+  const handleUserSession = async (user: User | null) => {
       if (user) {
-          const tenant = authService.getTenantDetails(user.tenantId);
+          let tenant = authService.getTenantDetails(user.tenantId);
+          
+          // If using the default fallback name, try to fetch the real name from DB
+          if (tenant.name === 'My Workspace') {
+              try {
+                  const realTenant = await api.getTenant(user.tenantId);
+                  if (realTenant) tenant = realTenant;
+              } catch(e) {
+                  // Keep fallback if fetch fails
+              }
+          }
+
           setCurrentUser(user);
           setCurrentTenant(tenant);
           if (currentView === AppView.LOGIN) {

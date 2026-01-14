@@ -1,5 +1,5 @@
 
-import { TenantId } from '../../types';
+import { TenantId, Tenant } from '../../types';
 import { supabase } from '../supabase';
 import { logger } from '../../utils/logger';
 
@@ -16,6 +16,27 @@ const DEMO_MENU = [
     { name: 'Cappuccino', description: 'Espresso with steamed milk foam', price: 180, category: 'coffee', recipe: [{ ingredient: 'Espresso Beans', qty: 0.02 }, { ingredient: 'Whole Milk', qty: 0.15 }] },
     { name: 'House Latte', description: 'Smooth espresso with hot milk', price: 200, category: 'coffee', recipe: [{ ingredient: 'Espresso Beans', qty: 0.02 }, { ingredient: 'Whole Milk', qty: 0.2 }] }
 ];
+
+export const getTenant = async (tenantId: TenantId): Promise<Tenant | null> => {
+    try {
+        const { data, error } = await supabase
+            .from('tenants')
+            .select('*')
+            .eq('id', tenantId)
+            .single();
+        
+        if (error || !data) return null;
+        
+        return {
+            id: data.id,
+            name: data.name,
+            type: data.type || 'Standard',
+            themeColor: data.theme_color || 'indigo'
+        };
+    } catch (e) {
+        return null;
+    }
+};
 
 export const wipeTenantData = async (tenantId: TenantId): Promise<void> => {
     logger.warn("SYSTEM", `WIPING ALL DATA FOR TENANT: ${tenantId}`);

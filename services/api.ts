@@ -84,6 +84,7 @@ export const api = {
   saveLayout: TableService.saveLayout,
 
   // System
+  getTenant: TenantService.getTenant,
   wipeTenantData: TenantService.wipeTenantData,
   seedDatabase: TenantService.seedDatabase,
   factoryReset: TenantService.factoryReset

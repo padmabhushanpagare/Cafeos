@@ -1,100 +1,63 @@
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { FileText, LayoutGrid, ShoppingBag, Bike, List, ChefHat, Coffee, Monitor, Volume2, VolumeX, AlertCircle, Clock, CheckCircle, QrCode } from 'lucide-react';
 import { playSound } from '../utils/sound.ts';
-import { supabase } from '../services/supabase.ts';
-import { api } from '../services/api.ts';
 import { Order } from '../types.ts';
 
 type StationType = 'all' | 'kitchen' | 'bar';
 
 export const Kitchen: React.FC = () => {
-  const { updateOrderStatus, currentTenant } = useCafe();
-  const [localOrders, setLocalOrders] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { orders, updateOrderStatus, currentTenant } = useCafe();
   
+  // Local UI State
   const [now, setNow] = useState(Date.now());
   const [viewMode, setViewMode] = useState<'tickets' | 'summary'>('tickets');
   const [muted, setMuted] = useState(false);
   const [newOrderAlert, setNewOrderAlert] = useState<string | null>(null);
   const [newlyAddedIds, setNewlyAddedIds] = useState<Set<string>>(new Set());
+  const previousOrderCount = useRef(0);
   
   const [station, setStation] = useState<StationType>(() => (localStorage.getItem('verve_kds_station') as StationType) || 'all');
 
   useEffect(() => { localStorage.setItem('verve_kds_station', station); }, [station]);
   useEffect(() => { const interval = setInterval(() => setNow(Date.now()), 10000); return () => clearInterval(interval); }, []);
 
-  // --- 1. INITIAL FETCH (Active Tickets Only) ---
+  // --- DERIVE ACTIVE TICKETS FROM GLOBAL CONTEXT ---
+  const activeOrders = useMemo(() => {
+      return orders
+        .filter(o => ['pending', 'preparing', 'ready'].includes(o.status))
+        .sort((a, b) => a.timestamp - b.timestamp); // Oldest first for Kitchen
+  }, [orders]);
+
+  // --- NEW ORDER ALERT SYSTEM ---
   useEffect(() => {
-      if (!currentTenant) return;
-      const fetchTickets = async () => {
-          setLoading(true);
-          // Fetch pending, preparing, and ready tickets.
-          // @ts-ignore
-          const tickets = await api.getOrders(currentTenant.id, 0, 100, ['pending', 'preparing', 'ready']);
-          setLocalOrders(tickets);
-          setLoading(false);
-      };
-      fetchTickets();
-  }, [currentTenant?.id]);
+      if (activeOrders.length > previousOrderCount.current) {
+          // Find the new order (simplistic check: latest timestamp or just active length increase)
+          // For KDS "new" means something added to the list. 
+          const latest = activeOrders[activeOrders.length - 1]; // This might be wrong sort, but for alerts it's okay
+          
+          // Better logic: Find diff. But for MVP, length check + last item is decent proxy if sorting wasn't reversed.
+          // Since activeOrders is Oldest First, the *new* order is actually at the END if it was just added? 
+          // No, usually new orders have newest timestamp. So they are at the END of the array.
+          
+          if (latest) {
+             const isActuallyNew = Date.now() - latest.timestamp < 30000; // Only alert if it came in recently
+             if (isActuallyNew) {
+                 if (!muted) playSound('ding');
+                 setNewOrderAlert(`New Ticket #${latest.id.slice(0,4).toUpperCase()}`);
+                 setNewlyAddedIds(prev => {
+                     const next = new Set(prev);
+                     next.add(latest.id);
+                     return next;
+                 });
+                 setTimeout(() => setNewOrderAlert(null), 5000);
+             }
+          }
+      }
+      previousOrderCount.current = activeOrders.length;
+  }, [activeOrders.length, muted]); // Rely on length changes
 
-  // --- 2. REALTIME SUBSCRIPTION (Tenant Wide) ---
-  useEffect(() => {
-      if (!currentTenant) return;
-
-      const channel = supabase.channel(`kds-room-${currentTenant.id}`)
-          .on(
-              'postgres_changes',
-              {
-                  event: '*', // Listen to INSERT and UPDATE
-                  schema: 'public',
-                  table: 'orders',
-                  filter: `tenant_id=eq.${currentTenant.id}`
-              },
-              (payload) => {
-                  if (payload.eventType === 'INSERT') {
-                      const newOrder = payload.new as any;
-                      const mappedOrder = mapRealtimeOrder(newOrder);
-                      
-                      // Filter inactive
-                      if (['completed', 'cancelled', 'refunded'].includes(mappedOrder.status)) return;
-
-                      setLocalOrders(prev => {
-                          if (prev.some(o => o.id === mappedOrder.id)) return prev;
-                          return [mappedOrder, ...prev];
-                      });
-                      
-                      if (!muted) playSound('ding');
-                      setNewOrderAlert(`New Ticket #${mappedOrder.id.slice(0,4).toUpperCase()}`);
-                      setNewlyAddedIds(prev => new Set(prev).add(mappedOrder.id));
-                      setTimeout(() => setNewOrderAlert(null), 5000);
-
-                  } else if (payload.eventType === 'UPDATE') {
-                      const updatedOrder = payload.new as any;
-                      const mappedOrder = mapRealtimeOrder(updatedOrder);
-                      
-                      setLocalOrders(prev => {
-                          // Remove if completed/cancelled
-                          if (['completed', 'cancelled', 'refunded'].includes(mappedOrder.status)) {
-                              return prev.filter(o => o.id !== mappedOrder.id);
-                          }
-                          // Update if exists
-                          const exists = prev.some(o => o.id === mappedOrder.id);
-                          if (exists) return prev.map(o => o.id === mappedOrder.id ? mappedOrder : o);
-                          // Add if it wasn't there (edge case)
-                          return [mappedOrder, ...prev];
-                      });
-                  }
-              }
-          )
-          .subscribe();
-
-      return () => { supabase.removeChannel(channel); };
-  }, [currentTenant?.id, muted]);
-
-  const activeOrders = localOrders.sort((a, b) => a.timestamp - b.timestamp);
-    
   const filterItemsByStation = (items: any[]) => {
       if (station === 'all') return items;
       const barCategories = ['coffee', 'tea', 'beverage', 'pastry'];
@@ -174,9 +137,7 @@ export const Kitchen: React.FC = () => {
       </header>
       
       <div className="flex-1 overflow-y-auto">
-        {loading ? (
-            <div className="flex h-full items-center justify-center text-gray-400 font-bold">Connecting to Kitchen...</div>
-        ) : viewMode === 'tickets' ? (
+        {viewMode === 'tickets' ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5 pb-6">
                     {activeOrders.map((order) => {
                         const elapsedMinutes = Math.floor((now - order.timestamp) / 60000);
@@ -272,27 +233,6 @@ export const Kitchen: React.FC = () => {
                 </div>
             )
       }
-      </div>
     </div>
   );
 };
-
-const mapRealtimeOrder = (o: any): Order => ({
-    id: o.id,
-    tenantId: o.tenant_id,
-    items: Array.isArray(o.items) ? o.items : [], 
-    total: o.total,
-    status: o.status,
-    timestamp: typeof o.timestamp === 'string' ? parseInt(o.timestamp) : o.timestamp,
-    customerName: o.customer_name,
-    customerId: o.customer_id,
-    paymentMethod: o.payment_method,
-    tenderedAmount: o.tendered_amount,
-    change: o.change,
-    orderType: o.order_type || 'dine-in',
-    orderSource: o.order_source || 'direct',
-    tableId: o.table_id,
-    discount: o.discount,
-    pointsEarned: o.points_earned,
-    pointsRedeemed: o.points_redeemed
-});

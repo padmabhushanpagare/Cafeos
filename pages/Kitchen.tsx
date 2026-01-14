@@ -1,14 +1,14 @@
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
-import { FileText, LayoutGrid, ShoppingBag, Bike, List, ChefHat, Coffee, Monitor, Volume2, VolumeX, AlertCircle, Clock, CheckCircle, QrCode } from 'lucide-react';
+import { FileText, LayoutGrid, ShoppingBag, Bike, List, ChefHat, Coffee, Monitor, Volume2, VolumeX, AlertCircle, Clock, CheckCircle, QrCode, RefreshCw } from 'lucide-react';
 import { playSound } from '../utils/sound.ts';
 import { Order } from '../types.ts';
 
 type StationType = 'all' | 'kitchen' | 'bar';
 
 export const Kitchen: React.FC = () => {
-  const { orders, updateOrderStatus, currentTenant } = useCafe();
+  const { orders, updateOrderStatus, refreshData } = useCafe();
   
   // Local UI State
   const [now, setNow] = useState(Date.now());
@@ -16,6 +16,7 @@ export const Kitchen: React.FC = () => {
   const [muted, setMuted] = useState(false);
   const [newOrderAlert, setNewOrderAlert] = useState<string | null>(null);
   const [newlyAddedIds, setNewlyAddedIds] = useState<Set<string>>(new Set());
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const previousOrderCount = useRef(0);
   
   const [station, setStation] = useState<StationType>(() => (localStorage.getItem('verve_kds_station') as StationType) || 'all');
@@ -25,25 +26,22 @@ export const Kitchen: React.FC = () => {
 
   // --- DERIVE ACTIVE TICKETS FROM GLOBAL CONTEXT ---
   const activeOrders = useMemo(() => {
-      return orders
+      // Filter out completed/cancelled, sort by oldest first
+      const active = orders
         .filter(o => ['pending', 'preparing', 'ready'].includes(o.status))
-        .sort((a, b) => a.timestamp - b.timestamp); // Oldest first for Kitchen
+        .sort((a, b) => a.timestamp - b.timestamp);
+      return active;
   }, [orders]);
 
   // --- NEW ORDER ALERT SYSTEM ---
   useEffect(() => {
-      if (activeOrders.length > previousOrderCount.current) {
-          // Find the new order (simplistic check: latest timestamp or just active length increase)
-          // For KDS "new" means something added to the list. 
-          const latest = activeOrders[activeOrders.length - 1]; // This might be wrong sort, but for alerts it's okay
-          
-          // Better logic: Find diff. But for MVP, length check + last item is decent proxy if sorting wasn't reversed.
-          // Since activeOrders is Oldest First, the *new* order is actually at the END if it was just added? 
-          // No, usually new orders have newest timestamp. So they are at the END of the array.
-          
+      const currentCount = activeOrders.length;
+      if (currentCount > previousOrderCount.current) {
+          const latest = activeOrders[activeOrders.length - 1];
           if (latest) {
-             const isActuallyNew = Date.now() - latest.timestamp < 30000; // Only alert if it came in recently
-             if (isActuallyNew) {
+             // Only alert if the order is recent (< 2 mins old) to avoid noise on page reload
+             const isRecent = Date.now() - latest.timestamp < 120000;
+             if (isRecent) {
                  if (!muted) playSound('ding');
                  setNewOrderAlert(`New Ticket #${latest.id.slice(0,4).toUpperCase()}`);
                  setNewlyAddedIds(prev => {
@@ -55,14 +53,27 @@ export const Kitchen: React.FC = () => {
              }
           }
       }
-      previousOrderCount.current = activeOrders.length;
-  }, [activeOrders.length, muted]); // Rely on length changes
+      previousOrderCount.current = currentCount;
+  }, [activeOrders.length, muted, activeOrders]);
+
+  const handleRefresh = async () => {
+      setIsRefreshing(true);
+      if (refreshData) await refreshData();
+      setIsRefreshing(false);
+  };
 
   const filterItemsByStation = (items: any[]) => {
+      if (!items || !Array.isArray(items)) return [];
       if (station === 'all') return items;
+      
       const barCategories = ['coffee', 'tea', 'beverage', 'pastry'];
-      if (station === 'bar') return items.filter(i => barCategories.includes(i.category));
-      return items.filter(i => !barCategories.includes(i.category));
+      
+      // If item has no category (legacy), treat as 'food' (Kitchen)
+      return items.filter(i => {
+          const cat = i.category || 'food';
+          if (station === 'bar') return barCategories.includes(cat);
+          return !barCategories.includes(cat); // Kitchen gets everything else
+      });
   };
 
   const categorySummary = useMemo(() => {
@@ -105,7 +116,7 @@ export const Kitchen: React.FC = () => {
   };
 
   return (
-    <div className="p-6 h-screen overflow-y-auto bg-gray-100 flex flex-col relative">
+    <div className="p-4 md:p-6 h-screen overflow-y-auto bg-gray-100 flex flex-col relative">
       {newOrderAlert && (
           <div className="absolute top-6 left-1/2 -translate-x-1/2 z-50 bg-gray-900 text-white px-6 py-3 rounded-full shadow-2xl animate-bounce flex items-center gap-3 font-bold border-2 border-white pointer-events-none">
               <AlertCircle size={24} className="text-yellow-400" />
@@ -125,7 +136,10 @@ export const Kitchen: React.FC = () => {
               <button onClick={() => setStation('bar')} className={`px-3 py-1.5 rounded-md text-xs font-bold transition-all ${station === 'bar' ? 'bg-white shadow text-blue-600' : 'text-gray-500'}`}>Bar</button>
           </div>
         </div>
-        <div className="flex items-center gap-4 overflow-x-auto">
+        <div className="flex items-center gap-3 overflow-x-auto">
+            <button onClick={handleRefresh} className={`p-2 rounded-full border transition-all ${isRefreshing ? 'bg-blue-50 text-blue-600 border-blue-200' : 'bg-gray-50 text-gray-500 border-gray-200'}`} title="Refresh Orders">
+                <RefreshCw size={18} className={isRefreshing ? "animate-spin" : ""} />
+            </button>
             <button onClick={() => setMuted(!muted)} className={`p-2 rounded-full border transition-all ${muted ? 'bg-red-50 text-red-500 border-red-200' : 'bg-gray-50 text-gray-500 border-gray-200'}`} title={muted ? "Sound Off" : "Sound On"}>
                 {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
             </button>
@@ -143,13 +157,15 @@ export const Kitchen: React.FC = () => {
                         const elapsedMinutes = Math.floor((now - order.timestamp) / 60000);
                         const relevantItems = filterItemsByStation(order.items);
                         const isNew = newlyAddedIds.has(order.id);
+                        
+                        // If this station filters out all items, hide the ticket
                         if (relevantItems.length === 0) return null;
                         
                         return (
-                            <div key={order.id} className={`shadow-sm border rounded-t-lg flex flex-col h-full relative group transition-all duration-500 ${getUrgencyStyles(order)}`} style={{ paddingBottom: '24px' }}>
+                            <div key={order.id} className={`shadow-sm border rounded-t-lg flex flex-col h-full relative group transition-all duration-500 animate-fade-in ${getUrgencyStyles(order)}`} style={{ paddingBottom: '24px' }}>
                                 {isNew && (
                                     <span className="absolute -top-3 -right-3 bg-red-600 text-white text-[10px] font-black px-3 py-1 rounded-full shadow-lg z-10 animate-pulse border-2 border-white uppercase tracking-wider">
-                                        New Ticket
+                                        New
                                     </span>
                                 )}
                                 

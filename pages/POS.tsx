@@ -61,6 +61,7 @@ export const POS: React.FC = () => {
   const [showCustomItemModal, setShowCustomItemModal] = useState(false);
   const [customItemName, setCustomItemName] = useState('');
   const [customItemPrice, setCustomItemPrice] = useState('');
+  const [customItemCategory, setCustomItemCategory] = useState<'food'|'coffee'|'beverage'>('food');
   
   const [showDiscountModal, setShowDiscountModal] = useState(false);
   const [showPinForDiscount, setShowPinForDiscount] = useState(false);
@@ -202,7 +203,7 @@ export const POS: React.FC = () => {
           id: crypto.randomUUID(), 
           name: customItemName,
           price: price,
-          category: 'food',
+          category: customItemCategory,
           inStock: true,
           quantity: 1,
           description: 'Open Item',
@@ -212,6 +213,7 @@ export const POS: React.FC = () => {
       addToCartDirect(customItem, 1, 'Custom Item');
       setCustomItemName('');
       setCustomItemPrice('');
+      setCustomItemCategory('food');
       setShowCustomItemModal(false);
   };
 
@@ -266,6 +268,18 @@ export const POS: React.FC = () => {
                           <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Price (₹)</label>
                           <input type="number" className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-gray-900 font-bold text-lg" placeholder="0" value={customItemPrice} onChange={e => setCustomItemPrice(e.target.value)} required />
                       </div>
+                      <div>
+                          <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Station Category</label>
+                          <select 
+                            className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-gray-900"
+                            value={customItemCategory}
+                            onChange={e => setCustomItemCategory(e.target.value as any)}
+                          >
+                              <option value="food">Kitchen (Food)</option>
+                              <option value="coffee">Bar (Coffee)</option>
+                              <option value="beverage">Bar (Drinks)</option>
+                          </select>
+                      </div>
                       <button type="submit" className="w-full py-3 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition-colors">Add to Cart</button>
                   </form>
               </div>
@@ -309,6 +323,7 @@ export const POS: React.FC = () => {
       )}
 
       <div className={`fixed inset-y-0 right-0 z-40 w-full md:w-96 bg-white shadow-2xl transform transition-transform duration-300 ease-in-out ${isMobileCartOpen ? 'translate-x-0' : 'translate-x-full md:translate-x-0'} md:border-l border-gray-100 flex flex-col`}>
+            {/* ... (Existing Cart UI) ... */}
             <div className="p-6 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
                 <div>
                     <h2 className="text-xl font-black text-gray-900 flex items-center gap-2"><ShoppingCart className={theme.text} /> Checkout</h2>

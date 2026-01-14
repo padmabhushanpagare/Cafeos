@@ -199,13 +199,14 @@ export const POS: React.FC = () => {
       if (isNaN(price)) return;
       
       const customItem: any = {
-          id: crypto.randomUUID(), // Fixed: Use valid UUID
+          id: crypto.randomUUID(), 
           name: customItemName,
           price: price,
           category: 'food',
           inStock: true,
           quantity: 1,
-          description: 'Open Item'
+          description: 'Open Item',
+          isCustom: true // CRITICAL FLAG for DB Compatibility
       };
       
       addToCartDirect(customItem, 1, 'Custom Item');

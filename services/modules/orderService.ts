@@ -1,3 +1,4 @@
+
 import { Order, OrderItem, MenuItem, PaymentMethod, OrderType, OrderSource, TenantId } from '../../types.ts';
 import { supabase } from '../supabase.ts';
 import { restoreInventory, deductInventoryForItems } from './inventoryService.ts'; 
@@ -127,14 +128,21 @@ export const createOrder = async (
     // 1. Get current user for attribution
     const { data: { user } } = await supabase.auth.getUser();
 
-    const sanitizedItems: OrderItem[] = items.map(i => ({
-        ...i, 
-        image: undefined, 
-        description: undefined,
-        quantity: (i as any).quantity || 1, 
-        modifiers: (i as any).modifiers || [], 
-        notes: (i as any).notes
-    }));
+    // SANITIZATION:
+    // If item.isCustom is true, we force ID to be NULL to satisfy the Foreign Key constraint
+    // on order_items.menu_item_id which references menu_items.id.
+    const sanitizedItems: OrderItem[] = items.map(i => {
+        const isCustom = (i as any).isCustom;
+        return {
+            ...i, 
+            id: isCustom ? null as any : i.id, // FORCE NULL ID for Custom Items
+            image: undefined, 
+            description: undefined,
+            quantity: (i as any).quantity || 1, 
+            modifiers: (i as any).modifiers || [], 
+            notes: (i as any).notes
+        };
+    });
 
     const total = sanitizedItems.reduce((sum, item) => sum + ((item.price + (item.modifiers?.reduce((s, m) => s + m.price, 0) || 0)) * item.quantity), 0);
     
@@ -155,8 +163,10 @@ export const createOrder = async (
     const tempId = overrides?.id || "ord-" + Math.random().toString(36).substr(2, 9);
 
     if (!navigator.onLine && !overrides) {
+        // NOTE: We store the raw items (including custom IDs) in local storage for offline use,
+        // but when syncing back, the logic above will re-sanitize them.
         offlineSync.addToQueue('create_order', {
-            id: tempId, tenantId, items: sanitizedItems, customerName, paymentMethod, orderType, tableId, customerId, orderSource, tendered, change, discount, shiftId, timestamp
+            id: tempId, tenantId, items: items, customerName, paymentMethod, orderType, tableId, customerId, orderSource, tendered, change, discount, shiftId, timestamp
         });
         return {
             id: tempId, tenantId, userId: user?.id, items: sanitizedItems, total: finalTotal, status: 'pending', timestamp, customerName, customerId, paymentMethod, orderType, orderSource, tableId, discount, tenderedAmount: tendered, change

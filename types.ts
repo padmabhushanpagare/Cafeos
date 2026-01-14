@@ -72,6 +72,7 @@ export interface OrderItem extends MenuItem {
   quantity: number;
   modifiers?: Modifier[];
   notes?: string;
+  isCustom?: boolean; // Flag for ad-hoc items not in DB
 }
 
 export type PaymentMethod = 'cash' | 'upi' | 'card';

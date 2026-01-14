@@ -81,8 +81,9 @@ export const Kitchen: React.FC = () => {
       activeOrders.forEach(order => {
           const relevantItems = filterItemsByStation(order.items);
           relevantItems.forEach(item => {
-              const key = item.name + (item.modifiers && item.modifiers.length > 0 ? ` (+${item.modifiers.map((m: any)=>m.name).join(', ')})` : '');
-              if (!summary[key]) summary[key] = { qty: 0, category: item.category };
+              const modifiers = item.modifiers as any[] | undefined;
+              const key = item.name + (modifiers && modifiers.length > 0 ? ` (+${modifiers.map((m: any)=>m.name).join(', ')})` : '');
+              if (!summary[key]) summary[key] = { qty: 0, category: item.category as string };
               summary[key].qty += item.quantity;
           });
       });
@@ -221,14 +222,14 @@ export const Kitchen: React.FC = () => {
             ) : (
                 <div className="max-w-4xl mx-auto space-y-6 pb-12">
                     {Object.keys(categorySummary).length > 0 ? (
-                        Object.entries(categorySummary).map(([category, items]: [string, { name: string, qty: number }[]]) => (
+                        Object.entries(categorySummary).map(([category, items]) => (
                             <div key={category} className="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
                                 <div className="p-4 bg-gray-50 border-b border-gray-100 flex justify-between items-center">
                                     <h3 className="text-lg font-black text-gray-800 uppercase tracking-wide">{category}</h3>
-                                    <span className="text-xs font-bold text-gray-500 bg-white px-2 py-1 rounded border border-gray-200">{items.reduce((s,i) => s + i.qty, 0)} Items</span>
+                                    <span className="text-xs font-bold text-gray-500 bg-white px-2 py-1 rounded border border-gray-200">{(items as any[]).reduce((s,i) => s + i.qty, 0)} Items</span>
                                 </div>
                                 <div className="divide-y divide-gray-100">
-                                    {items.map((item, idx) => (
+                                    {(items as any[]).map((item, idx) => (
                                         <div key={idx} className="flex justify-between items-center p-5 hover:bg-gray-50/50 transition-colors">
                                             <div className="text-xl font-bold text-gray-900">{item.name}</div>
                                             <div className="w-14 h-14 bg-gray-900 text-white rounded-2xl flex items-center justify-center text-3xl font-black shadow-lg shadow-gray-200">

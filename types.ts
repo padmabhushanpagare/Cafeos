@@ -26,6 +26,7 @@ export interface AuthCredentials {
 export interface SignupCredentials extends AuthCredentials {
   name: string;
   workspaceName?: string;
+  role?: UserRole;
 }
 
 export interface RecipeIngredient {

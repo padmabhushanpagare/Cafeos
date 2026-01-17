@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
-import { ArrowRight, Loader2, Mail, Lock, User, ShieldCheck, AlertCircle, Wand2, CheckCircle2, Command, Coffee, RefreshCw, LogOut, Trash2 } from 'lucide-react';
+import { ArrowRight, Loader2, Mail, Lock, User, ShieldCheck, AlertCircle, Wand2, CheckCircle2, Command, Coffee, RefreshCw, LogOut, Trash2, UserCircle } from 'lucide-react';
 import { UserRole } from '../types.ts';
 
 export const Login: React.FC = () => {
@@ -16,6 +16,7 @@ export const Login: React.FC = () => {
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
   const [workspaceName, setWorkspaceName] = useState(''); 
+  const [role, setRole] = useState<UserRole>('owner');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -38,7 +39,8 @@ export const Login: React.FC = () => {
                 email, 
                 password, 
                 name,
-                workspaceName: workspaceName || undefined
+                workspaceName: workspaceName || undefined,
+                role
             });
             
             // Check for pending verification (User exists, Session is null)
@@ -70,6 +72,7 @@ export const Login: React.FC = () => {
       setSuccessMsg('');
       setEmail(''); setPassword(''); setName('');
       setVerificationSent(false);
+      setRole('owner');
   }
 
   // --- VERIFICATION SENT UI ---
@@ -200,6 +203,20 @@ export const Login: React.FC = () => {
                                     onChange={e => setWorkspaceName(e.target.value)} 
                                     className="w-full pl-12 pr-4 py-4 bg-gray-50 border-2 border-transparent focus:border-indigo-100 rounded-2xl focus:bg-white outline-none transition-all font-bold text-gray-900 placeholder:font-medium placeholder:text-gray-400" 
                                 />
+                            </div>
+                            <div className="relative group">
+                                <UserCircle className="absolute left-4 top-4 text-gray-400 group-focus-within:text-indigo-600 transition-colors" size={20} />
+                                <select 
+                                    value={role} 
+                                    onChange={e => setRole(e.target.value as UserRole)}
+                                    className="w-full pl-12 pr-4 py-4 bg-gray-50 border-2 border-transparent focus:border-indigo-100 rounded-2xl focus:bg-white outline-none transition-all font-bold text-gray-900 appearance-none cursor-pointer"
+                                >
+                                    <option value="owner">Owner (Full Access)</option>
+                                    <option value="manager">Manager</option>
+                                    <option value="staff">Staff (POS & Tables)</option>
+                                    <option value="kitchen">Kitchen (KDS Only)</option>
+                                    <option value="counter">Counter (POS Only)</option>
+                                </select>
                             </div>
                         </div>
                     )}

@@ -39,7 +39,7 @@ export const authService = {
     };
   },
 
-  signup: async ({ email, password, name, workspaceName }: SignupCredentials) => {
+  signup: async ({ email, password, name, workspaceName, role }: SignupCredentials) => {
     // 1. Just create the Auth User.
     // The SQL Trigger `handle_new_user` will automatically:
     // - Generate a new tenant_id (using workspaceName)
@@ -50,7 +50,7 @@ export const authService = {
         email, 
         password, 
         options: { 
-            data: { name, workspaceName }, // Passed to trigger via raw_user_meta_data
+            data: { name, workspaceName, role: role || 'owner' }, // Passed to trigger via raw_user_meta_data
             emailRedirectTo: redirectTo
         } 
     });

@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useCafe } from '../context/CafeContext';
 import { PageLayout } from '../components/PageLayout';
-import { Calendar, Plus, Users, X, Utensils, Move, Trash2, RotateCw, Save, CheckSquare, Square, Loader2, QrCode, Map, List as ListIcon, Clock, Phone, StickyNote, ChevronRight, AlertTriangle, Receipt, Banknote, CreditCard } from 'lucide-react';
+import { Calendar, Plus, Users, X, Utensils, Move, Trash2, RotateCw, Save, CheckSquare, Square, Loader2, QrCode, Map as MapIcon, List as ListIcon, Clock, Phone, StickyNote, ChevronRight, AlertTriangle, Receipt, Banknote, CreditCard } from 'lucide-react';
 import { Reservation, Order, TableNode } from '../types';
 import { api } from '../services/api';
 
@@ -56,6 +56,7 @@ export const Tables: React.FC = () => {
   }, [currentTenant]);
 
   // --- DATA COMPUTED ---
+  // Fix: Explicitly use window.Map if needed, but renaming import to MapIcon resolves the shadowing of global Map
   const activeOrdersMap = new Map<string, Order[]>();
   orders.forEach(o => {
       if (o.status !== 'completed' && o.status !== 'cancelled' && o.status !== 'refunded' && o.orderType === 'dine-in' && o.tableId) {
@@ -282,7 +283,7 @@ export const Tables: React.FC = () => {
           {/* View Toggle */}
           <div className="flex bg-gray-200 p-1 rounded-xl">
               <button onClick={() => setActiveView('map')} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeView === 'map' ? 'bg-white shadow text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}>
-                  <Map size={16} /> <span className="hidden md:inline">Floor Plan</span>
+                  <MapIcon size={16} /> <span className="hidden md:inline">Floor Plan</span>
               </button>
               <button onClick={() => setActiveView('list')} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeView === 'list' ? 'bg-white shadow text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}>
                   <ListIcon size={16} /> <span className="hidden md:inline">Reservations</span>

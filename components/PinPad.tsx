@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { X, Delete, Lock, ShieldCheck } from 'lucide-react';
+import { X, ArrowLeft, Lock, ShieldCheck } from 'lucide-react';
 
 interface PinPadProps {
     isOpen: boolean;
@@ -113,7 +113,7 @@ export const PinPad: React.FC<PinPadProps> = ({ isOpen, onClose, onSuccess, titl
                     </button>
                     <button onClick={() => handleNum('0')} disabled={verifying} className="h-16 rounded-xl bg-gray-800 hover:bg-gray-700 text-white font-bold text-xl transition-colors active:scale-95 disabled:opacity-50">0</button>
                     <button onClick={handleClear} className="h-16 rounded-xl bg-gray-800/50 hover:bg-gray-800 text-gray-400 transition-colors flex items-center justify-center">
-                        <Delete size={24} />
+                        <ArrowLeft size={24} />
                     </button>
                 </div>
             </div>

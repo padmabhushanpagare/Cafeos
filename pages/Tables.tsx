@@ -5,7 +5,6 @@ import { PageLayout } from '../components/PageLayout';
 import { Calendar, Plus, Users, X, Utensils, Move, Trash2, RotateCw, Save, CheckSquare, Square, Loader2, QrCode, Map, List as ListIcon, Clock, Phone, StickyNote, ChevronRight, AlertTriangle, Receipt, Banknote, CreditCard } from 'lucide-react';
 import { Reservation, Order, TableNode } from '../types';
 import { api } from '../services/api';
-import QRCode from 'react-qr-code';
 
 export const Tables: React.FC = () => {
   const { orders, reservations, addReservation, updateReservationStatus, selectPosTable, currentTenant, showToast, refreshData } = useCafe();
@@ -452,7 +451,11 @@ export const Tables: React.FC = () => {
                       </div>
                       <div className="p-8 flex flex-col items-center justify-center bg-gray-50" id="qr-print-area">
                           <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 mb-4">
-                              <QRCode value={`${window.location.origin}/menu/${currentTenant?.id}/${qrTable.label}`} size={200} />
+                              <img 
+                                src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(`${window.location.origin}/menu/${currentTenant?.id}/${qrTable.label}`)}`}
+                                alt={`QR for ${qrTable.label}`}
+                                className="w-full h-full object-contain"
+                              />
                           </div>
                           <h2 className="text-2xl font-black text-gray-900 uppercase tracking-tight mb-1">Scan to Order</h2>
                           <p className="text-sm font-medium text-gray-500">Table {qrTable.label}</p>

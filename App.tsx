@@ -14,7 +14,6 @@ import { Settings } from './pages/Settings.tsx';
 import { Orders } from './pages/Orders.tsx';
 import { Tables } from './pages/Tables.tsx';
 import { Staff } from './pages/Staff.tsx';
-import { Reservations } from './pages/Reservations.tsx';
 import { Reports } from './pages/Reports.tsx';
 import { PrintOrder } from './pages/PrintOrder.tsx';
 import { TableMenu } from './pages/public/TableMenu.tsx';
@@ -137,8 +136,6 @@ const MainContent: React.FC = () => {
         return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><Staff /></ProtectedRoute>;
       case AppView.SETTINGS: 
         return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><Settings /></ProtectedRoute>;
-      case 'RESERVATIONS' as AppView:
-        return <ProtectedRoute allowedRoles={[...FRONT_OF_HOUSE]}><Reservations /></ProtectedRoute>;
       case 'REPORTS' as AppView:
         return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><Reports /></ProtectedRoute>;
       default: return <POS />;

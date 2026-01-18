@@ -2,34 +2,38 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useCafe } from '../context/CafeContext';
 import { PageLayout } from '../components/PageLayout';
-import { Calendar, Plus, Users, X, CheckCircle2, Utensils, Timer, ArrowRight, LayoutGrid, Move, Trash2, RotateCw, Save, MousePointer2, Receipt, Coffee, CreditCard, Banknote, FileText, CheckSquare, Square, Loader2, QrCode } from 'lucide-react';
+import { Calendar, Plus, Users, X, Utensils, Move, Trash2, RotateCw, Save, CheckSquare, Square, Loader2, QrCode, Map, List as ListIcon, Clock, Phone, StickyNote, ChevronRight, AlertTriangle, Receipt, Banknote, CreditCard } from 'lucide-react';
 import { Reservation, Order, TableNode } from '../types';
 import { api } from '../services/api';
 import QRCode from 'react-qr-code';
 
 export const Tables: React.FC = () => {
-  const { orders, reservations, addReservation, updateReservationStatus, selectPosTable, currentTenant, triggerPrint, showToast } = useCafe();
-  const [showResModal, setShowResModal] = useState(false);
+  const { orders, reservations, addReservation, updateReservationStatus, selectPosTable, currentTenant, showToast, refreshData } = useCafe();
+  
+  // View State
+  const [activeView, setActiveView] = useState<'map' | 'list'>('map');
+  
+  // Layout State
   const [editMode, setEditMode] = useState(false);
   const [isLoadingLayout, setIsLoadingLayout] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  
-  // Floor Plan State
   const [tables, setTables] = useState<TableNode[]>([]);
   const [selectedTableId, setSelectedTableId] = useState<string | null>(null);
   
-  // QR Modal
-  const [qrTable, setQrTable] = useState<TableNode | null>(null);
-  
-  // Dragging State
+  // Interaction State
   const [isDragging, setIsDragging] = useState(false);
   const dragOffset = useRef({ x: 0, y: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Table Detail Modal
-  const [activeTableOrders, setActiveTableOrders] = useState<Order[]>([]);
+  // Modals
+  const [showResModal, setShowResModal] = useState(false);
+  const [qrTable, setQrTable] = useState<TableNode | null>(null);
   const [tableDetailId, setTableDetailId] = useState<string | null>(null);
+  
+  // Data State
+  const [activeTableOrders, setActiveTableOrders] = useState<Order[]>([]);
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
+  const [conflictWarning, setConflictWarning] = useState<string | null>(null);
 
   // Reservation Form
   const [resForm, setResForm] = useState<Partial<Reservation>>({
@@ -37,9 +41,11 @@ export const Tables: React.FC = () => {
       phone: '',
       guests: 2,
       time: Date.now(),
-      notes: ''
+      notes: '',
+      tableId: ''
   });
 
+  // --- INITIALIZATION ---
   useEffect(() => {
       if (!currentTenant) return;
       setIsLoadingLayout(true);
@@ -50,6 +56,24 @@ export const Tables: React.FC = () => {
          .finally(() => setIsLoadingLayout(false));
   }, [currentTenant]);
 
+  // --- DATA COMPUTED ---
+  const activeOrdersMap = new Map<string, Order[]>();
+  orders.forEach(o => {
+      if (o.status !== 'completed' && o.status !== 'cancelled' && o.status !== 'refunded' && o.orderType === 'dine-in' && o.tableId) {
+          const existing = activeOrdersMap.get(o.tableId) || [];
+          activeOrdersMap.set(o.tableId, [...existing, o]);
+      }
+  });
+
+  const sortedReservations = [...reservations]
+    .filter(r => r.status !== 'cancelled' && r.time > Date.now() - 24 * 60 * 60 * 1000) // Show last 24h + future
+    .sort((a,b) => a.time - b.time);
+
+  const selectedTotal = activeTableOrders
+        .filter(o => selectedOrderIds.includes(o.id))
+        .reduce((sum, o) => sum + o.total, 0);
+
+  // --- LAYOUT ACTIONS ---
   const saveLayout = async () => {
       if (!currentTenant) return;
       setIsSaving(true);
@@ -64,22 +88,6 @@ export const Tables: React.FC = () => {
           setIsSaving(false);
       }
   };
-
-  const activeOrdersMap = new Map<string, Order[]>();
-  orders.forEach(o => {
-      if (o.status !== 'completed' && o.status !== 'cancelled' && o.status !== 'refunded' && o.orderType === 'dine-in' && o.tableId) {
-          const existing = activeOrdersMap.get(o.tableId) || [];
-          activeOrdersMap.set(o.tableId, [...existing, o]);
-      }
-  });
-
-  const upcomingReservationsMap = new Map<string, Reservation>();
-  const now = Date.now();
-  reservations.forEach(r => {
-      if (r.status === 'confirmed' && r.tableId && r.time > now && r.time < now + (2 * 60 * 60 * 1000)) {
-          upcomingReservationsMap.set(r.tableId, r);
-      }
-  });
 
   const handleAddTable = (type: 'square' | 'round' | 'rect') => {
       const nextNum = tables.length + 1;
@@ -108,6 +116,7 @@ export const Tables: React.FC = () => {
       }
   };
 
+  // --- DRAG LOGIC ---
   const handleMouseDown = (e: React.MouseEvent, id: string) => {
       if (!editMode) return;
       e.stopPropagation();
@@ -142,6 +151,7 @@ export const Tables: React.FC = () => {
       setIsDragging(false);
   };
 
+  // --- INTERACTION LOGIC ---
   const handleTableClick = (table: TableNode) => {
       if (editMode) return;
       
@@ -156,29 +166,14 @@ export const Tables: React.FC = () => {
       }
   };
 
-  const handleAddReservation = async (e: React.FormEvent) => {
-      e.preventDefault();
-      if(resForm.customerName && resForm.phone && resForm.guests && resForm.time) {
-          await addReservation({
-              customerName: resForm.customerName,
-              phone: resForm.phone,
-              guests: resForm.guests,
-              time: new Date(resForm.time!).getTime(),
-              notes: resForm.notes,
-              tableId: resForm.tableId
-          });
-          setShowResModal(false);
-          setResForm({ customerName: '', phone: '', guests: 2, time: Date.now(), notes: '' });
-      }
-  };
-
   const handleSettle = async (method: 'cash' | 'upi' | 'card') => {
       if (!tableDetailId || !currentTenant) return;
       try {
           await api.settleTableOrders(currentTenant.id, tableDetailId, method, selectedOrderIds);
           setTableDetailId(null);
+          if (refreshData) await refreshData();
       } catch (e) {
-          alert("Failed to settle table.");
+          showToast("Failed to settle table.", "error");
       }
   };
 
@@ -187,6 +182,60 @@ export const Tables: React.FC = () => {
           setSelectedOrderIds(prev => prev.filter(oid => oid !== id));
       } else {
           setSelectedOrderIds(prev => [...prev, id]);
+      }
+  };
+
+  // --- RESERVATION LOGIC ---
+  const checkConflict = (tableId: string, time: number) => {
+      if (!tableId) return;
+      const windowStart = time - (2 * 60 * 60 * 1000); // -2 hours
+      const windowEnd = time + (2 * 60 * 60 * 1000); // +2 hours
+      
+      const conflict = reservations.find(r => 
+          r.tableId === tableId && 
+          r.status === 'confirmed' && 
+          r.time > windowStart && 
+          r.time < windowEnd
+      );
+
+      if (conflict) {
+          setConflictWarning(`Table ${tableId} is booked by ${conflict.customerName} at ${new Date(conflict.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}.`);
+      } else {
+          setConflictWarning(null);
+      }
+  };
+
+  const handleAddReservation = async (e: React.FormEvent) => {
+      e.preventDefault();
+      if(resForm.customerName && resForm.phone && resForm.guests && resForm.time && currentTenant) {
+          try {
+              await addReservation({
+                  tenantId: currentTenant.id,
+                  customerName: resForm.customerName,
+                  phone: resForm.phone,
+                  guests: resForm.guests,
+                  time: new Date(resForm.time!).getTime(),
+                  notes: resForm.notes,
+                  tableId: resForm.tableId,
+                  status: 'confirmed'
+              });
+              setShowResModal(false);
+              setResForm({ customerName: '', phone: '', guests: 2, time: Date.now(), notes: '', tableId: '' });
+              setConflictWarning(null);
+              if (refreshData) await refreshData();
+              showToast("Reservation added", "success");
+          } catch (e) {
+              showToast("Failed to add reservation", "error");
+          }
+      }
+  };
+
+  const handleSeating = (res: Reservation) => {
+      if (res.tableId) {
+          selectPosTable(res.tableId);
+          updateReservationStatus(res.id, 'seated');
+      } else {
+          showToast("Please assign a table first.", "error");
       }
   };
 
@@ -199,20 +248,7 @@ export const Tables: React.FC = () => {
       }
   };
 
-  const activeReservations = reservations
-    .filter(r => r.status === 'confirmed' && r.time > Date.now() - 2 * 60 * 60 * 1000)
-    .sort((a,b) => a.time - b.time);
-
-  const selectedTotal = activeTableOrders
-        .filter(o => selectedOrderIds.includes(o.id))
-        .reduce((sum, o) => sum + o.total, 0);
-
-  // Helper to construct QR URL
-  const getQrUrl = (tableId: string) => {
-      const baseUrl = window.location.origin;
-      return `${baseUrl}/menu/${currentTenant?.id}/${tableId}`;
-  };
-
+  // --- RENDER HELPERS ---
   const renderChairs = (table: TableNode, status: 'free' | 'occupied' | 'reserved') => {
       const chairs = [];
       let chairColor = 'bg-white border-gray-300';
@@ -243,118 +279,170 @@ export const Tables: React.FC = () => {
   };
 
   const actions = (
-      <div className="flex gap-2">
-          {editMode ? (
-              <>
-                  <button onClick={handleRemoveTable} disabled={!selectedTableId} className="p-2 bg-red-100 text-red-600 rounded-lg disabled:opacity-50"><Trash2 size={20}/></button>
-                  <button onClick={handleRotateTable} disabled={!selectedTableId} className="p-2 bg-blue-100 text-blue-600 rounded-lg disabled:opacity-50"><RotateCw size={20}/></button>
-                  <div className="h-8 w-[1px] bg-gray-300 mx-2"></div>
-                  <button onClick={() => handleAddTable('square')} className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold hover:bg-gray-50">+ Square</button>
-                  <button onClick={() => handleAddTable('round')} className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold hover:bg-gray-50">+ Round</button>
-                  <button onClick={() => handleAddTable('rect')} className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold hover:bg-gray-50">+ Rect</button>
-                  <button onClick={saveLayout} disabled={isSaving} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-bold shadow hover:bg-green-700 flex items-center gap-2 ml-2">
-                      {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16}/>} Save Layout
-                  </button>
-              </>
-          ) : (
-              <button onClick={() => setEditMode(true)} className="px-4 py-2 bg-gray-900 text-white rounded-lg text-sm font-bold shadow hover:bg-black flex items-center gap-2"><Move size={16}/> Edit Floor Plan</button>
+      <div className="flex gap-4 items-center">
+          {/* View Toggle */}
+          <div className="flex bg-gray-200 p-1 rounded-xl">
+              <button onClick={() => setActiveView('map')} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeView === 'map' ? 'bg-white shadow text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}>
+                  <Map size={16} /> <span className="hidden md:inline">Floor Plan</span>
+              </button>
+              <button onClick={() => setActiveView('list')} className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeView === 'list' ? 'bg-white shadow text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}>
+                  <ListIcon size={16} /> <span className="hidden md:inline">Reservations</span>
+              </button>
+          </div>
+
+          <div className="h-8 w-[1px] bg-gray-300"></div>
+
+          {activeView === 'map' && (
+              editMode ? (
+                  <div className="flex gap-2 animate-fade-in">
+                      <button onClick={handleRemoveTable} disabled={!selectedTableId} className="p-2 bg-red-100 text-red-600 rounded-lg disabled:opacity-50"><Trash2 size={20}/></button>
+                      <button onClick={handleRotateTable} disabled={!selectedTableId} className="p-2 bg-blue-100 text-blue-600 rounded-lg disabled:opacity-50"><RotateCw size={20}/></button>
+                      <div className="hidden md:flex gap-2">
+                          <button onClick={() => handleAddTable('square')} className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold hover:bg-gray-50">+ Square</button>
+                          <button onClick={() => handleAddTable('round')} className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold hover:bg-gray-50">+ Round</button>
+                          <button onClick={() => handleAddTable('rect')} className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-xs font-bold hover:bg-gray-50">+ Rect</button>
+                      </div>
+                      <button onClick={saveLayout} disabled={isSaving} className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-bold shadow hover:bg-green-700 flex items-center gap-2">
+                          {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16}/>} <span className="hidden md:inline">Save</span>
+                      </button>
+                  </div>
+              ) : (
+                  <button onClick={() => setEditMode(true)} className="px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-lg text-sm font-bold hover:bg-gray-50 flex items-center gap-2"><Move size={16}/> <span className="hidden md:inline">Edit Layout</span></button>
+              )
           )}
+
+          <button onClick={() => setShowResModal(true)} className="flex items-center gap-2 px-4 py-2 bg-gray-900 text-white rounded-lg text-sm font-bold shadow hover:bg-black transition-colors">
+              <Plus size={16} /> <span className="hidden md:inline">Booking</span>
+          </button>
       </div>
   );
 
   return (
-    <PageLayout title="Floor Plan" subtitle="Manage dine-in tables and layout" actions={actions} noPadding>
-      <div className="flex h-full flex-col md:flex-row overflow-hidden">
+    <PageLayout title="Tables" subtitle="Manage layout and reservations" actions={actions} noPadding>
+      <div className="flex h-full flex-col relative bg-gray-50/50">
           
-          {/* LEFT: Floor Plan */}
-          <div className="flex-1 bg-gray-100/50 p-8 overflow-hidden relative select-none">
-              {isLoadingLayout ? (
-                  <div className="flex h-full items-center justify-center"><Loader2 className="animate-spin text-gray-400" size={32} /></div>
-              ) : (
-                  <div 
-                    ref={containerRef}
-                    className={`w-full h-full bg-white rounded-3xl shadow-sm border border-gray-200 relative overflow-hidden ${editMode ? 'cursor-crosshair' : ''}`}
-                    style={{ backgroundImage: 'radial-gradient(#e5e7eb 1px, transparent 1px)', backgroundSize: '20px 20px' }}
-                    onMouseMove={handleMouseMove}
-                    onMouseUp={handleMouseUp}
-                    onMouseLeave={handleMouseUp}
-                    onClick={() => { if(editMode) setSelectedTableId(null); }}
-                  >
-                      {tables.map(table => {
-                          const tableOrders = activeOrdersMap.get(table.label);
-                          const isOccupied = tableOrders && tableOrders.length > 0;
-                          const isSelected = selectedTableId === table.id;
-                          const tableTotal = isOccupied ? tableOrders.reduce((sum, o) => sum + o.total, 0) : 0;
-                          const startTime = isOccupied ? Math.min(...tableOrders.map(o => o.timestamp)) : 0;
+          {/* MAP VIEW */}
+          {activeView === 'map' && (
+              <div className="flex-1 overflow-hidden relative select-none p-8">
+                  {isLoadingLayout ? (
+                      <div className="flex h-full items-center justify-center"><Loader2 className="animate-spin text-gray-400" size={32} /></div>
+                  ) : (
+                      <div 
+                        ref={containerRef}
+                        className={`w-full h-full bg-white rounded-3xl shadow-sm border border-gray-200 relative overflow-hidden animate-fade-in ${editMode ? 'cursor-crosshair' : ''}`}
+                        style={{ backgroundImage: 'radial-gradient(#e5e7eb 1px, transparent 1px)', backgroundSize: '20px 20px' }}
+                        onMouseMove={handleMouseMove}
+                        onMouseUp={handleMouseUp}
+                        onMouseLeave={handleMouseUp}
+                        onClick={() => { if(editMode) setSelectedTableId(null); }}
+                      >
+                          {tables.map(table => {
+                              const tableOrders = activeOrdersMap.get(table.label);
+                              const isOccupied = tableOrders && tableOrders.length > 0;
+                              const isSelected = selectedTableId === table.id;
+                              const tableTotal = isOccupied ? tableOrders.reduce((sum, o) => sum + o.total, 0) : 0;
+                              const startTime = isOccupied ? Math.min(...tableOrders.map(o => o.timestamp)) : 0;
 
-                          let width = 80; let height = 80; let borderRadius = '12px';
-                          if (table.type === 'rect') { width = 120; height = 80; }
-                          if (table.type === 'round') { borderRadius = '50%'; }
+                              let width = 80; let height = 80; let borderRadius = '12px';
+                              if (table.type === 'rect') { width = 120; height = 80; }
+                              if (table.type === 'round') { borderRadius = '50%'; }
 
-                          return (
-                              <div
-                                key={table.id}
-                                onMouseDown={(e) => handleMouseDown(e, table.id)}
-                                onClick={(e) => { e.stopPropagation(); handleTableClick(table); }}
-                                style={{
-                                    position: 'absolute',
-                                    left: table.x,
-                                    top: table.y,
-                                    width: width,
-                                    height: height,
-                                    borderRadius: borderRadius,
-                                    transform: `rotate(${table.rotation}deg)`,
-                                    transition: isDragging ? 'none' : 'transform 0.2s',
-                                    cursor: editMode ? (isDragging ? 'grabbing' : 'grab') : 'pointer',
-                                    zIndex: isSelected ? 10 : 1
-                                }}
-                                className={`flex flex-col items-center justify-center border shadow-md group ${isOccupied ? 'bg-red-50 border-red-500 text-red-800' : 'bg-white border-gray-300 text-gray-700'} ${isSelected && editMode ? 'ring-2 ring-blue-500' : ''}`}
-                              >
-                                  <div className="absolute inset-0 pointer-events-none opacity-50">{renderChairs(table, isOccupied ? 'occupied' : 'free')}</div>
-                                  <span className="font-black text-lg z-10">{table.label}</span>
-                                  {!editMode && isOccupied && (
-                                      <div className="text-[10px] font-bold bg-white/80 px-1.5 rounded mt-1 z-10 flex flex-col items-center border border-black/5 shadow-sm">
-                                          <span>₹{Math.round(tableTotal)}</span>
-                                          <span className="text-[8px] opacity-75">{Math.floor((Date.now() - startTime)/60000)}m</span>
-                                      </div>
-                                  )}
-                                  
-                                  {/* QR Code Button */}
-                                  {!editMode && (
-                                      <button 
-                                        onClick={(e) => { e.stopPropagation(); setQrTable(table); }} 
-                                        className="absolute -top-3 -right-3 p-1.5 bg-gray-900 text-white rounded-full shadow-lg hover:scale-110 transition-transform z-20 opacity-0 group-hover:opacity-100"
-                                        title="Print QR"
-                                      >
-                                          <QrCode size={12} />
-                                      </button>
-                                  )}
-                              </div>
-                          );
-                      })}
-                  </div>
-              )}
-          </div>
-
-          {/* RIGHT: Sidebar */}
-          <div className="w-full md:w-96 bg-white border-l border-gray-200 flex flex-col h-full shadow-xl z-20">
-              <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50/50">
-                  <h3 className="font-bold text-gray-900 flex items-center gap-2"><Calendar size={18} /> Reservations</h3>
-                  <button onClick={() => setShowResModal(true)} className="p-2 bg-gray-900 text-white rounded-lg hover:bg-black transition-colors"><Plus size={16} /></button>
-              </div>
-              <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                  {/* Reservation list logic... */}
-                  {activeReservations.map(res => (
-                      <div key={res.id} className="p-4 rounded-xl border border-gray-100 bg-white shadow-sm">
-                          <div className="font-bold text-gray-900">{res.customerName}</div>
-                          <div className="text-xs text-gray-500">{new Date(res.time).toLocaleTimeString()} • {res.guests} ppl</div>
-                          {res.tableId && <div className="text-xs font-bold text-indigo-600 mt-1">Table {res.tableId}</div>}
+                              return (
+                                  <div
+                                    key={table.id}
+                                    onMouseDown={(e) => handleMouseDown(e, table.id)}
+                                    onClick={(e) => { e.stopPropagation(); handleTableClick(table); }}
+                                    style={{
+                                        position: 'absolute',
+                                        left: table.x,
+                                        top: table.y,
+                                        width: width,
+                                        height: height,
+                                        borderRadius: borderRadius,
+                                        transform: `rotate(${table.rotation}deg)`,
+                                        transition: isDragging ? 'none' : 'transform 0.2s',
+                                        cursor: editMode ? (isDragging ? 'grabbing' : 'grab') : 'pointer',
+                                        zIndex: isSelected ? 10 : 1
+                                    }}
+                                    className={`flex flex-col items-center justify-center border shadow-md group ${isOccupied ? 'bg-red-50 border-red-500 text-red-800' : 'bg-white border-gray-300 text-gray-700'} ${isSelected && editMode ? 'ring-2 ring-blue-500' : ''}`}
+                                  >
+                                      <div className="absolute inset-0 pointer-events-none opacity-50">{renderChairs(table, isOccupied ? 'occupied' : 'free')}</div>
+                                      <span className="font-black text-lg z-10">{table.label}</span>
+                                      {!editMode && isOccupied && (
+                                          <div className="text-[10px] font-bold bg-white/80 px-1.5 rounded mt-1 z-10 flex flex-col items-center border border-black/5 shadow-sm">
+                                              <span>₹{Math.round(tableTotal)}</span>
+                                              <span className="text-[8px] opacity-75">{Math.floor((Date.now() - startTime)/60000)}m</span>
+                                          </div>
+                                      )}
+                                      
+                                      {/* QR Code Button */}
+                                      {!editMode && (
+                                          <button 
+                                            onClick={(e) => { e.stopPropagation(); setQrTable(table); }} 
+                                            className="absolute -top-3 -right-3 p-1.5 bg-gray-900 text-white rounded-full shadow-lg hover:scale-110 transition-transform z-20 opacity-0 group-hover:opacity-100"
+                                            title="Print QR"
+                                          >
+                                              <QrCode size={12} />
+                                          </button>
+                                      )}
+                                  </div>
+                              );
+                          })}
                       </div>
-                  ))}
+                  )}
               </div>
-          </div>
+          )}
 
-          {/* QR CODE MODAL */}
+          {/* LIST VIEW (RESERVATIONS) */}
+          {activeView === 'list' && (
+              <div className="flex-1 overflow-y-auto p-8 animate-fade-in">
+                  <div className="max-w-5xl mx-auto space-y-4">
+                      {sortedReservations.length === 0 ? (
+                          <div className="flex flex-col items-center justify-center py-20 bg-white rounded-3xl border border-dashed border-gray-200">
+                              <Calendar size={48} className="text-gray-300 mb-4" />
+                              <h3 className="text-xl font-bold text-gray-900">No upcoming bookings</h3>
+                              <p className="text-gray-500">Add a reservation to get started.</p>
+                          </div>
+                      ) : (
+                          sortedReservations.map(res => {
+                              const isToday = new Date(res.time).toDateString() === new Date().toDateString();
+                              return (
+                                  <div key={res.id} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 hover:shadow-md transition-shadow">
+                                      <div className="flex items-start gap-4">
+                                          <div className={`flex flex-col items-center justify-center w-16 h-16 rounded-xl font-bold text-lg ${isToday ? 'bg-indigo-100 text-indigo-700' : 'bg-gray-100 text-gray-600'}`}>
+                                              <span>{new Date(res.time).getDate()}</span>
+                                              <span className="text-[10px] uppercase">{new Date(res.time).toLocaleString('default', { month: 'short' })}</span>
+                                          </div>
+                                          <div>
+                                              <h3 className="font-bold text-lg text-gray-900 flex items-center gap-2">
+                                                  {res.customerName}
+                                                  {res.status === 'seated' && <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">Seated</span>}
+                                              </h3>
+                                              <div className="flex flex-wrap gap-3 text-sm text-gray-500 mt-1">
+                                                  <span className="flex items-center gap-1"><Clock size={14} /> {new Date(res.time).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</span>
+                                                  <span className="flex items-center gap-1"><Users size={14} /> {res.guests} Guests</span>
+                                                  {res.tableId && <span className="flex items-center gap-1 font-bold text-gray-700"><Utensils size={14} /> Table {res.tableId}</span>}
+                                                  <span className="flex items-center gap-1"><Phone size={14} /> {res.phone}</span>
+                                              </div>
+                                              {res.notes && <div className="mt-2 text-xs bg-yellow-50 text-yellow-800 px-2 py-1 rounded inline-flex items-center gap-1"><StickyNote size={12}/> {res.notes}</div>}
+                                          </div>
+                                      </div>
+                                      
+                                      {res.status === 'confirmed' && (
+                                          <div className="flex gap-2 w-full md:w-auto">
+                                              <button onClick={() => updateReservationStatus(res.id, 'cancelled')} className="flex-1 md:flex-none px-4 py-2 border border-gray-200 text-red-600 rounded-lg text-sm font-bold hover:bg-red-50 transition-colors">Cancel</button>
+                                              <button onClick={() => handleSeating(res)} className="flex-1 md:flex-none px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-bold hover:bg-green-700 transition-colors flex items-center justify-center gap-2">Check In <ChevronRight size={16} /></button>
+                                          </div>
+                                      )}
+                                  </div>
+                              )
+                          })
+                      )}
+                  </div>
+              </div>
+          )}
+
+          {/* SHARED: QR CODE MODAL */}
           {qrTable && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
                   <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden animate-in zoom-in-95">
@@ -364,7 +452,7 @@ export const Tables: React.FC = () => {
                       </div>
                       <div className="p-8 flex flex-col items-center justify-center bg-gray-50" id="qr-print-area">
                           <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 mb-4">
-                              <QRCode value={getQrUrl(qrTable.label)} size={200} />
+                              <QRCode value={`${window.location.origin}/menu/${currentTenant?.id}/${qrTable.label}`} size={200} />
                           </div>
                           <h2 className="text-2xl font-black text-gray-900 uppercase tracking-tight mb-1">Scan to Order</h2>
                           <p className="text-sm font-medium text-gray-500">Table {qrTable.label}</p>
@@ -379,7 +467,7 @@ export const Tables: React.FC = () => {
               </div>
           )}
 
-          {/* Existing Table Detail Modal logic... */}
+          {/* SHARED: ORDER DETAIL MODAL */}
           {tableDetailId && activeTableOrders.length > 0 && (
               <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
                   <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg flex flex-col max-h-[90vh]">
@@ -393,7 +481,7 @@ export const Tables: React.FC = () => {
                           <button onClick={() => setTableDetailId(null)} className="p-2 hover:bg-gray-200 rounded-full"><X size={20} /></button>
                       </div>
                       <div className="flex-1 overflow-y-auto p-6 space-y-6">
-                          {activeTableOrders.map((order, i) => (
+                          {activeTableOrders.map((order) => (
                               <div key={order.id} onClick={() => toggleSelection(order.id)} className={`border rounded-xl p-3 cursor-pointer transition-all ${selectedOrderIds.includes(order.id) ? 'border-indigo-500 bg-indigo-50' : 'border-gray-200 hover:border-gray-300'}`}>
                                   <div className="flex justify-between mb-2">
                                       <div className="flex items-center gap-2">
@@ -425,6 +513,76 @@ export const Tables: React.FC = () => {
                               <button onClick={() => handleSettle('card')} disabled={selectedOrderIds.length === 0} className="py-3 bg-purple-600 text-white font-bold rounded-xl hover:bg-purple-700 flex items-center justify-center gap-2 text-sm disabled:opacity-50"><CreditCard size={16} /> Card</button>
                           </div>
                       </div>
+                  </div>
+              </div>
+          )}
+
+          {/* SHARED: NEW BOOKING MODAL */}
+          {showResModal && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+                  <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95">
+                      <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                          <h3 className="font-bold text-lg text-gray-900">New Booking</h3>
+                          <button onClick={() => setShowResModal(false)} className="p-2 hover:bg-gray-200 rounded-full text-gray-500"><X size={24} /></button>
+                      </div>
+                      <form onSubmit={handleAddReservation} className="p-6 space-y-4">
+                          <div>
+                              <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Guest Name</label>
+                              <input required className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" value={resForm.customerName} onChange={e => setResForm({...resForm, customerName: e.target.value})} placeholder="e.g. John Doe" />
+                          </div>
+                          <div className="grid grid-cols-2 gap-4">
+                              <div>
+                                  <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Phone</label>
+                                  <input required type="tel" className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" value={resForm.phone} onChange={e => setResForm({...resForm, phone: e.target.value})} placeholder="98765..." />
+                              </div>
+                              <div>
+                                  <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Guests</label>
+                                  <input required type="number" min="1" className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" value={resForm.guests} onChange={e => setResForm({...resForm, guests: parseInt(e.target.value)})} />
+                              </div>
+                          </div>
+                          <div className="grid grid-cols-2 gap-4">
+                              <div>
+                                  <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Date & Time</label>
+                                  <input 
+                                    required 
+                                    type="datetime-local" 
+                                    className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 text-sm" 
+                                    onChange={e => {
+                                        const time = new Date(e.target.value).getTime();
+                                        setResForm({...resForm, time});
+                                        if(resForm.tableId) checkConflict(resForm.tableId, time);
+                                    }} 
+                                  />
+                              </div>
+                              <div>
+                                  <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Table (Opt)</label>
+                                  <input 
+                                    type="text" 
+                                    className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" 
+                                    placeholder="T1"
+                                    value={resForm.tableId} 
+                                    onChange={e => {
+                                        setResForm({...resForm, tableId: e.target.value});
+                                        if(resForm.time) checkConflict(e.target.value, resForm.time);
+                                    }} 
+                                  />
+                              </div>
+                          </div>
+                          
+                          {conflictWarning && (
+                              <div className="p-3 bg-red-50 border border-red-100 rounded-xl flex items-start gap-2 text-xs text-red-700">
+                                  <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+                                  <p>{conflictWarning}</p>
+                              </div>
+                          )}
+
+                          <div>
+                              <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Notes</label>
+                              <textarea className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 h-20 resize-none" value={resForm.notes} onChange={e => setResForm({...resForm, notes: e.target.value})} placeholder="Birthday, Allergies..." />
+                          </div>
+
+                          <button type="submit" className="w-full py-3 bg-indigo-600 text-white font-bold rounded-xl hover:bg-indigo-700 transition-colors shadow-lg">Confirm Booking</button>
+                      </form>
                   </div>
               </div>
           )}

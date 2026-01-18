@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { Coffee, LayoutDashboard, UtensilsCrossed, ChefHat, Sparkles, LogOut, Package, Users, Settings, ClipboardList, Cloud, Lock, Unlock, LayoutGrid, UserCircle, DollarSign, WifiOff, UploadCloud, Menu, X, Download, Loader2, Calendar, Moon, Sun, FileBarChart } from 'lucide-react';
+import { Coffee, LayoutDashboard, UtensilsCrossed, ChefHat, Sparkles, LogOut, Package, Users, Settings, ClipboardList, Cloud, Lock, Unlock, LayoutGrid, UserCircle, DollarSign, WifiOff, UploadCloud, Menu, X, Download, Loader2, Calendar, Moon, Sun, FileBarChart, Armchair } from 'lucide-react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { AppView, UserRole } from '../types.ts';
 import { ShiftManager } from './ShiftManager.tsx';
@@ -88,8 +88,7 @@ export const Sidebar: React.FC = () => {
     // Front of House
     if (isFrontHouse) {
         items.push({ view: AppView.CUSTOMERS, label: 'People', icon: Users });
-        items.push({ view: AppView.TABLES, label: 'Floor Plan', icon: LayoutGrid });
-        items.push({ view: 'RESERVATIONS' as AppView, label: 'Reservations', icon: Calendar });
+        items.push({ view: AppView.TABLES, label: 'Tables', icon: LayoutGrid });
     }
 
     // Admin

@@ -1,6 +1,6 @@
 
 import React, { useState, useEffect } from 'react';
-import { Coffee, LayoutDashboard, UtensilsCrossed, ChefHat, Sparkles, LogOut, Package, Users, Settings, ClipboardList, Cloud, Lock, Unlock, LayoutGrid, UserCircle, DollarSign, WifiOff, UploadCloud, Menu, X, Download, Loader2, Calendar, Moon, Sun, FileBarChart, Armchair } from 'lucide-react';
+import { Coffee, UtensilsCrossed, ChefHat, Sparkles, LogOut, Package, Users, Settings, ClipboardList, Cloud, Lock, Unlock, LayoutGrid, UserCircle, DollarSign, WifiOff, UploadCloud, Menu, X, Download, Loader2, Moon, Sun, BarChart2 } from 'lucide-react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { AppView, UserRole } from '../types.ts';
 import { ShiftManager } from './ShiftManager.tsx';
@@ -93,8 +93,7 @@ export const Sidebar: React.FC = () => {
 
     // Admin
     if (isManagement) {
-        items.push({ view: AppView.DASHBOARD, label: 'Dashboard', icon: LayoutDashboard });
-        items.push({ view: 'REPORTS' as AppView, label: 'Reports', icon: FileBarChart });
+        items.push({ view: AppView.ANALYTICS, label: 'Analytics', icon: BarChart2 });
         items.push({ view: AppView.MENU, label: 'Menu', icon: UtensilsCrossed });
         items.push({ view: AppView.INVENTORY, label: 'Stock', icon: Package });
         items.push({ view: AppView.STAFF, label: 'Staff', icon: UserCircle });

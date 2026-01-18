@@ -214,7 +214,7 @@ export enum AppView {
   ORDERS = 'ORDERS',
   KITCHEN = 'KITCHEN',
   MENU = 'MENU',
-  DASHBOARD = 'DASHBOARD',
+  ANALYTICS = 'ANALYTICS', // Merged Dashboard + Reports
   INVENTORY = 'INVENTORY',
   CUSTOMERS = 'CUSTOMERS',
   TABLES = 'TABLES',

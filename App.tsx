@@ -5,7 +5,7 @@ import { Sidebar } from './components/Sidebar.tsx';
 import { POS } from './pages/POS.tsx';
 import { Kitchen } from './pages/Kitchen.tsx';
 import { MenuManager } from './pages/MenuManager.tsx';
-import { Dashboard } from './pages/Dashboard.tsx';
+import { Analytics } from './pages/Analytics.tsx';
 import { AIAssistant } from './pages/AIAssistant.tsx';
 import { Login } from './pages/Login.tsx';
 import { Inventory } from './pages/Inventory.tsx';
@@ -14,7 +14,6 @@ import { Settings } from './pages/Settings.tsx';
 import { Orders } from './pages/Orders.tsx';
 import { Tables } from './pages/Tables.tsx';
 import { Staff } from './pages/Staff.tsx';
-import { Reports } from './pages/Reports.tsx';
 import { PrintOrder } from './pages/PrintOrder.tsx';
 import { TableMenu } from './pages/public/TableMenu.tsx';
 import { AppView } from './types.ts';
@@ -124,8 +123,8 @@ const MainContent: React.FC = () => {
         return <ProtectedRoute allowedRoles={[...BACK_OF_HOUSE]}><Kitchen /></ProtectedRoute>;
       case AppView.MENU: 
         return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><MenuManager /></ProtectedRoute>;
-      case AppView.DASHBOARD: 
-        return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><Dashboard /></ProtectedRoute>;
+      case AppView.ANALYTICS: 
+        return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><Analytics /></ProtectedRoute>;
       case AppView.AI_ASSISTANT: 
         return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><AIAssistant /></ProtectedRoute>;
       case AppView.INVENTORY: 
@@ -136,8 +135,6 @@ const MainContent: React.FC = () => {
         return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><Staff /></ProtectedRoute>;
       case AppView.SETTINGS: 
         return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><Settings /></ProtectedRoute>;
-      case 'REPORTS' as AppView:
-        return <ProtectedRoute allowedRoles={[...MANAGEMENT]}><Reports /></ProtectedRoute>;
       default: return <POS />;
     }
   };

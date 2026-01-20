@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState, useMemo } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { api } from '../services/api.ts';
@@ -15,7 +16,7 @@ export const Analytics: React.FC = () => {
   
   // State
   const [dateRange, setDateRange] = useState<'today' | 'week' | 'month'>('today');
-  const [activeTab, setActiveTab] = useState<'sales' | 'product' | 'inventory'>('sales');
+  const [activeTab, setActiveTab] = useState<'sales' | 'product'>('sales');
   const [loading, setLoading] = useState(true);
   
   // Metrics & Data
@@ -95,13 +96,6 @@ export const Analytics: React.FC = () => {
           csvContent += "Item Name,Category,Quantity Sold,Revenue\n";
           productMix.forEach(([name, data]) => {
               const row = [name, data.category, data.qty, data.revenue.toFixed(2)].join(",");
-              csvContent += row + "\n";
-          });
-      } else {
-          csvContent += "Item Name,Quantity,Unit,Cost Per Unit,Total Value\n";
-          const source = inventory.length > 0 ? inventory : reportData.inventory;
-          source.forEach(i => {
-              const row = [i.name, i.quantity, i.unit, i.costPerUnit, (i.quantity * i.costPerUnit).toFixed(2)].join(",");
               csvContent += row + "\n";
           });
       }
@@ -187,7 +181,7 @@ export const Analytics: React.FC = () => {
   );
 
   return (
-    <PageLayout title="Analytics" subtitle="Performance, Sales & Inventory" actions={actions} className="bg-gray-50/50">
+    <PageLayout title="Analytics" subtitle="Performance & Sales Data" actions={actions} className="bg-gray-50/50">
       
       {/* AI Modal */}
       {showAiInsights && (
@@ -247,7 +241,6 @@ export const Analytics: React.FC = () => {
       <div className="flex border-b border-gray-200 mb-6 overflow-x-auto">
           <button onClick={() => setActiveTab('sales')} className={`pb-3 px-4 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${activeTab === 'sales' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><TrendingUp size={16}/> Sales Performance</button>
           <button onClick={() => setActiveTab('product')} className={`pb-3 px-4 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${activeTab === 'product' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><ShoppingBag size={16}/> Product Mix</button>
-          <button onClick={() => setActiveTab('inventory')} className={`pb-3 px-4 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${activeTab === 'inventory' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><Package size={16}/> Inventory Details</button>
       </div>
 
       {/* Row 3: Content */}
@@ -329,34 +322,6 @@ export const Analytics: React.FC = () => {
                               </tbody>
                           </table>
                       </div>
-                  </div>
-              </div>
-          )}
-
-          {!loading && activeTab === 'inventory' && (
-              <div className="space-y-6">
-                  {/* Inventory Table */}
-                  <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
-                      <table className="w-full text-left">
-                          <thead className="bg-gray-50 border-b border-gray-100">
-                              <tr>
-                                  <th className="p-4 text-xs font-bold text-gray-500 uppercase">Item Name</th>
-                                  <th className="p-4 text-xs font-bold text-gray-500 uppercase text-right">Stock Level</th>
-                                  <th className="p-4 text-xs font-bold text-gray-500 uppercase text-right">Avg Cost</th>
-                                  <th className="p-4 text-xs font-bold text-gray-500 uppercase text-right">Total Value</th>
-                              </tr>
-                          </thead>
-                          <tbody className="divide-y divide-gray-100">
-                              {(inventory.length > 0 ? inventory : reportData.inventory).map(item => (
-                                  <tr key={item.id} className="hover:bg-gray-50 transition-colors">
-                                      <td className="p-4 font-bold text-gray-900">{item.name}</td>
-                                      <td className="p-4 text-sm text-gray-600 text-right">{Number(item.quantity).toFixed(2)} {item.unit}</td>
-                                      <td className="p-4 text-sm text-gray-600 text-right">₹{Number(item.costPerUnit).toFixed(2)}</td>
-                                      <td className="p-4 text-sm font-mono font-bold text-gray-900 text-right">₹{(item.quantity * item.costPerUnit).toFixed(2)}</td>
-                                  </tr>
-                              ))}
-                          </tbody>
-                      </table>
                   </div>
               </div>
           )}

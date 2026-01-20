@@ -2,7 +2,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { PageLayout } from '../components/PageLayout.tsx';
-import { AlertTriangle, Search, Plus, ArrowDownLeft, Package, DollarSign, History, Trash2, Loader2, User, Filter, CheckCircle2, Sparkles, BrainCircuit, X, ChevronRight, TrendingUp, Info, Box } from 'lucide-react';
+import { AlertTriangle, Search, Plus, ArrowDownLeft, Package, DollarSign, History, Trash2, Loader2, User, Filter, CheckCircle2, Sparkles, BrainCircuit, X, ChevronRight, TrendingUp, Info, Box, Download } from 'lucide-react';
 import { generateRestockSuggestion } from '../services/geminiService.ts';
 import { api } from '../services/api.ts';
 import { InventoryItem } from '../types.ts';
@@ -168,8 +168,33 @@ export const Inventory: React.FC = () => {
       }
   }
 
+  const handleExport = () => {
+      let csvContent = "data:text/csv;charset=utf-8,";
+      csvContent += "Item Name,Category,Quantity,Unit,Cost Per Unit,Total Value\n";
+      inventory.forEach(i => {
+          const row = [
+              i.name,
+              i.category || '',
+              i.quantity,
+              i.unit,
+              i.costPerUnit,
+              (i.quantity * i.costPerUnit).toFixed(2)
+          ].join(",");
+          csvContent += row + "\n";
+      });
+      
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      link.setAttribute("download", `verve_inventory_${new Date().toISOString().slice(0,10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+  };
+
   const actions = (
       <div className="flex gap-2">
+         <button onClick={handleExport} className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-xl hover:bg-gray-50 transition-all shadow-sm font-bold text-sm"><Download size={16} /> Export</button>
          <button onClick={() => openModal('waste')} className="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-600 border border-red-100 rounded-xl hover:bg-red-100 transition-all font-bold text-sm"><Trash2 size={16} /> Report Wastage</button>
          <button onClick={() => openModal('in')} className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 text-gray-700 rounded-xl hover:bg-gray-50 transition-all shadow-sm font-bold text-sm"><ArrowDownLeft size={16} /> Stock In</button>
          <button onClick={() => setShowAddModal(true)} className="flex items-center gap-2 px-5 py-2.5 bg-gray-900 text-white rounded-xl hover:bg-gray-800 transition-all shadow-lg font-medium"><Plus size={18} /> Add Item</button>

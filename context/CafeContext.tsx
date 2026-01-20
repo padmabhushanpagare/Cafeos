@@ -199,7 +199,8 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
             // Fetch Employee Record with Retry Logic (Triggers can be slow)
             let emp = null;
-            const maxRetries = 3; 
+            // Increased retry count and delay to allow slow DB triggers to finish
+            const maxRetries = 5; 
             
             for (let i = 0; i < maxRetries; i++) {
                 console.log(`[INIT] Fetching employee profile... Attempt ${i + 1}/${maxRetries}`);
@@ -217,8 +218,8 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 
                 if (error) console.warn(`[INIT] Fetch attempt ${i + 1} failed:`, error.message);
                 
-                // Wait 1s before retry
-                if (i < maxRetries - 1) await new Promise(res => setTimeout(res, 1000));
+                // Wait 2s before retry (increased from 1s)
+                if (i < maxRetries - 1) await new Promise(res => setTimeout(res, 2000));
             }
 
             if (!emp) {

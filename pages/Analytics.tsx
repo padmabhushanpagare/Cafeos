@@ -12,7 +12,7 @@ import { RevenueChart } from '../components/dashboard/RevenueChart.tsx';
 import { Order, InventoryItem } from '../types.ts';
 
 export const Analytics: React.FC = () => {
-  const { currentTenant, inventory } = useCafe();
+  const { currentTenant, inventory, taxEnabled } = useCafe();
   
   // State
   const [dateRange, setDateRange] = useState<'today' | 'week' | 'month'>('today');
@@ -123,10 +123,13 @@ export const Analytics: React.FC = () => {
           if (o.paymentMethod === 'cash') summary.cash += o.total;
           if (o.paymentMethod === 'upi') summary.upi += o.total;
           if (o.paymentMethod === 'card') summary.card += o.total;
-          summary.tax += o.total - (o.total / 1.05); 
+          
+          if (taxEnabled) {
+            summary.tax += o.total - (o.total / 1.05); 
+          }
       });
       return summary;
-  }, [reportData.orders]);
+  }, [reportData.orders, taxEnabled]);
 
   const productMix = useMemo(() => {
       const mix: Record<string, { qty: number, revenue: number, category: string }> = {};

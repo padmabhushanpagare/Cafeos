@@ -7,15 +7,15 @@ import { api } from '../services/api';
 import { Order, InventoryItem } from '../types';
 
 export const Reports: React.FC = () => {
-  const { currentTenant, inventory } = useCafe();
+  const { currentTenant, inventory, taxEnabled } = useCafe();
   const [dateRange, setDateRange] = useState<'today' | 'week' | 'month' | 'custom'>('today');
   const [activeTab, setActiveTab] = useState<'sales' | 'product' | 'inventory'>('sales');
   const [loading, setLoading] = useState(false);
   const [reportData, setReportData] = useState<{ orders: Order[], inventory: InventoryItem[] }>({ orders: [], inventory: [] });
   
   // Custom Date Range
-  const [startDate, setStartDate] = useState(new Date().toISOString().split('T')[0]);
-  const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]);
+  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 7));
+  const [endDate, setEndDate] = useState(new Date().toISOString().slice(0, 7));
 
   const fetchReportData = async () => {
       if (!currentTenant) return;
@@ -72,14 +72,16 @@ export const Reports: React.FC = () => {
           // Estimate tax (assuming 5% included or added logic)
           // For reporting accuracy, this should come from DB if stored separately. 
           // Here we reverse calc based on 5% taxEnabled logic in POS
-          summary.tax += o.total - (o.total / 1.05); 
+          if (taxEnabled) {
+            summary.tax += o.total - (o.total / 1.05); 
+          }
           
           if (o.discount) {
               summary.discount += o.discount.type === 'fixed' ? o.discount.value : (o.total * o.discount.value / 100);
           }
       });
       return summary;
-  }, [reportData.orders]);
+  }, [reportData.orders, taxEnabled]);
 
   const productMix = useMemo(() => {
       const mix: Record<string, { qty: number, revenue: number, category: string }> = {};

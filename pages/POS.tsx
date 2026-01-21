@@ -21,9 +21,10 @@ const LEGACY_MODIFIERS: Record<string, Modifier[]> = {
 };
 
 const THEME_STYLES = {
-    emerald: { text: 'text-emerald-600', bg: 'bg-emerald-600', shadow: 'shadow-emerald-500/30', gradient: 'from-emerald-600 to-emerald-500', border: 'border-emerald-200', brand: 'HNT Cafe' },
-    rose: { text: 'text-rose-600', bg: 'bg-rose-600', shadow: 'shadow-rose-500/30', gradient: 'from-rose-600 to-rose-500', border: 'border-rose-200', brand: "Mom's Meal Box" },
-    orange: { text: 'text-orange-600', bg: 'bg-orange-600', shadow: 'shadow-orange-500/30', gradient: 'from-orange-600 to-orange-500', border: 'border-orange-200', brand: 'Buzz POS' }
+    emerald: { text: 'text-emerald-600', bg: 'bg-emerald-600', shadow: 'shadow-emerald-500/30', gradient: 'from-emerald-600 to-emerald-500', border: 'border-emerald-200' },
+    rose: { text: 'text-rose-600', bg: 'bg-rose-600', shadow: 'shadow-rose-500/30', gradient: 'from-rose-600 to-rose-500', border: 'border-rose-200' },
+    orange: { text: 'text-orange-600', bg: 'bg-orange-600', shadow: 'shadow-orange-500/30', gradient: 'from-orange-600 to-orange-500', border: 'border-orange-200' },
+    blue: { text: 'text-blue-600', bg: 'bg-blue-600', shadow: 'shadow-blue-500/30', gradient: 'from-blue-600 to-blue-500', border: 'border-blue-200' }
 };
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
@@ -44,10 +45,10 @@ export const POS: React.FC = () => {
   const { activeShift, showToast, triggerPrint } = useCafe();
   const pos = usePOS();
   const {
-    cart, menu, categories, currentTenant, isHnt, activeBrand, lastPlacedOrder, upsellRecommendations, loadingUpsell, currentTotal,
+    cart, menu, categories, currentTenant, hasSubOutlets, activeOutletId, activeOutlet, lastPlacedOrder, upsellRecommendations, loadingUpsell, currentTotal,
     selectedCategory, searchTerm, customizingItem, showSuccessModal, showPaymentModal, showTableModal, editingCartIndex, activeVoiceField, paymentMethod, customQuantity, itemNote, selectedModifiers, tenderedAmount, changeDue, selectedTable, discount,
     orderType, orderSource, selectedCustomer, guestName, isSubmitting, taxEnabled,
-    setSelectedCategory, setSearchTerm, setActiveBrand, setCustomizingItem, setShowSuccessModal, setShowPaymentModal, setShowTableModal, setEditingCartIndex, setPaymentMethod, setCustomizingQuantity, setItemNote, setSelectedModifiers, setActiveVoiceField, setTenderedAmount, setChangeDue, setSelectedTable, setDiscount, setOrderType, setOrderSource, setSelectedCustomer, setGuestName, setTaxEnabled,
+    setSelectedCategory, setSearchTerm, setActiveOutletId, setCustomizingItem, setShowSuccessModal, setShowPaymentModal, setShowTableModal, setEditingCartIndex, setPaymentMethod, setCustomizingQuantity, setItemNote, setSelectedModifiers, setActiveVoiceField, setTenderedAmount, setChangeDue, setSelectedTable, setDiscount, setOrderType, setOrderSource, setSelectedCustomer, setGuestName, setTaxEnabled,
     confirmAddToCart, finalizeCheckout, checkStockStatus, calculateItemTotal, getAvailableStock,
     removeFromCart, initiateCheckout,
     customers, initiateAddToCart, addToCartDirect
@@ -237,8 +238,11 @@ export const POS: React.FC = () => {
       }
   };
 
-  const themeKey = isHnt ? (activeBrand === 'hnt' ? 'emerald' : 'rose') : 'orange';
-  const theme = THEME_STYLES[themeKey as keyof typeof THEME_STYLES];
+  // Determine Active Theme based on selected outlet configuration
+  const themeColor = activeOutlet?.themeColor || currentTenant?.themeColor || 'orange';
+  const theme = THEME_STYLES[themeColor as keyof typeof THEME_STYLES] || THEME_STYLES.orange;
+  const brandName = activeOutlet?.name || currentTenant?.name || 'VERVE POS';
+
   const modifierGroups = customizingItem?.modifierGroups && customizingItem.modifierGroups.length > 0 
       ? customizingItem.modifierGroups 
       : (customizingItem ? (LEGACY_MODIFIERS[customizingItem.category as string] ? [{ id: 'legacy', name: 'Options', selectionType: 'multiple', options: LEGACY_MODIFIERS[customizingItem.category as string] }] : []) : []);
@@ -331,20 +335,19 @@ export const POS: React.FC = () => {
           </div>
       )}
 
-      {/* RIGHT SIDEBAR (CART) - SAME AS BEFORE */}
+      {/* RIGHT SIDEBAR (CART) */}
       <div className={`fixed inset-y-0 right-0 z-40 w-full md:w-96 bg-white shadow-2xl transform transition-transform duration-300 ease-in-out ${isMobileCartOpen ? 'translate-x-0' : 'translate-x-full md:translate-x-0'} md:border-l border-gray-100 flex flex-col`}>
-            {/* ... Cart UI Structure ... */}
             <div className="p-6 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
                 <div>
                     <h2 className="text-xl font-black text-gray-900 flex items-center gap-2"><ShoppingCart className={theme.text} /> Checkout</h2>
                     <p className={`text-[10px] font-bold uppercase tracking-widest ${theme.text}`}>
-                        {isHnt ? theme.brand : (currentTenant?.name ? `${currentTenant.name.toUpperCase()} POS` : 'VERVE POS')}
+                        {brandName}
                     </p>
                 </div>
                 <button onClick={() => setIsMobileCartOpen(false)} className="md:hidden p-2 bg-gray-200 rounded-full"><X size={20} /></button>
             </div>
-            {/* ... Rest of Cart ... */}
-            {/* Assuming Rest of Cart code remains similar, just providing context */}
+            
+            {/* Customer Info */}
             {selectedCustomer && (
                 <div className="px-6 py-3 bg-indigo-50 border-b border-indigo-100 flex justify-between items-center">
                     <div className="flex items-center gap-2"><div className="w-6 h-6 bg-indigo-200 rounded-full flex items-center justify-center text-xs font-bold text-indigo-800">{guestName.charAt(0)}</div><span className="font-bold text-sm text-indigo-900">{guestName}</span></div>
@@ -460,10 +463,22 @@ export const POS: React.FC = () => {
                       </div>
                   </div>
                   <button onClick={() => setShowCustomItemModal(true)} className="hidden md:flex px-4 py-3 bg-white border border-gray-200 text-gray-700 font-bold rounded-2xl hover:bg-gray-50 transition-colors items-center gap-2 whitespace-nowrap shadow-sm"><PenTool size={18} /> Custom Item</button>
-                  {isHnt && (
-                      <div className="flex bg-white p-1 rounded-2xl shadow-sm border border-gray-100 shrink-0">
-                          <button onClick={() => setActiveBrand('hnt')} className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all ${activeBrand === 'hnt' ? 'bg-emerald-600 text-white shadow-lg' : 'text-gray-500'}`}>HNT Cafe</button>
-                          <button onClick={() => setActiveBrand('mmb')} className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all ${activeBrand === 'mmb' ? 'bg-rose-600 text-white shadow-lg' : 'text-gray-500'}`}>Mom's Meal Box</button>
+                  {/* Generic Outlet Switcher */}
+                  {hasSubOutlets && currentTenant?.subOutlets && (
+                      <div className="flex bg-white p-1 rounded-2xl shadow-sm border border-gray-100 shrink-0 overflow-x-auto">
+                          {currentTenant.subOutlets.map(outlet => {
+                              const outletTheme = THEME_STYLES[outlet.themeColor as keyof typeof THEME_STYLES] || THEME_STYLES.orange;
+                              const isActive = activeOutletId === outlet.id;
+                              return (
+                                  <button 
+                                    key={outlet.id} 
+                                    onClick={() => setActiveOutletId(outlet.id)} 
+                                    className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${isActive ? `${outletTheme.bg} text-white shadow-lg` : 'text-gray-500'}`}
+                                  >
+                                      {outlet.name}
+                                  </button>
+                              );
+                          })}
                       </div>
                   )}
               </div>

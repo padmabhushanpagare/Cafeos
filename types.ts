@@ -2,11 +2,21 @@
 export type TenantId = string; // UUID
 export type UserRole = 'owner' | 'manager' | 'staff' | 'counter' | 'kitchen';
 
+export interface SubOutlet {
+  id: string;
+  name: string;
+  categories: string[]; // List of categories visible to this outlet
+  receiptHeader?: string; // Override receipt title
+  receiptSubHeader?: string;
+  themeColor?: string; // Optional override
+}
+
 export interface Tenant {
   id: TenantId;
   name: string;
   type: string;
   themeColor: string;
+  subOutlets?: SubOutlet[]; // Generic configuration for multi-brand outlets
 }
 
 export interface User {

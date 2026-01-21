@@ -77,14 +77,22 @@ export const usePOS = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
   
-  const [activeBrand, setActiveBrandState] = useState<'hnt' | 'mmb'>(() => {
-      return (localStorage.getItem('verve_pos_brand') as 'hnt' | 'mmb') || 'hnt';
+  // --- GENERIC SUB-OUTLET LOGIC ---
+  const hasSubOutlets = currentTenant?.subOutlets && currentTenant.subOutlets.length > 0;
+  
+  const [activeOutletId, setActiveOutletIdState] = useState<string>(() => {
+      if (!hasSubOutlets) return 'main';
+      const stored = localStorage.getItem('verve_active_outlet');
+      if (stored && currentTenant?.subOutlets?.find(o => o.id === stored)) return stored;
+      return currentTenant?.subOutlets?.[0].id || 'main';
   });
 
-  const setActiveBrand = (brand: 'hnt' | 'mmb') => {
-      setActiveBrandState(brand);
-      localStorage.setItem('verve_pos_brand', brand);
+  const setActiveOutletId = (id: string) => {
+      setActiveOutletIdState(id);
+      localStorage.setItem('verve_active_outlet', id);
   };
+
+  const activeOutlet = hasSubOutlets ? currentTenant?.subOutlets?.find(o => o.id === activeOutletId) : null;
 
   const [customizingItem, setCustomizingItem] = useState<MenuItem | null>(null);
   const [selectedModifiers, setSelectedModifiers] = useState<Modifier[]>([]);
@@ -245,21 +253,24 @@ export const usePOS = () => {
     } finally { setIsSubmitting(false); }
   };
 
-  const isHnt = currentTenant?.id === 'hnt';
-  const categoriesToShow = isHnt ? (activeBrand === 'hnt' ? ['coffee', 'tea', 'pastry', 'food', 'chinese', 'pizza', 'burger', 'chaat', 'tobacco', 'beverage'] : ['meal-box']) : null;
+  // Generic Category Filtering
+  const categoriesToShow = activeOutlet ? activeOutlet.categories : null;
+
   const filteredMenu = useMemo(() => menu.filter(item => {
       if (categoriesToShow && !categoriesToShow.includes(item.category)) return false;
       if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
       return item.name.toLowerCase().includes(searchTerm.toLowerCase());
   }), [menu, categoriesToShow, selectedCategory, searchTerm]);
 
+  const availableCategories = Array.from(new Set(menu.filter(i => categoriesToShow ? categoriesToShow.includes(i.category) : true).map(i => i.category)));
+
   return {
-    cart, menu: filteredMenu, categories: Array.from(new Set(menu.filter(i => categoriesToShow ? categoriesToShow.includes(i.category) : true).map(i => i.category))),
-    customers, currentTenant, isHnt, activeBrand, lastPlacedOrder, upsellRecommendations, loadingUpsell, currentTotal,
+    cart, menu: filteredMenu, categories: availableCategories,
+    customers, currentTenant, hasSubOutlets, activeOutletId, activeOutlet, lastPlacedOrder, upsellRecommendations, loadingUpsell, currentTotal,
     selectedCategory, searchTerm, customizingItem, showSuccessModal, showPaymentModal, showTableModal, editingCartIndex,
     activeVoiceField, selectedCustomer, guestName, paymentMethod, customQuantity, itemNote, selectedModifiers,
     tenderedAmount, changeDue, orderType, orderSource, selectedTable, discount, isSubmitting, taxEnabled,
-    setSelectedCategory, setSearchTerm, setActiveBrand, setCustomizingItem, setShowSuccessModal, setShowPaymentModal,
+    setSelectedCategory, setSearchTerm, setActiveOutletId, setCustomizingItem, setShowSuccessModal, setShowPaymentModal,
     setShowTableModal, setEditingCartIndex, setSelectedCustomer, setGuestName, setPaymentMethod, setCustomizingQuantity,
     setItemNote, setSelectedModifiers, setActiveVoiceField, setTenderedAmount, setChangeDue, setOrderType, setOrderSource,
     setSelectedTable, setDiscount, setTaxEnabled,

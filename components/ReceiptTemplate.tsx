@@ -149,12 +149,43 @@ export const ReceiptTemplate: React.FC<ReceiptTemplateProps> = ({ data, type, te
   const grandTotal = Math.round(subTotal - discountAmount + taxAmount);
   const title = type === 'bill' || isConsolidated ? 'TAX INVOICE' : 'KITCHEN TICKET';
 
+  // GENERIC SUB-BRAND LOGIC
+  // Attempt to find a sub-outlet configuration that matches the items in this order
+  // Priority: Match by specific unique category. If mixed, default to Main Tenant.
+  let businessName = tenant.name.toUpperCase();
+  let subHeader = null;
+
+  if (tenant.subOutlets && tenant.subOutlets.length > 0) {
+      // Find the outlet that owns the most items in this order
+      const outletCounts = tenant.subOutlets.map(outlet => {
+          const count = order.items.filter(i => outlet.categories.includes(i.category)).length;
+          return { outlet, count };
+      });
+      
+      // Sort by count descending
+      outletCounts.sort((a, b) => b.count - a.count);
+      
+      const bestMatch = outletCounts[0];
+      
+      // If a specific sub-outlet (not the main one if marked as default) has significant items, switch branding
+      // Assuming non-main outlets have specific receipt headers configured
+      if (bestMatch && bestMatch.count > 0 && bestMatch.outlet.receiptHeader) {
+          businessName = bestMatch.outlet.receiptHeader;
+          subHeader = bestMatch.outlet.receiptSubHeader || null;
+      }
+  }
+
   return (
     <div id="receipt-root" className="hidden print:block fixed inset-0 bg-white z-[9999] font-mono text-black text-xs font-bold leading-tight">
       <div className="w-[72mm] mx-auto pt-2">
         {/* HEADER */}
         <div className="text-center mb-2">
-          {!isKOT && <h1 className="text-lg font-black uppercase">{tenant.name}</h1>}
+          {!isKOT && (
+              <>
+                <h1 className="text-lg font-black uppercase">{businessName}</h1>
+                {subHeader && <div className="text-[10px] mt-0.5">{subHeader}</div>}
+              </>
+          )}
           <div className="inline-block border-2 border-black px-2 py-1 mt-1 text-sm">{title}</div>
           {(order.orderSource && order.orderSource !== 'direct') && <div className="mt-1 uppercase">VIA {order.orderSource}</div>}
         </div>

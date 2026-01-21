@@ -2,7 +2,7 @@
 import React, { useRef, useEffect, useState } from 'react';
 import { usePOS } from '../hooks/usePOS.ts';
 import { Modifier, PaymentMethod, OrderSource, ModifierGroup, ModifierOption } from '../types.ts';
-import { ShoppingCart, Plus, Minus, X, ChevronRight, Check, Printer, Search, Mic, MicOff, Edit3, AlertTriangle, Coffee, UtensilsCrossed, CreditCard, Banknote, Smartphone, Sparkles, User, ArrowRight, ArrowUp, LayoutGrid, Bike, ShoppingBag, Wand2, UserPlus, History, ChevronUp, Command, Loader2, Crown, CheckCircle2, Ticket, Percent, ToggleLeft, ToggleRight, Pizza, Sandwich, IceCream, Cigarette, Beer, Flame, Snowflake, Ban, MapPin, Globe, Heart, Lock, PenTool, Gift } from 'lucide-react';
+import { ShoppingCart, Plus, Minus, X, ChevronRight, Check, Printer, Search, Mic, MicOff, Edit3, AlertTriangle, Coffee, UtensilsCrossed, CreditCard, Banknote, Smartphone, Sparkles, User, ArrowRight, ArrowUp, LayoutGrid, Bike, ShoppingBag, Wand2, UserPlus, History, ChevronUp, Command, Loader2, Crown, CheckCircle2, Ticket, Percent, ToggleLeft, ToggleRight, Pizza, Sandwich, IceCream, Cigarette, Beer, Flame, Snowflake, Ban, MapPin, Globe, Heart, Lock, PenTool, Gift, Store } from 'lucide-react';
 import { processNaturalLanguageOrder } from '../services/geminiService.ts';
 import { playSound } from '../utils/sound.ts';
 import { ShiftManager } from '../components/ShiftManager.tsx';
@@ -458,19 +458,37 @@ export const POS: React.FC = () => {
                       </div>
                   </div>
                   <button onClick={() => setShowCustomItemModal(true)} className="hidden md:flex px-4 py-3 bg-white border border-gray-200 text-gray-700 font-bold rounded-2xl hover:bg-gray-50 transition-colors items-center gap-2 whitespace-nowrap shadow-sm"><PenTool size={18} /> Custom Item</button>
+                  
                   {/* Generic Outlet Switcher */}
-                  {hasSubOutlets && currentTenant?.subOutlets && (
-                      <div className="flex bg-white p-1 rounded-2xl shadow-sm border border-gray-100 shrink-0 overflow-x-auto">
-                          {currentTenant.subOutlets.map(outlet => {
+                  {hasSubOutlets && (
+                      <div className="flex bg-gray-100/80 backdrop-blur-sm p-1.5 rounded-2xl shadow-inner border border-gray-200/50 shrink-0 overflow-x-auto gap-1 items-center">
+                          {/* Main / All Toggle */}
+                          <button 
+                            onClick={() => setActiveOutletId('main')} 
+                            className={`relative px-5 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 ease-out whitespace-nowrap overflow-hidden group ${activeOutletId === 'main' ? 'bg-white text-gray-900 shadow-md ring-1 ring-black/5 scale-100' : 'text-gray-500 hover:bg-white/50 hover:text-gray-700'}`}
+                          >
+                              <span className="relative z-10 flex items-center gap-2">
+                                <Store size={16} className={activeOutletId === 'main' ? 'text-indigo-600' : 'opacity-50'} /> 
+                                Main
+                              </span>
+                              {activeOutletId === 'main' && <span className="absolute inset-0 bg-gradient-to-tr from-gray-50 to-white opacity-50"></span>}
+                          </button>
+
+                          {/* Divider */}
+                          <div className="w-px h-6 bg-gray-300 mx-1 shrink-0 opacity-50"></div>
+
+                          {currentTenant?.subOutlets?.map(outlet => {
                               const outletTheme = THEME_STYLES[outlet.themeColor as keyof typeof THEME_STYLES] || THEME_STYLES.orange;
                               const isActive = activeOutletId === outlet.id;
+                              
                               return (
                                   <button 
                                     key={outlet.id} 
                                     onClick={() => setActiveOutletId(outlet.id)} 
-                                    className={`px-6 py-2.5 rounded-xl text-sm font-bold transition-all whitespace-nowrap ${isActive ? `${outletTheme.bg} text-white shadow-lg` : 'text-gray-500'}`}
+                                    className={`relative px-5 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 ease-out whitespace-nowrap overflow-hidden ${isActive ? `${outletTheme.bg} text-white shadow-lg ${outletTheme.shadow} scale-100` : 'text-gray-500 hover:bg-white/50 hover:text-gray-700'}`}
                                   >
-                                      {outlet.name}
+                                      <span className="relative z-10">{outlet.name}</span>
+                                      {isActive && <span className="absolute inset-0 bg-white/20"></span>}
                                   </button>
                               );
                           })}
@@ -483,7 +501,7 @@ export const POS: React.FC = () => {
                   {categories.map(cat => (<button key={cat} onClick={() => setSelectedCategory(cat)} className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all border capitalize flex items-center gap-2 ${selectedCategory === cat ? `${theme.bg} text-white shadow-md` : 'bg-white text-gray-600 hover:bg-gray-50'}`}>{CATEGORY_ICONS[cat as string] || null} {cat}</button>))}
               </div>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          <div key={activeOutletId} className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 animate-fade-in">
               {menu.map(item => {
                   const { inStock, reason } = checkStockStatus(item, 1);
                   return (

@@ -51,11 +51,12 @@ export default async function handler(req: any, res: any) {
 
     const token = authHeader.replace('Bearer ', '');
     
-    const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-    const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+    // Check multiple potential names for Supabase variables
+    const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
     if (!supabaseUrl || !supabaseKey) {
-        console.error("Server Config Error: Missing Supabase Keys");
+        console.error("Server Config Error: Missing Supabase Keys. Env vars found:", Object.keys(process.env).filter(k => k.includes('SUPABASE')));
         return res.status(500).json({ error: 'Server Misconfiguration: Database keys missing' });
     }
 
@@ -66,11 +67,16 @@ export default async function handler(req: any, res: any) {
       return res.status(401).json({ error: 'Unauthorized: Invalid Session' });
     }
 
-    // 3. AI Setup
-    const apiKey = process.env.GOOGLE_API_KEY || process.env.VITE_API_KEY;
+    // 3. AI Setup - Expanded Key Lookup
+    const apiKey = 
+      process.env.GOOGLE_API_KEY || 
+      process.env.VITE_API_KEY || 
+      process.env.VITE_GEMINI_API_KEY || 
+      process.env.GEMINI_API_KEY || 
+      process.env.API_KEY;
     
     if (!apiKey) {
-      console.error("Missing GOOGLE_API_KEY in server environment variables.");
+      console.error("Missing API Key. Checked: GOOGLE_API_KEY, VITE_API_KEY, VITE_GEMINI_API_KEY, GEMINI_API_KEY, API_KEY");
       return res.status(500).json({ error: 'Server Config Error: Missing AI Key' });
     }
     

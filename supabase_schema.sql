@@ -76,7 +76,7 @@ create table if not exists public.customers (
 
 -- 7. Orders
 create table if not exists public.orders (
-  id text primary key,
+  id uuid default uuid_generate_v4() primary key,
   tenant_id uuid references public.tenants(id) on delete cascade not null,
   user_id uuid references auth.users(id),
   customer_id text references public.customers(id),
@@ -93,7 +93,8 @@ create table if not exists public.orders (
   discount jsonb,
   points_earned numeric default 0,
   points_redeemed numeric default 0,
-  timestamp bigint not null
+  timestamp bigint not null,
+  order_number text
 );
 
 -- 8. Inventory Logs
@@ -301,7 +302,10 @@ begin
 end;
 $$ language plpgsql security definer;
 
--- RPC: Place Order v2 (Renamed to resolve overload ambiguity)
+-- MIGRATION: Add order_number column for existing tables
+alter table public.orders add column if not exists order_number text;
+
+-- RPC: Place Order v2 (FIXED: Uses UUID for ID, text for order_number)
 create or replace function place_order_v2(
   p_org_id uuid,
   p_user_id uuid,
@@ -313,19 +317,23 @@ create or replace function place_order_v2(
   p_shift_id text
 ) returns jsonb as $$
 declare
-  new_order_id text;
+  new_order_id uuid;
+  new_readable_id text;
 begin
-  -- Generate Order ID
-  new_order_id := 'ORD-' || to_char(now(), 'YYMMDD') || '-' || floor(random() * 1000)::text;
+  -- Generate UUID for Primary Key
+  new_order_id := uuid_generate_v4();
+  
+  -- Generate Readable ID for Display
+  new_readable_id := 'ORD-' || to_char(now(), 'YYMMDD') || '-' || floor(random() * 1000)::text;
 
   -- 1. Insert Order
   insert into public.orders (
-    id, tenant_id, user_id, table_id, items, total, payment_method, order_source, timestamp, status
+    id, tenant_id, user_id, table_id, items, total, payment_method, order_source, timestamp, status, order_number
   ) values (
-    new_order_id, p_org_id, p_user_id, p_table_number, p_items, p_total, p_payment_method, p_order_source, (extract(epoch from now()) * 1000)::bigint, 'pending'
-  ) returning id into new_order_id;
+    new_order_id, p_org_id, p_user_id, p_table_number, p_items, p_total, p_payment_method, p_order_source, (extract(epoch from now()) * 1000)::bigint, 'pending', new_readable_id
+  );
 
-  return jsonb_build_object('order_id', new_order_id, 'status', 'success');
+  return jsonb_build_object('order_id', new_order_id, 'order_number', new_readable_id, 'status', 'success');
 end;
 $$ language plpgsql security definer;
 

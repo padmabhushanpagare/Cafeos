@@ -9,6 +9,7 @@ const PAGE_SIZE = 50;
 
 const mapDbOrder = (o: any): Order => ({
     id: o.id,
+    orderNumber: o.order_number,
     tenantId: o.tenant_id,
     userId: o.user_id,
     items: o.items,
@@ -86,7 +87,7 @@ export const searchOrders = async (tenantId: TenantId, term: string): Promise<Or
             .from('orders')
             .select('*')
             .eq('tenant_id', tenantId)
-            .or(`customer_name.ilike.%${term}%,id.eq.${term}`)
+            .or(`customer_name.ilike.%${term}%,order_number.ilike.%${term}%,id.eq.${term}`)
             .order('timestamp', { ascending: false })
             .limit(20);
 
@@ -189,7 +190,8 @@ export const createOrder = async (
             throw new Error(`Order Failed: ${error.message}`);
         }
 
-        const rawId = data?.order_id || data?.id || (typeof data === 'string' ? data : null);
+        const rawId = data?.order_id;
+        const readableId = data?.order_number;
         
         if (!rawId) { 
             throw new Error('Order placed, but no ID was returned from the database.'); 
@@ -229,6 +231,7 @@ export const createOrder = async (
 
         return { 
             id: rawId,
+            orderNumber: readableId,
             tenantId,
             userId: user?.id,
             items: sanitizedItems,

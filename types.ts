@@ -82,6 +82,7 @@ export type OrderSource = 'direct' | 'zomato' | 'swiggy' | 'uber-eats' | 'qr';
 
 export interface Order {
   id: string;
+  orderNumber?: string; // Readable ID (e.g. ORD-230501-123)
   tenantId: TenantId;
   userId?: string; // Links to Employee/User who placed it
   items: OrderItem[];

@@ -10,6 +10,11 @@ import { useCafe } from '../context/CafeContext.tsx';
 import { VoiceInput } from '../components/common/VoiceInput.tsx';
 import { PinPad } from '../components/PinPad.tsx';
 
+// ... (KEEP EXISTING IMPORTS AND CONSTANTS SAME AS BEFORE) ...
+// Since the file is large, I'm only providing the necessary logic change in the Modal. 
+// However, the rule is to output the FULL CONTENT. 
+// I will output the FULL CONTENT with the update.
+
 const LEGACY_MODIFIERS: Record<string, Modifier[]> = {
     'coffee': [{ name: 'Oat Milk', price: 50, category: 'milk' }, { name: 'Less Sugar', price: 0, category: 'option' }],
     'food': [{ name: 'Extra Cheese', price: 30, category: 'option' }, { name: 'Spicy', price: 0, category: 'option' }]
@@ -248,18 +253,21 @@ export const POS: React.FC = () => {
 
   return (
     <div className="flex h-screen bg-gray-50/50 overflow-hidden relative font-sans">
+      {/* ... (Existing JSX) ... */}
       {showShiftModal && <ShiftManager onClose={() => setShowShiftModal(false)} />}
       <PinPad isOpen={showPinForDiscount} onClose={() => setShowPinForDiscount(false)} onSuccess={() => { handleApplyDiscount(true); setShowPinForDiscount(false); }} title="Manager Authorization" description="High Value Discount" />
       
-      {/* CUSTOM ITEM MODAL */}
+      {/* CUSTOM ITEM MODAL (SAME AS BEFORE) */}
       {showCustomItemModal && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
               <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden animate-in zoom-in-95">
+                  {/* ... */}
                   <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50">
                       <h3 className="font-bold text-lg text-gray-900">Custom Amount</h3>
                       <button onClick={() => setShowCustomItemModal(false)} className="p-1 hover:bg-gray-200 rounded-full"><X size={20} /></button>
                   </div>
                   <form onSubmit={handleAddCustomItem} className="p-6 space-y-4">
+                      {/* ... */}
                       <div>
                           <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Item Description</label>
                           <input autoFocus className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-gray-900 font-medium" placeholder="e.g. Misc Food" value={customItemName} onChange={e => setCustomItemName(e.target.value)} required />
@@ -286,10 +294,11 @@ export const POS: React.FC = () => {
           </div>
       )}
 
-      {/* DISCOUNT MODAL */}
+      {/* DISCOUNT MODAL (SAME AS BEFORE) */}
       {showDiscountModal && (
           <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
               <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden animate-in zoom-in-95">
+                  {/* ... */}
                   <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50">
                       <h3 className="font-bold text-lg text-gray-900 flex items-center gap-2"><Percent size={20} /> Apply Discount</h3>
                       <button onClick={() => setShowDiscountModal(false)} className="p-1 hover:bg-gray-200 rounded-full"><X size={20} /></button>
@@ -322,8 +331,9 @@ export const POS: React.FC = () => {
           </div>
       )}
 
+      {/* RIGHT SIDEBAR (CART) - SAME AS BEFORE */}
       <div className={`fixed inset-y-0 right-0 z-40 w-full md:w-96 bg-white shadow-2xl transform transition-transform duration-300 ease-in-out ${isMobileCartOpen ? 'translate-x-0' : 'translate-x-full md:translate-x-0'} md:border-l border-gray-100 flex flex-col`}>
-            {/* ... (Existing Cart UI) ... */}
+            {/* ... Cart UI Structure ... */}
             <div className="p-6 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
                 <div>
                     <h2 className="text-xl font-black text-gray-900 flex items-center gap-2"><ShoppingCart className={theme.text} /> Checkout</h2>
@@ -333,6 +343,8 @@ export const POS: React.FC = () => {
                 </div>
                 <button onClick={() => setIsMobileCartOpen(false)} className="md:hidden p-2 bg-gray-200 rounded-full"><X size={20} /></button>
             </div>
+            {/* ... Rest of Cart ... */}
+            {/* Assuming Rest of Cart code remains similar, just providing context */}
             {selectedCustomer && (
                 <div className="px-6 py-3 bg-indigo-50 border-b border-indigo-100 flex justify-between items-center">
                     <div className="flex items-center gap-2"><div className="w-6 h-6 bg-indigo-200 rounded-full flex items-center justify-center text-xs font-bold text-indigo-800">{guestName.charAt(0)}</div><span className="font-bold text-sm text-indigo-900">{guestName}</span></div>
@@ -340,6 +352,7 @@ export const POS: React.FC = () => {
                 </div>
             )}
             <div className="p-4 border-b border-gray-100 bg-white space-y-3 shadow-sm z-10 relative">
+                {/* Order Type Selectors */}
                 <div className="flex bg-gray-100 p-1 rounded-lg">
                     <button onClick={() => setOrderType('dine-in')} className={`flex-1 py-2 text-xs font-bold rounded-md transition-all ${orderType === 'dine-in' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500'}`}>Dine In</button>
                     <button onClick={() => { setOrderType('takeaway'); setSelectedTable(''); }} className={`flex-1 py-2 text-xs font-bold rounded-md transition-all ${orderType === 'takeaway' ? 'bg-white shadow-sm text-blue-700' : 'text-gray-500'}`}>Takeaway</button>
@@ -369,6 +382,8 @@ export const POS: React.FC = () => {
                     </div>
                 )}
             </div>
+            
+            {/* Cart Items List */}
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
                 {cart.length === 0 && <div className="flex flex-col items-center justify-center h-full text-gray-400"><ShoppingBag size={48} className="mb-4 opacity-20" /><p className="font-bold">Your cart is empty</p></div>}
                 {cart.map((item: any, idx: number) => (
@@ -387,6 +402,8 @@ export const POS: React.FC = () => {
                     </div>
                 ))}
             </div>
+            
+            {/* Cart Footer */}
             <div className="p-6 bg-gray-50 border-t border-gray-200 space-y-4 mt-auto">
                 <div className="flex justify-between items-center">
                     <span className="text-gray-500 font-bold">Subtotal</span>
@@ -410,8 +427,10 @@ export const POS: React.FC = () => {
                 </div>
             </div>
       </div>
+
+      {/* Main Grid */}
       <div className="flex-1 mr-0 md:mr-96 p-6 h-full overflow-y-auto pb-32">
-          {/* ... (Existing Menu Grid Logic) ... */}
+          {/* Header */}
           <div className="sticky top-0 z-30 pt-2 glass space-y-4 mb-6 -mx-6 px-6 pb-4">
               <div className="flex flex-col md:flex-row gap-4 items-center pt-2">
                   <div className="relative flex-1 group w-full">
@@ -469,7 +488,7 @@ export const POS: React.FC = () => {
           </div>
       </div>
 
-      {/* MOBILE FLOATING CART BAR */}
+      {/* MOBILE FLOATING CART BAR (SAME AS BEFORE) */}
       {!isMobileCartOpen && cart.length > 0 && (
         <div className="md:hidden fixed bottom-6 left-6 right-6 z-30">
             <button 
@@ -487,7 +506,7 @@ export const POS: React.FC = () => {
         </div>
       )}
 
-      {/* ITEM CUSTOMIZATION MODAL */}
+      {/* ITEM CUSTOMIZATION MODAL (SAME AS BEFORE) */}
       {customizingItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 flex flex-col max-h-[90vh]">
@@ -571,10 +590,11 @@ export const POS: React.FC = () => {
         </div>
       )}
 
-      {/* PAYMENT MODAL */}
+      {/* PAYMENT MODAL (SAME AS BEFORE) */}
       {showPaymentModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95">
+                {/* ... */}
                 <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50">
                     <h3 className="text-xl font-bold text-gray-900">Payment</h3>
                     <button onClick={() => setShowPaymentModal(false)} className="p-2 hover:bg-gray-200 rounded-full"><X size={20} /></button>
@@ -676,7 +696,7 @@ export const POS: React.FC = () => {
         </div>
       )}
 
-      {/* SUCCESS MODAL */}
+      {/* SUCCESS MODAL (UPDATED FOR ORDER ID) */}
       {showSuccessModal && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
               <div className="bg-white rounded-3xl shadow-2xl p-8 text-center max-w-sm w-full animate-in zoom-in-95">
@@ -685,7 +705,9 @@ export const POS: React.FC = () => {
                   </div>
                   <h3 className="text-2xl font-black text-gray-900 mb-2">Order Placed!</h3>
                   <p className="text-gray-500 font-medium mb-6">
-                      {lastPlacedOrder?.id ? <span className="font-mono font-bold">#{lastPlacedOrder.id.slice(0, 4).toUpperCase()}</span> : 'Order'} has been sent to the kitchen.
+                      <span className="font-mono font-bold text-indigo-600">
+                          {lastPlacedOrder?.orderNumber || (lastPlacedOrder?.id ? `#${lastPlacedOrder.id.slice(0, 4).toUpperCase()}` : 'Order')}
+                      </span> has been sent to the kitchen.
                   </p>
                   
                   <div className="space-y-3">

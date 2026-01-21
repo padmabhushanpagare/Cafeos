@@ -130,7 +130,6 @@ export const createOrder = async (
 
     // SANITIZATION:
     // If item.isCustom is true, we force ID to be NULL to satisfy the Foreign Key constraint
-    // on order_items.menu_item_id which references menu_items.id.
     const sanitizedItems: OrderItem[] = items.map(i => {
         const isCustom = (i as any).isCustom;
         return {
@@ -155,7 +154,6 @@ export const createOrder = async (
         }
     }
     
-    // Loyalty Calculations (Earn 1 pt per 10 currency units spent)
     const pointsEarned = customerId ? Math.floor(finalTotal / 10) : 0;
     const pointsRedeemed = (discount?.reason === 'Loyalty Redemption') ? discount.value : 0; 
 
@@ -163,8 +161,6 @@ export const createOrder = async (
     const tempId = overrides?.id || "ord-" + Math.random().toString(36).substr(2, 9);
 
     if (!navigator.onLine && !overrides) {
-        // NOTE: We store the raw items (including custom IDs) in local storage for offline use,
-        // but when syncing back, the logic above will re-sanitize them.
         offlineSync.addToQueue('create_order', {
             id: tempId, tenantId, items: items, customerName, paymentMethod, orderType, tableId, customerId, orderSource, tendered, change, discount, shiftId, timestamp
         });
@@ -192,29 +188,31 @@ export const createOrder = async (
             throw new Error(`Order Failed: ${error.message}`);
         }
 
-        console.log('✓ Place Order Raw Response:', data);
-
-        // Robust ID Extraction: Check all possible locations
         const rawId = data?.order_id || data?.id || (typeof data === 'string' ? data : null);
         
         if (!rawId) { 
             throw new Error('Order placed, but no ID was returned from the database.'); 
         }
 
+        // --- CRITICAL: INVENTORY DEDUCTION ---
+        // We perform this asynchronously to not block the UI return, but it MUST happen
+        // We pass the *original* items (with IDs) because sanitized items might have null IDs
+        // which would break the recipe lookup.
+        deductInventoryForItems(items as OrderItem[], tenantId)
+            .then(() => console.log("Inventory Deducted"))
+            .catch(err => console.error("Inventory Deduction Failed:", err));
+
         // --- POST-PROCESSING: CUSTOMER CRM UPDATE ---
         if (customerId) {
-            // 1. Link Order to Customer & Store Points Data
             await supabase.from('orders').update({
                 customer_id: customerId,
                 points_earned: pointsEarned,
                 points_redeemed: pointsRedeemed
             }).eq('id', rawId);
 
-            // 2. Fetch current customer stats
             const { data: cust } = await supabase.from('customers').select('total_visits, total_spent, loyalty_points').eq('id', customerId).single();
             
             if (cust) {
-                // 3. Update Aggregate Stats
                 const newVisits = (cust.total_visits || 0) + 1;
                 const newSpent = (cust.total_spent || 0) + finalTotal;
                 const newPoints = Math.max(0, (cust.loyalty_points || 0) + pointsEarned - pointsRedeemed);
@@ -228,8 +226,6 @@ export const createOrder = async (
             }
         }
 
-        // Optimistic Return: Don't wait for fetch if not strictly necessary, to avoid lag crashes
-        // We construct the Order object manually so the UI updates instantly
         return { 
             id: rawId,
             tenantId,
@@ -281,7 +277,6 @@ export const cancelOrder = async (orderId: string, items: OrderItem[], tenantId:
 };
 
 export const remakeOrder = async (orderId: string, items: OrderItem[], tenantId: TenantId): Promise<void> => {
-    // Optionally deduct stock again for the remake
     try { await deductInventoryForItems(items, tenantId); } catch (e) {}
     
     const { error } = await supabase.from('orders').update({ status: 'preparing' }).eq('id', orderId);

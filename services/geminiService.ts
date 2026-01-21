@@ -16,24 +16,35 @@ async function callAgent(action: string, payload: any) {
     const { data: { session } } = await supabase.auth.getSession();
     const token = session?.access_token;
     
-    // We allow non-authenticated calls in demo mode if the backend supports it, 
-    // but typically we require auth for rate limiting.
     if (!token) throw new Error("Unauthorized: Login required for AI features");
 
-    const response = await fetch(AGENT_ENDPOINT, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ action, ...payload })
-    });
+    try {
+        const response = await fetch(AGENT_ENDPOINT, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ action, ...payload })
+        });
 
-    if (!response.ok) {
-        throw new Error(`AI Service Error: ${response.statusText}`);
+        // Handle HTML responses (e.g. 404 pages in Vite dev mode)
+        const contentType = response.headers.get("content-type");
+        if (contentType && contentType.indexOf("application/json") === -1) {
+            throw new Error("AI Endpoint Not Found. (If running locally, ensure backend is configured)");
+        }
+
+        if (!response.ok) {
+            const err = await response.json();
+            throw new Error(err.error || `AI Service Error: ${response.statusText}`);
+        }
+
+        return response.json();
+    } catch (e: any) {
+        console.error("AI Agent Call Failed:", e);
+        // Throw a user-friendly error
+        throw new Error(e.message || "AI Service unavailable at this moment.");
     }
-
-    return response.json();
 }
 
 export const generateMenuDescription = async (itemName: string, ingredients: string): Promise<string> => {

@@ -35,7 +35,6 @@ const TOOLS: FunctionDeclaration[] = [
   }
 ];
 
-// Fallback logic if thinking budget is causing issues or not needed for fast responses
 const FAST_CONFIG = { thinkingConfig: { thinkingBudget: 0 } };
 
 export default async function handler(req: Request) {
@@ -44,33 +43,39 @@ export default async function handler(req: Request) {
   }
 
   try {
-    // 1. SECURITY: Verify Supabase Session
     const authHeader = req.headers.get('Authorization');
     if (!authHeader) {
       return new Response(JSON.stringify({ error: 'Missing Authorization Header' }), { status: 401 });
     }
 
     const token = authHeader.replace('Bearer ', '');
-    // Using environment variables securely on the server
-    const supabase = createClient(
-      process.env.VITE_SUPABASE_URL!,
-      process.env.VITE_SUPABASE_ANON_KEY!
-    );
+    
+    // Server-Side: We access process.env directly. 
+    // VITE_ prefix variables are also often available in Vercel if set in project settings.
+    const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+    const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
+
+    if (!supabaseUrl || !supabaseKey) {
+        return new Response(JSON.stringify({ error: 'Server Misconfiguration: Database keys missing' }), { status: 500 });
+    }
+
+    const supabase = createClient(supabaseUrl, supabaseKey);
 
     const { data: { user }, error: authError } = await supabase.auth.getUser(token);
     if (authError || !user) {
       return new Response(JSON.stringify({ error: 'Unauthorized: Invalid Session' }), { status: 401 });
     }
 
-    // 2. INITIALIZE GEMINI (Server-Side Key)
-    // Supports Vercel Env Vars (GOOGLE_API_KEY) or Vite Env Vars (VITE_API_KEY) as fallback
+    // PRIORITY: GOOGLE_API_KEY (Server Standard) > VITE_API_KEY (Legacy)
     const apiKey = process.env.GOOGLE_API_KEY || process.env.VITE_API_KEY;
+    
     if (!apiKey) {
+      console.error("Missing GOOGLE_API_KEY in server environment variables.");
       return new Response(JSON.stringify({ error: 'Server Config Error: Missing AI Key' }), { status: 500 });
     }
+    
     const ai = new GoogleGenAI({ apiKey });
 
-    // 3. ROUTE ACTION
     const { action, ...payload } = await req.json();
     let result: any;
 
@@ -78,7 +83,7 @@ export default async function handler(req: Request) {
       case 'manager_agent': {
         const { message, context } = payload;
         const response = await ai.models.generateContent({
-          model: 'gemini-3-flash-preview',
+          model: 'gemini-2.5-flash-preview',
           contents: [
             { role: 'user', parts: [{ text: `You are Verve AI Cafe Manager. Context: Revenue ₹${context.sales.revenue}, Orders ${context.sales.activeOrders}. Staff: ${context.staff.length} active. Low Stock: ${context.lowStock.length} items.` }] },
             { role: 'user', parts: [{ text: message }] }
@@ -98,7 +103,7 @@ export default async function handler(req: Request) {
       case 'menu_description': {
         const { itemName, ingredients } = payload;
         const response = await ai.models.generateContent({
-          model: 'gemini-3-flash-preview',
+          model: 'gemini-2.5-flash-preview',
           contents: `Short menu description for "${itemName}". Ingredients: ${ingredients}. Max 20 words.`,
           config: FAST_CONFIG
         });
@@ -109,7 +114,7 @@ export default async function handler(req: Request) {
       case 'upsell_recommendations': {
         const { itemName, availableMenuNames } = payload;
         const response = await ai.models.generateContent({
-          model: 'gemini-3-flash-preview',
+          model: 'gemini-2.5-flash-preview',
           contents: `Customer ordered "${itemName}". Suggest 2 items to pair from: [${availableMenuNames.join(', ')}]. JSON array only.`,
           config: {
             ...FAST_CONFIG,
@@ -124,7 +129,7 @@ export default async function handler(req: Request) {
       case 'nlp_order': {
         const { transcript, menuContext } = payload;
         const response = await ai.models.generateContent({
-          model: 'gemini-3-flash-preview',
+          model: 'gemini-2.5-flash-preview',
           contents: `
             User Audio Transcript: "${transcript}"
             Task: Map the transcript to the Menu Items provided below.
@@ -157,7 +162,7 @@ export default async function handler(req: Request) {
       case 'business_insights': {
         const { stats } = payload;
         const response = await ai.models.generateContent({
-          model: 'gemini-3-flash-preview',
+          model: 'gemini-2.5-flash-preview',
           contents: `Analyze: Revenue ₹${stats.revenue}, Orders ${stats.orders}. Provide 2 actionable insights for a cafe owner.`,
           config: FAST_CONFIG
         });
@@ -168,7 +173,7 @@ export default async function handler(req: Request) {
       case 'restock_suggestion': {
         const { inventoryStr, salesContext } = payload;
         const response = await ai.models.generateContent({
-          model: 'gemini-3-flash-preview',
+          model: 'gemini-2.5-flash-preview',
           contents: `Inventory: ${inventoryStr}. Sales: ${salesContext}. Suggest 3 items to restock. JSON: [{itemName, suggestedPurchase, unit, reason, estimatedCost}].`,
           config: {
             ...FAST_CONFIG,
@@ -206,7 +211,7 @@ export default async function handler(req: Request) {
 
       case 'daily_special': {
         const response = await ai.models.generateContent({
-          model: 'gemini-3-flash-preview',
+          model: 'gemini-2.5-flash-preview',
           contents: "Generate a creative daily special dish for a cafe. Return as JSON with keys: name, description, price (in INR).",
           config: {
             ...FAST_CONFIG,
@@ -229,7 +234,7 @@ export default async function handler(req: Request) {
       case 'parse_menu_image': {
         const { base64Data } = payload;
         const response = await ai.models.generateContent({
-          model: 'gemini-3-flash-preview',
+          model: 'gemini-2.5-flash-preview',
           contents: {
             parts: [
               { inlineData: { data: base64Data, mimeType: 'image/jpeg' } },
@@ -260,8 +265,8 @@ export default async function handler(req: Request) {
                     items: {
                       type: Type.OBJECT,
                       properties: {
-                        name: { type: Type.STRING }, // e.g. "Choice of Milk"
-                        selectionType: { type: Type.STRING }, // "single" or "multiple"
+                        name: { type: Type.STRING }, 
+                        selectionType: { type: Type.STRING },
                         options: {
                           type: Type.ARRAY,
                           items: {

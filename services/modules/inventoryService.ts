@@ -1,4 +1,3 @@
-
 import { InventoryItem, TenantId, OrderItem, InventoryLog } from '../../types.ts';
 import { supabase } from '../supabase.ts';
 import { logger } from '../../utils/logger.ts';
@@ -143,9 +142,16 @@ export const addInventoryLog = async (log: Omit<InventoryLog, 'id' | 'timestamp'
 };
 
 export const deductInventoryForItems = async (items: OrderItem[], tenantId: TenantId) => {
+    console.group("Inventory Deduction Logic");
     try {
-        const { data: currentInventory } = await supabase.from('inventory').select('*').eq('tenant_id', tenantId);
+        const { data: currentInventory, error: fetchError } = await supabase.from('inventory').select('*').eq('tenant_id', tenantId);
         
+        if (fetchError) {
+            console.error("Failed to fetch inventory for deduction:", fetchError);
+            console.groupEnd();
+            return;
+        }
+
         if (currentInventory) {
             // Map to aggregate changes per inventory item ID
             const inventoryUpdates = new Map<string, { newQty: number, deduction: number, name: string }>();
@@ -162,32 +168,49 @@ export const deductInventoryForItems = async (items: OrderItem[], tenantId: Tena
                         currentQty = inventoryUpdates.get(invId)!.newQty;
                     }
 
+                    // Strict subtraction, allowing negative if necessary or clamping to 0? 
+                    // Usually we clamp to 0 to avoid negative stock logic issues, but real life allows negative (overselling).
+                    // For now, clamp to 0.
                     const newQty = Math.max(0, currentQty - qty);
                     
+                    console.log(`[Deduct] ${invItem.name}: ${currentQty} - ${qty} = ${newQty}`);
+
                     inventoryUpdates.set(invId, { 
                         newQty, 
                         deduction: (inventoryUpdates.get(invId)?.deduction || 0) + qty,
                         name: invItem.name 
                     });
+                } else {
+                    console.warn(`[Deduct] Inventory Item ID ${invId} not found in current inventory.`);
                 }
             };
 
             // Process all items and aggregate
             items.forEach(orderItem => {
-                // Ensure quantity defaults to 1 if missing (safeguard)
                 const itemQty = orderItem.quantity || 1;
                 
-                if (orderItem.recipe) {
+                // Recipe Check
+                if (orderItem.recipe && orderItem.recipe.length > 0) {
                     orderItem.recipe.forEach(ing => applyDeduction(ing.inventoryItemId, ing.quantity * itemQty));
+                } else {
+                    console.log(`[Deduct] Item '${orderItem.name}' has no linked recipe.`);
                 }
+
+                // Modifiers Check
                 if (orderItem.modifiers) {
                     orderItem.modifiers.forEach(mod => {
-                        if (mod.recipe) {
+                        if (mod.recipe && mod.recipe.length > 0) {
                             mod.recipe.forEach(ing => applyDeduction(ing.inventoryItemId, ing.quantity * itemQty));
                         }
                     });
                 }
             });
+
+            if (inventoryUpdates.size === 0) {
+                console.log("No inventory items matched for deduction.");
+                console.groupEnd();
+                return;
+            }
 
             // Execute batched updates (One update per inventory item)
             const updatePromises: Promise<any>[] = [];
@@ -209,6 +232,7 @@ export const deductInventoryForItems = async (items: OrderItem[], tenantId: Tena
             
             if (updatePromises.length > 0) {
                 await Promise.all(updatePromises.map(p => p.catch(e => console.error("Inventory update failed", e))));
+                console.log(`Successfully updated ${updatePromises.length} inventory items.`);
             }
             
             if (logs.length > 0) {
@@ -219,6 +243,8 @@ export const deductInventoryForItems = async (items: OrderItem[], tenantId: Tena
         }
     } catch (e) {
         console.warn("Inventory deduction skipped:", e);
+    } finally {
+        console.groupEnd();
     }
 };
 

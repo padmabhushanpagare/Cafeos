@@ -1,4 +1,3 @@
-
 import { Order, OrderItem, MenuItem, PaymentMethod, OrderType, OrderSource, TenantId } from '../../types.ts';
 import { supabase } from '../supabase.ts';
 import { restoreInventory, deductInventoryForItems } from './inventoryService.ts'; 
@@ -121,7 +120,7 @@ export const createOrder = async (
     orderSource?: OrderSource, 
     tendered?: number, 
     change?: number, 
-    discount?: any,
+    discount?: any, 
     shiftId?: string, 
     overrides?: { id?: string, timestamp?: number }
 ): Promise<Order> => {
@@ -140,7 +139,10 @@ export const createOrder = async (
             description: undefined,
             quantity: (i as any).quantity || 1, 
             modifiers: (i as any).modifiers || [], 
-            notes: (i as any).notes
+            notes: (i as any).notes,
+            // Preserve recipe for logic
+            recipe: i.recipe,
+            modifierGroups: i.modifierGroups
         };
     });
 
@@ -198,11 +200,13 @@ export const createOrder = async (
         }
 
         // --- CRITICAL: INVENTORY DEDUCTION ---
-        // We use sanitizedItems because it guarantees the 'quantity' field is present and defaulted to 1 if missing.
-        // The original items array might be MenuItem[] where quantity is optional/missing.
-        deductInventoryForItems(sanitizedItems, tenantId)
-            .then(() => console.log("Inventory Deducted"))
-            .catch(err => console.error("Inventory Deduction Failed:", err));
+        // Awaiting this ensures we catch errors and log them.
+        try {
+            await deductInventoryForItems(sanitizedItems, tenantId);
+            console.log("Inventory Deduction Completed.");
+        } catch(invErr) {
+            console.error("Inventory Deduction Failed (Order still placed):", invErr);
+        }
 
         // --- POST-PROCESSING: CUSTOMER CRM UPDATE ---
         if (customerId) {

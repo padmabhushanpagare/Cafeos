@@ -10,11 +10,6 @@ import { useCafe } from '../context/CafeContext.tsx';
 import { VoiceInput } from '../components/common/VoiceInput.tsx';
 import { PinPad } from '../components/PinPad.tsx';
 
-// ... (KEEP EXISTING IMPORTS AND CONSTANTS SAME AS BEFORE) ...
-// Since the file is large, I'm only providing the necessary logic change in the Modal. 
-// However, the rule is to output the FULL CONTENT. 
-// I will output the FULL CONTENT with the update.
-
 const LEGACY_MODIFIERS: Record<string, Modifier[]> = {
     'coffee': [{ name: 'Oat Milk', price: 50, category: 'milk' }, { name: 'Less Sugar', price: 0, category: 'option' }],
     'food': [{ name: 'Extra Cheese', price: 30, category: 'option' }, { name: 'Spicy', price: 0, category: 'option' }]
@@ -24,7 +19,8 @@ const THEME_STYLES = {
     emerald: { text: 'text-emerald-600', bg: 'bg-emerald-600', shadow: 'shadow-emerald-500/30', gradient: 'from-emerald-600 to-emerald-500', border: 'border-emerald-200' },
     rose: { text: 'text-rose-600', bg: 'bg-rose-600', shadow: 'shadow-rose-500/30', gradient: 'from-rose-600 to-rose-500', border: 'border-rose-200' },
     orange: { text: 'text-orange-600', bg: 'bg-orange-600', shadow: 'shadow-orange-500/30', gradient: 'from-orange-600 to-orange-500', border: 'border-orange-200' },
-    blue: { text: 'text-blue-600', bg: 'bg-blue-600', shadow: 'shadow-blue-500/30', gradient: 'from-blue-600 to-blue-500', border: 'border-blue-200' }
+    blue: { text: 'text-blue-600', bg: 'bg-blue-600', shadow: 'shadow-blue-500/30', gradient: 'from-blue-600 to-blue-500', border: 'border-blue-200' },
+    indigo: { text: 'text-indigo-600', bg: 'bg-indigo-600', shadow: 'shadow-indigo-500/30', gradient: 'from-indigo-600 to-indigo-500', border: 'border-indigo-200' }
 };
 
 const CATEGORY_ICONS: Record<string, React.ReactNode> = {
@@ -257,21 +253,21 @@ export const POS: React.FC = () => {
 
   return (
     <div className="flex h-screen bg-gray-50/50 overflow-hidden relative font-sans">
-      {/* ... (Existing JSX) ... */}
+      {/* SHIFT MANAGER */}
       {showShiftModal && <ShiftManager onClose={() => setShowShiftModal(false)} />}
+      
+      {/* PIN PAD */}
       <PinPad isOpen={showPinForDiscount} onClose={() => setShowPinForDiscount(false)} onSuccess={() => { handleApplyDiscount(true); setShowPinForDiscount(false); }} title="Manager Authorization" description="High Value Discount" />
       
-      {/* CUSTOM ITEM MODAL (SAME AS BEFORE) */}
+      {/* CUSTOM ITEM MODAL */}
       {showCustomItemModal && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
               <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden animate-in zoom-in-95">
-                  {/* ... */}
                   <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50">
                       <h3 className="font-bold text-lg text-gray-900">Custom Amount</h3>
                       <button onClick={() => setShowCustomItemModal(false)} className="p-1 hover:bg-gray-200 rounded-full"><X size={20} /></button>
                   </div>
                   <form onSubmit={handleAddCustomItem} className="p-6 space-y-4">
-                      {/* ... */}
                       <div>
                           <label className="block text-xs font-bold text-gray-500 uppercase mb-1">Item Description</label>
                           <input autoFocus className="w-full p-3 bg-gray-50 border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-gray-900 font-medium" placeholder="e.g. Misc Food" value={customItemName} onChange={e => setCustomItemName(e.target.value)} required />
@@ -298,11 +294,10 @@ export const POS: React.FC = () => {
           </div>
       )}
 
-      {/* DISCOUNT MODAL (SAME AS BEFORE) */}
+      {/* DISCOUNT MODAL */}
       {showDiscountModal && (
           <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
               <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm overflow-hidden animate-in zoom-in-95">
-                  {/* ... */}
                   <div className="p-5 border-b border-gray-100 flex justify-between items-center bg-gray-50">
                       <h3 className="font-bold text-lg text-gray-900 flex items-center gap-2"><Percent size={20} /> Apply Discount</h3>
                       <button onClick={() => setShowDiscountModal(false)} className="p-1 hover:bg-gray-200 rounded-full"><X size={20} /></button>

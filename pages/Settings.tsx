@@ -1,14 +1,14 @@
-
 import React, { useState, useEffect } from 'react';
 import { useCafe } from '../context/CafeContext';
 import { api } from '../services/api';
 import { PageLayout } from '../components/PageLayout';
-import { Printer, Server, CloudUpload, Loader2, Download, ToggleLeft, ToggleRight, Percent, Receipt, Database, CheckCircle2, XCircle, AlertTriangle, PlayCircle, Usb, Plus } from 'lucide-react';
+import { Printer, Server, CloudUpload, Loader2, Download, ToggleLeft, ToggleRight, Percent, Receipt, Database, CheckCircle2, XCircle, AlertTriangle, PlayCircle, Usb, Plus, Store, Palette, Tag, Save, Trash2, Edit2, X } from 'lucide-react';
 import { PinPad } from '../components/PinPad';
 import { supabase } from '../services/supabase';
+import { SubOutlet } from '../types';
 
 export const Settings: React.FC = () => {
-  const { currentTenant, seedDatabase, dbConnectionStatus, menu, inventory, customers, orders, taxEnabled, setTaxEnabled, receiptFooter, setReceiptFooter, usbPrinter, setUsbPrinter } = useCafe();
+  const { currentTenant, seedDatabase, dbConnectionStatus, menu, inventory, customers, orders, taxEnabled, setTaxEnabled, receiptFooter, setReceiptFooter, usbPrinter, setUsbPrinter, updateSubOutlets, showToast } = useCafe();
   const [seeding, setSeeding] = useState(false);
   const [seedSuccess, setSeedSuccess] = useState<boolean | null>(null);
   const [seedError, setSeedError] = useState('');
@@ -24,6 +24,11 @@ export const Settings: React.FC = () => {
   
   // Persistent Printer IP (Network Fallback)
   const [printerIp, setPrinterIp] = useState(() => localStorage.getItem('verve_printer_ip') || '');
+
+  // Sub-Outlet Config State
+  const [showOutletModal, setShowOutletModal] = useState(false);
+  const [editingOutlet, setEditingOutlet] = useState<Partial<SubOutlet>>({ name: '', categories: [], themeColor: 'orange' });
+  const [savingOutlet, setSavingOutlet] = useState(false);
 
   useEffect(() => {
     localStorage.setItem('verve_printer_ip', printerIp);
@@ -95,12 +100,12 @@ export const Settings: React.FC = () => {
           results['Table: Inventory'] = !t3;
 
           // Check RPC
-          const { error: rpc1 } = await supabase.rpc('place_order', { 
+          const { error: rpc1 } = await supabase.rpc('place_order_v2', { 
               p_org_id: 'test', p_user_id: null, p_table_number: 't1', 
-              p_items: [], p_total: 0, p_payment_method: 'cash', p_order_source: 'test' 
+              p_items: [], p_total: 0, p_payment_method: 'cash', p_order_source: 'test', p_shift_id: null
           });
           
-          results['Function: place_order'] = !(rpc1 && rpc1.code === '42883');
+          results['Function: place_order_v2'] = !(rpc1 && rpc1.code === '42883');
 
       } catch (e) {
           console.error(e);
@@ -110,10 +115,150 @@ export const Settings: React.FC = () => {
       setRunningDiag(false);
   };
 
+  // --- SUB-OUTLET HANDLERS ---
+  const availableCategories = Array.from(new Set(menu.map(m => m.category as string)));
+
+  const handleSaveOutlet = async () => {
+      if (!editingOutlet.name) {
+          showToast("Name is required", "error");
+          return;
+      }
+      setSavingOutlet(true);
+      
+      try {
+          const existingOutlets = currentTenant?.subOutlets || [];
+          let newOutlets = [...existingOutlets];
+          
+          const outletToSave = {
+              ...editingOutlet,
+              id: editingOutlet.id || crypto.randomUUID(),
+              categories: editingOutlet.categories || []
+          } as SubOutlet;
+
+          if (editingOutlet.id) {
+              // Update existing
+              newOutlets = newOutlets.map(o => o.id === editingOutlet.id ? outletToSave : o);
+          } else {
+              // Add new
+              newOutlets.push(outletToSave);
+          }
+
+          await updateSubOutlets(newOutlets);
+          showToast("Brand configuration updated!", "success");
+          setShowOutletModal(false);
+      } catch (e: any) {
+          showToast(e.message || "Failed to save outlet", "error");
+      } finally {
+          setSavingOutlet(false);
+      }
+  };
+
+  const handleDeleteOutlet = async (id: string) => {
+      if (!confirm("Are you sure? This will remove the brand configuration.")) return;
+      
+      const existingOutlets = currentTenant?.subOutlets || [];
+      const newOutlets = existingOutlets.filter(o => o.id !== id);
+      
+      try {
+          await updateSubOutlets(newOutlets);
+          showToast("Outlet removed", "success");
+      } catch (e) {
+          showToast("Failed to remove outlet", "error");
+      }
+  };
+
+  const toggleCategory = (cat: string) => {
+      const currentCats = editingOutlet.categories || [];
+      if (currentCats.includes(cat)) {
+          setEditingOutlet(prev => ({ ...prev, categories: currentCats.filter(c => c !== cat) }));
+      } else {
+          setEditingOutlet(prev => ({ ...prev, categories: [...currentCats, cat] }));
+      }
+  };
+
   return (
     <PageLayout title="System Settings" subtitle="Configure your Verve SaaS Environment">
       <PinPad isOpen={showPin} onClose={() => { setShowPin(false); setPendingAction(null); }} onSuccess={executeAuthorizedAction} title="AUTHORIZATION" />
       
+      {/* BRAND CONFIG MODAL */}
+      {showOutletModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+              <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 flex flex-col max-h-[90vh]">
+                  <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50">
+                      <h3 className="text-xl font-bold text-gray-900">{editingOutlet.id ? 'Edit Outlet' : 'Add New Outlet'}</h3>
+                      <button onClick={() => setShowOutletModal(false)} className="p-2 hover:bg-gray-200 rounded-full transition-colors"><X size={20} /></button>
+                  </div>
+                  
+                  <div className="p-6 space-y-6 flex-1 overflow-y-auto">
+                      <div>
+                          <label className="block text-xs font-bold text-gray-500 uppercase mb-1.5">Brand Name</label>
+                          <input 
+                            className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" 
+                            placeholder="e.g. Mom's Meal Box"
+                            value={editingOutlet.name}
+                            onChange={e => setEditingOutlet(prev => ({ ...prev, name: e.target.value }))}
+                          />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4">
+                          <div>
+                              <label className="block text-xs font-bold text-gray-500 uppercase mb-1.5">Theme Color</label>
+                              <div className="relative">
+                                  <Palette className="absolute left-3 top-3 text-gray-400" size={16} />
+                                  <select 
+                                    className="w-full pl-10 p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500 appearance-none"
+                                    value={editingOutlet.themeColor}
+                                    onChange={e => setEditingOutlet(prev => ({ ...prev, themeColor: e.target.value }))}
+                                  >
+                                      <option value="orange">Orange</option>
+                                      <option value="emerald">Emerald</option>
+                                      <option value="rose">Rose</option>
+                                      <option value="blue">Blue</option>
+                                      <option value="indigo">Indigo</option>
+                                  </select>
+                              </div>
+                          </div>
+                      </div>
+
+                      <div>
+                          <label className="block text-xs font-bold text-gray-500 uppercase mb-1.5">Receipt Header Override</label>
+                          <input 
+                            className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" 
+                            placeholder="Optional (e.g. MOM'S MEAL BOX)"
+                            value={editingOutlet.receiptHeader || ''}
+                            onChange={e => setEditingOutlet(prev => ({ ...prev, receiptHeader: e.target.value }))}
+                          />
+                      </div>
+
+                      <div>
+                          <label className="block text-xs font-bold text-gray-500 uppercase mb-3">Associated Categories</label>
+                          <div className="flex flex-wrap gap-2">
+                              {availableCategories.map(cat => {
+                                  const isSelected = editingOutlet.categories?.includes(cat);
+                                  return (
+                                      <button 
+                                        key={cat}
+                                        onClick={() => toggleCategory(cat)}
+                                        className={`px-3 py-2 rounded-lg text-xs font-bold border transition-all ${isSelected ? 'bg-indigo-100 border-indigo-200 text-indigo-700' : 'bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100'}`}
+                                      >
+                                          {cat}
+                                      </button>
+                                  );
+                              })}
+                          </div>
+                          <p className="text-[10px] text-gray-400 mt-2">Items in these categories will belong to this outlet.</p>
+                      </div>
+                  </div>
+
+                  <div className="p-6 border-t border-gray-100 bg-gray-50 flex gap-3">
+                      <button onClick={handleSaveOutlet} disabled={savingOutlet} className="w-full py-3 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition-colors flex items-center justify-center gap-2">
+                          {savingOutlet ? <Loader2 className="animate-spin" size={18} /> : 'Save Configuration'}
+                      </button>
+                  </div>
+              </div>
+          </div>
+      )}
+
       <div className="max-w-6xl grid grid-cols-1 lg:grid-cols-3 gap-8 pb-20">
           
           <div className="lg:col-span-2 space-y-6">
@@ -126,6 +271,49 @@ export const Settings: React.FC = () => {
                   </div>
                   <div className="pt-4 border-t border-gray-100 flex justify-between">
                       <button onClick={handleExport} disabled={exporting} className="flex items-center gap-2 text-xs font-bold text-blue-600 hover:underline">{exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} Back up Cloud Data</button>
+                  </div>
+              </div>
+
+              {/* Brand Configuration */}
+              <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+                  <div className="flex justify-between items-start mb-6">
+                      <div>
+                          <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2"><Store size={20} /> Multi-Brand Configuration</h3>
+                          <p className="text-xs text-gray-500 mt-1">Manage sub-outlets and brand segments under this workspace.</p>
+                      </div>
+                      <button 
+                        onClick={() => { setEditingOutlet({ name: '', categories: [], themeColor: 'orange' }); setShowOutletModal(true); }}
+                        className="px-4 py-2 bg-indigo-50 text-indigo-700 font-bold rounded-lg text-xs hover:bg-indigo-100 transition-colors flex items-center gap-2"
+                      >
+                          <Plus size={14} /> Add Brand
+                      </button>
+                  </div>
+
+                  <div className="space-y-3">
+                      {(currentTenant?.subOutlets || []).length === 0 ? (
+                          <div className="text-center py-8 bg-gray-50 rounded-xl border border-dashed border-gray-200 text-gray-400 text-sm">
+                              No sub-outlets configured. All items belong to the main brand.
+                          </div>
+                      ) : (
+                          currentTenant?.subOutlets?.map((outlet) => (
+                              <div key={outlet.id} className="p-4 border border-gray-200 rounded-xl flex justify-between items-center bg-gray-50 hover:bg-white transition-colors group">
+                                  <div>
+                                      <div className="flex items-center gap-2">
+                                          <h4 className="font-bold text-gray-900">{outlet.name}</h4>
+                                          <span className={`w-3 h-3 rounded-full bg-${outlet.themeColor === 'orange' ? 'orange' : outlet.themeColor === 'emerald' ? 'emerald' : outlet.themeColor === 'rose' ? 'rose' : outlet.themeColor === 'blue' ? 'blue' : 'indigo'}-500 block`}></span>
+                                      </div>
+                                      <div className="flex flex-wrap gap-1 mt-1">
+                                          {outlet.categories.slice(0, 3).map(c => <span key={c} className="text-[10px] bg-white border border-gray-200 px-1.5 py-0.5 rounded text-gray-500">{c}</span>)}
+                                          {outlet.categories.length > 3 && <span className="text-[10px] text-gray-400">+{outlet.categories.length - 3} more</span>}
+                                      </div>
+                                  </div>
+                                  <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                      <button onClick={() => { setEditingOutlet(outlet); setShowOutletModal(true); }} className="p-2 bg-white border border-gray-200 rounded-lg hover:text-blue-600 hover:border-blue-200 text-gray-500"><Edit2 size={14}/></button>
+                                      <button onClick={() => handleDeleteOutlet(outlet.id)} className="p-2 bg-white border border-gray-200 rounded-lg hover:text-red-600 hover:border-red-200 text-gray-500"><Trash2 size={14}/></button>
+                                  </div>
+                              </div>
+                          ))
+                      )}
                   </div>
               </div>
 

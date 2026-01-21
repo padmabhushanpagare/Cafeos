@@ -85,6 +85,7 @@ export const api = {
 
   // System
   getTenant: TenantService.getTenant,
+  updateTenantSubOutlets: TenantService.updateTenantSubOutlets,
   wipeTenantData: TenantService.wipeTenantData,
   seedDatabase: TenantService.seedDatabase,
   factoryReset: TenantService.factoryReset

@@ -1,5 +1,5 @@
 
-import { TenantId, Tenant } from '../../types';
+import { TenantId, Tenant, SubOutlet } from '../../types';
 import { supabase } from '../supabase';
 import { logger } from '../../utils/logger';
 
@@ -31,10 +31,33 @@ export const getTenant = async (tenantId: TenantId): Promise<Tenant | null> => {
             id: data.id,
             name: data.name,
             type: data.type || 'Standard',
-            themeColor: data.theme_color || 'indigo'
+            themeColor: data.theme_color || 'indigo',
+            // Map the config column to subOutlets if it exists
+            subOutlets: data.config?.subOutlets
         };
     } catch (e) {
         return null;
+    }
+};
+
+export const updateTenantSubOutlets = async (tenantId: TenantId, subOutlets: SubOutlet[]): Promise<void> => {
+    try {
+        // Fetch current config to preserve other settings if any
+        const { data } = await supabase.from('tenants').select('config').eq('id', tenantId).single();
+        const currentConfig = data?.config || {};
+        
+        const newConfig = { ...currentConfig, subOutlets };
+        
+        const { error } = await supabase
+            .from('tenants')
+            .update({ config: newConfig })
+            .eq('id', tenantId);
+
+        if (error) throw error;
+        logger.success("SYSTEM", "Sub-outlets updated successfully");
+    } catch (e: any) {
+        logger.error("SYSTEM", "Failed to update sub-outlets", e);
+        throw e;
     }
 };
 

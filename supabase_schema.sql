@@ -1,17 +1,24 @@
 
--- Enable UUID extension
+-- ==========================================
+-- VERVE SAAS - DATABASE SCHEMA
+-- ==========================================
+
+-- Enable UUID extension for generating unique IDs
 create extension if not exists "uuid-ossp";
 
 -- 1. Tenants (Workspaces)
+-- Stores the Cafe/Restaurant metadata. The 'config' column enables multi-outlet/brand features.
 create table if not exists public.tenants (
   id uuid default uuid_generate_v4() primary key,
   name text not null,
   type text default 'Cafe',
   theme_color text default 'orange',
+  config jsonb default '{}'::jsonb, -- Stores subOutlets configuration
   created_at timestamp with time zone default timezone('utc'::text, now()) not null
 );
 
 -- 2. Employees (Users linked to Tenants)
+-- Maps Supabase Auth Users to specific Tenants with roles.
 create table if not exists public.employees (
   id uuid default uuid_generate_v4() primary key,
   tenant_id uuid references public.tenants(id) on delete cascade,
@@ -54,6 +61,7 @@ create table if not exists public.inventory (
 );
 
 -- 5. Recipe Linking (Many-to-Many)
+-- Links Menu Items to Inventory Items for auto-deduction.
 create table if not exists public.item_recipes (
   id uuid default uuid_generate_v4() primary key,
   tenant_id uuid references public.tenants(id) on delete cascade not null,
@@ -77,6 +85,7 @@ create table if not exists public.customers (
 -- 7. Orders
 create table if not exists public.orders (
   id uuid default uuid_generate_v4() primary key,
+  order_number text, -- Readable ID (e.g. ORD-123)
   tenant_id uuid references public.tenants(id) on delete cascade not null,
   user_id uuid references auth.users(id),
   customer_id text references public.customers(id),
@@ -93,8 +102,7 @@ create table if not exists public.orders (
   discount jsonb,
   points_earned numeric default 0,
   points_redeemed numeric default 0,
-  timestamp bigint not null,
-  order_number text
+  timestamp bigint not null
 );
 
 -- 8. Inventory Logs
@@ -169,7 +177,10 @@ create table if not exists public.table_layouts (
   updated_at timestamp with time zone default timezone('utc'::text, now())
 );
 
--- RLS
+-- ==========================================
+-- ROW LEVEL SECURITY (RLS) & POLICIES
+-- ==========================================
+
 alter table public.tenants enable row level security;
 alter table public.employees enable row level security;
 alter table public.menu_items enable row level security;
@@ -184,13 +195,13 @@ alter table public.time_entries enable row level security;
 alter table public.item_recipes enable row level security;
 alter table public.table_layouts enable row level security;
 
--- Policies
+-- Helper: Get current user's tenant ID
 create or replace function public.get_current_tenant_id()
 returns uuid as $$
   select tenant_id from public.employees where user_id = auth.uid() limit 1;
 $$ language sql security definer;
 
--- Apply Tenant Isolation (Drop first to avoid conflicts)
+-- Policies (Re-run safe)
 drop policy if exists "Tenant Isolation" on public.menu_items;
 create policy "Tenant Isolation" on public.menu_items using (tenant_id = get_current_tenant_id()) with check (tenant_id = get_current_tenant_id());
 
@@ -227,14 +238,18 @@ create policy "Tenant Isolation" on public.item_recipes using (tenant_id = get_c
 drop policy if exists "Tenant Isolation" on public.table_layouts;
 create policy "Tenant Isolation" on public.table_layouts using (tenant_id = get_current_tenant_id()) with check (tenant_id = get_current_tenant_id());
 
--- Allow new users to insert their own tenant (via trigger/function, but nice to have policy for robustness)
+-- Tenant Access Policies
 drop policy if exists "Enable insert for authenticated users only" on public.tenants;
 create policy "Enable insert for authenticated users only" on public.tenants for insert to authenticated with check (true);
 
 drop policy if exists "Enable read for own tenant" on public.tenants;
 create policy "Enable read for own tenant" on public.tenants for select using (id = get_current_tenant_id());
 
--- TRIGGER: Handle New User Signup
+-- ==========================================
+-- TRIGGERS & FUNCTIONS
+-- ==========================================
+
+-- Trigger: Handle New User Signup (Auto-create Tenant & Employee)
 create or replace function public.handle_new_user()
 returns trigger as $$
 declare
@@ -259,13 +274,12 @@ begin
 end;
 $$ language plpgsql security definer;
 
--- Attach trigger
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
--- RPC: Repair/Initialize Profile (Self-Healing)
+-- RPC: Repair Profile (Self-Healing if trigger fails)
 create or replace function public.initialize_user_profile(
   p_name text,
   p_workspace_name text,
@@ -302,10 +316,7 @@ begin
 end;
 $$ language plpgsql security definer;
 
--- MIGRATION: Add order_number column for existing tables
-alter table public.orders add column if not exists order_number text;
-
--- RPC: Place Order v2 (FIXED: Uses UUID for ID, text for order_number)
+-- RPC: Place Order Transaction (Atomic)
 create or replace function place_order_v2(
   p_org_id uuid,
   p_user_id uuid,
@@ -320,13 +331,10 @@ declare
   new_order_id uuid;
   new_readable_id text;
 begin
-  -- Generate UUID for Primary Key
   new_order_id := uuid_generate_v4();
-  
-  -- Generate Readable ID for Display
+  -- Readable ID: ORD-YYMMDD-XXX
   new_readable_id := 'ORD-' || to_char(now(), 'YYMMDD') || '-' || floor(random() * 1000)::text;
 
-  -- 1. Insert Order
   insert into public.orders (
     id, tenant_id, user_id, table_id, items, total, payment_method, order_source, timestamp, status, order_number
   ) values (

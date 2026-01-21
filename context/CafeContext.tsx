@@ -1,6 +1,6 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode, useRef } from 'react';
-import { MenuItem, Order, AppView, Tenant, User, UserRole, InventoryItem, Customer, TenantId, PaymentMethod, OrderType, OrderSource, InventoryLog, SignupCredentials, Shift, Reservation, Employee, TimeEntry } from '../types.ts';
+import { MenuItem, Order, AppView, Tenant, User, UserRole, InventoryItem, Customer, TenantId, PaymentMethod, OrderType, OrderSource, InventoryLog, SignupCredentials, Shift, Reservation, Employee, TimeEntry, SubOutlet } from '../types.ts';
 import { authService } from '../services/auth.ts';
 import { api } from '../services/api.ts';
 import { supabase, isConfigured } from '../services/supabase.ts';
@@ -70,6 +70,7 @@ interface CafeContextType {
   updateEmployee: (emp: Employee) => Promise<void>;
   deleteEmployee: (id: string) => Promise<void>;
   performClockAction: (pin: string) => Promise<{ success: boolean; message: string; employee?: Employee }>;
+  updateSubOutlets: (subOutlets: SubOutlet[]) => Promise<void>;
   showToast: (message: string, type?: 'success' | 'error' | 'info') => void;
   forceOfflineMode: () => void;
   triggerPrint: (data: any, type: 'bill' | 'kot-full' | 'kot-kitchen' | 'kot-bar' | 'z-report' | 'consolidated-bill') => void;
@@ -568,6 +569,12 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       } catch (e) { return { success: false, message: 'Clock Action Failed' }; }
   };
 
+  const updateSubOutlets = async (subOutlets: SubOutlet[]) => {
+      if (!currentTenant) return;
+      await api.updateTenantSubOutlets(currentTenant.id, subOutlets);
+      setCurrentTenant(prev => prev ? { ...prev, subOutlets } : null);
+  };
+
   const wipeData = async () => { if(currentTenant) await api.wipeTenantData(currentTenant.id); window.location.reload(); };
   const factoryReset = async () => { await api.factoryReset(); window.location.reload(); };
   const seedDatabase = async () => { if(currentTenant) { await api.seedDatabase(currentTenant.id); fetchData(); } };
@@ -583,7 +590,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       addMenuItem, editMenuItem, removeMenuItem, updateInventory, addInventoryLog,
       addCustomer, clearAllCustomers, wipeData, factoryReset, seedDatabase,
       startShift, endShift, addReservation, updateReservationStatus, selectPosTable,
-      addEmployee, updateEmployee, deleteEmployee, performClockAction, showToast, forceOfflineMode, triggerPrint, hardReset
+      addEmployee, updateEmployee, deleteEmployee, performClockAction, updateSubOutlets, showToast, forceOfflineMode, triggerPrint, hardReset
     }}>
       {children}
       {toast && (

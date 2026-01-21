@@ -301,8 +301,8 @@ begin
 end;
 $$ language plpgsql security definer;
 
--- RPC: Place Order (Transactional)
-create or replace function place_order(
+-- RPC: Place Order v2 (Renamed to resolve overload ambiguity)
+create or replace function place_order_v2(
   p_org_id uuid,
   p_user_id uuid,
   p_table_number text,

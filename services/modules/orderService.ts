@@ -172,7 +172,8 @@ export const createOrder = async (
     try {
         console.log('🚀 Sending Order Payload:', { items: sanitizedItems.length, total: finalTotal, method: paymentMethod });
         
-        const { data, error } = await supabase.rpc('place_order', {
+        // Use v2 to avoid ambiguity with older function definitions in user's DB
+        const { data, error } = await supabase.rpc('place_order_v2', {
             p_org_id: tenantId, 
             p_user_id: user?.id || null, 
             p_table_number: tableId || (orderType === 'dine-in' ? 'Counter' : orderType),

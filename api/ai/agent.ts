@@ -5,6 +5,10 @@ import { createClient } from "@supabase/supabase-js";
 // Vercel Serverless Function (Node.js Runtime)
 // We use the standard (req, res) signature for maximum compatibility.
 
+// --- CONFIGURATION ---
+const TEXT_MODEL = 'gemini-2.0-flash';
+const IMAGE_GEN_MODEL = 'imagen-3.0-generate-001';
+
 // --- SHARED TOOL DEFINITIONS ---
 const TOOLS: FunctionDeclaration[] = [
   {
@@ -95,13 +99,12 @@ export default async function handler(req: any, res: any) {
       case 'manager_agent': {
         const { message, context } = payload;
         const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash-preview',
+          model: TEXT_MODEL,
           contents: [
             { role: 'user', parts: [{ text: `You are Verve AI Cafe Manager. Context: Revenue ₹${context.sales.revenue}, Orders ${context.sales.activeOrders}. Staff: ${context.staff.length} active. Low Stock: ${context.lowStock.length} items.` }] },
             { role: 'user', parts: [{ text: message }] }
           ],
           config: {
-            ...FAST_CONFIG,
             tools: [{ functionDeclarations: TOOLS }]
           }
         });
@@ -115,9 +118,8 @@ export default async function handler(req: any, res: any) {
       case 'menu_description': {
         const { itemName, ingredients } = payload;
         const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash-preview',
+          model: TEXT_MODEL,
           contents: `Short menu description for "${itemName}". Ingredients: ${ingredients}. Max 20 words.`,
-          config: FAST_CONFIG
         });
         result = { text: response.text?.trim() };
         break;
@@ -126,10 +128,9 @@ export default async function handler(req: any, res: any) {
       case 'upsell_recommendations': {
         const { itemName, availableMenuNames } = payload;
         const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash-preview',
+          model: TEXT_MODEL,
           contents: `Customer ordered "${itemName}". Suggest 2 items to pair from: [${availableMenuNames.join(', ')}]. JSON array only.`,
           config: {
-            ...FAST_CONFIG,
             responseMimeType: "application/json",
             responseSchema: { type: Type.ARRAY, items: { type: Type.STRING } }
           }
@@ -141,7 +142,7 @@ export default async function handler(req: any, res: any) {
       case 'nlp_order': {
         const { transcript, menuContext } = payload;
         const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash-preview',
+          model: TEXT_MODEL,
           contents: `
             User Audio Transcript: "${transcript}"
             Task: Map the transcript to the Menu Items provided below.
@@ -151,7 +152,6 @@ export default async function handler(req: any, res: any) {
             2. Return ONLY a JSON array.
           `,
           config: {
-            ...FAST_CONFIG,
             responseMimeType: "application/json",
             responseSchema: {
               type: Type.ARRAY,
@@ -174,9 +174,8 @@ export default async function handler(req: any, res: any) {
       case 'business_insights': {
         const { stats } = payload;
         const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash-preview',
-          contents: `Analyze: Revenue ₹${stats.revenue}, Orders ${stats.orders}. Provide 2 actionable insights for a cafe owner.`,
-          config: FAST_CONFIG
+          model: TEXT_MODEL,
+          contents: `Analyze: Revenue ₹${stats.revenue}, Orders ${stats.orders}. Provide 2 actionable insights for a cafe owner.`
         });
         result = { text: response.text };
         break;
@@ -185,10 +184,9 @@ export default async function handler(req: any, res: any) {
       case 'restock_suggestion': {
         const { inventoryStr, salesContext } = payload;
         const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash-preview',
+          model: TEXT_MODEL,
           contents: `Inventory: ${inventoryStr}. Sales: ${salesContext}. Suggest 3 items to restock. JSON: [{itemName, suggestedPurchase, unit, reason, estimatedCost}].`,
           config: {
-            ...FAST_CONFIG,
             responseMimeType: "application/json",
             responseSchema: {
               type: Type.ARRAY,
@@ -211,22 +209,31 @@ export default async function handler(req: any, res: any) {
 
       case 'generate_image': {
         const { prompt } = payload;
-        const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash-image',
-          contents: { parts: [{ text: prompt }] },
-          config: { imageConfig: { aspectRatio: "1:1" } },
-        });
-        const part = response.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
-        result = { image: part?.inlineData?.data ? `data:image/png;base64,${part.inlineData.data}` : null };
+        try {
+            const response = await ai.models.generateImages({
+              model: IMAGE_GEN_MODEL,
+              prompt: prompt,
+              config: {
+                numberOfImages: 1,
+                aspectRatio: '1:1',
+                outputMimeType: 'image/jpeg'
+              }
+            });
+            const base64 = response.generatedImages?.[0]?.image?.imageBytes;
+            result = { image: base64 ? `data:image/jpeg;base64,${base64}` : null };
+        } catch (e: any) {
+            console.error("Image Gen Error:", e);
+            // Fallback or empty if Imagen fails
+            result = { image: null, error: e.message };
+        }
         break;
       }
 
       case 'daily_special': {
         const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash-preview',
+          model: TEXT_MODEL,
           contents: "Generate a creative daily special dish for a cafe. Return as JSON with keys: name, description, price (in INR).",
           config: {
-            ...FAST_CONFIG,
             responseMimeType: "application/json",
             responseSchema: {
               type: Type.OBJECT,
@@ -246,7 +253,7 @@ export default async function handler(req: any, res: any) {
       case 'parse_menu_image': {
         const { base64Data } = payload;
         const response = await ai.models.generateContent({
-          model: 'gemini-2.5-flash-preview',
+          model: TEXT_MODEL,
           contents: {
             parts: [
               { inlineData: { data: base64Data, mimeType: 'image/jpeg' } },
@@ -261,7 +268,6 @@ export default async function handler(req: any, res: any) {
             ]
           },
           config: {
-            ...FAST_CONFIG,
             responseMimeType: "application/json",
             responseSchema: {
               type: Type.ARRAY,

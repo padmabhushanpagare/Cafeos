@@ -146,8 +146,9 @@ export const Settings: React.FC = () => {
           await updateSubOutlets(newOutlets);
           showToast("Brand configuration updated!", "success");
           setShowOutletModal(false);
-      } catch (e: any) {
-          showToast(e.message || "Failed to save outlet", "error");
+      } catch (e) {
+          const msg = e instanceof Error ? e.message : "Failed to save outlet";
+          showToast(msg, "error");
       } finally {
           setSavingOutlet(false);
       }
@@ -194,7 +195,7 @@ export const Settings: React.FC = () => {
                           <label className="block text-xs font-bold text-gray-500 uppercase mb-1.5">Brand Name</label>
                           <input 
                             className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" 
-                            placeholder="e.g. Mom's Meal Box"
+                            placeholder="e.g. The Dessert Corner"
                             value={editingOutlet.name}
                             onChange={e => setEditingOutlet(prev => ({ ...prev, name: e.target.value }))}
                           />
@@ -224,7 +225,7 @@ export const Settings: React.FC = () => {
                           <label className="block text-xs font-bold text-gray-500 uppercase mb-1.5">Receipt Header Override</label>
                           <input 
                             className="w-full p-3 bg-white border border-gray-200 rounded-xl outline-none focus:ring-2 focus:ring-indigo-500" 
-                            placeholder="Optional (e.g. MOM'S MEAL BOX)"
+                            placeholder="Optional (e.g. SWEET TOOTH)"
                             value={editingOutlet.receiptHeader || ''}
                             onChange={e => setEditingOutlet(prev => ({ ...prev, receiptHeader: e.target.value }))}
                           />

@@ -6,28 +6,7 @@ import { supabase } from './supabase.ts';
 // The actual ID comes from the DB employees table.
 export const TENANTS: Tenant[] = [
   { id: 'buzz', name: 'Buzz Café', type: 'Cafe & Fast Food', themeColor: 'orange' },
-  { 
-    id: 'hnt', 
-    name: 'Hunger N Thirst', 
-    type: 'Cafe, Chaat & Tiffins', 
-    themeColor: 'emerald',
-    subOutlets: [
-        {
-            id: 'hnt_main',
-            name: 'HNT Cafe',
-            categories: ['coffee', 'tea', 'pastry', 'food', 'chinese', 'pizza', 'burger', 'chaat', 'tobacco', 'beverage'],
-            themeColor: 'emerald'
-        },
-        {
-            id: 'mmb',
-            name: "Mom's Meal Box",
-            categories: ['meal-box', 'beverage', 'pastry'], // Categories allowed for this brand
-            receiptHeader: "MOM'S MEAL BOX",
-            receiptSubHeader: "(Powered by HNT)",
-            themeColor: 'rose'
-        }
-    ]
-  },
+  { id: 'hnt', name: 'Hunger N Thirst', type: 'Cafe, Chaat & Tiffins', themeColor: 'emerald' },
 ];
 
 export const authService = {

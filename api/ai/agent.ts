@@ -2,8 +2,8 @@
 import { GoogleGenAI, Type, FunctionDeclaration } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 
-// SWITCH TO NODE.JS RUNTIME (More robust for Google SDK than Edge)
-// export const config = { runtime: 'edge' }; 
+// Vercel Serverless Function (Node.js Runtime)
+// We use the standard (req, res) signature for maximum compatibility.
 
 // --- SHARED TOOL DEFINITIONS ---
 const TOOLS: FunctionDeclaration[] = [
@@ -36,52 +36,53 @@ const TOOLS: FunctionDeclaration[] = [
 
 const FAST_CONFIG = { thinkingConfig: { thinkingBudget: 0 } };
 
-export default async function handler(req: Request) {
+export default async function handler(req: any, res: any) {
+  // 1. Method Check
   if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Method Not Allowed' }), { status: 405 });
+    return res.status(405).json({ error: 'Method Not Allowed' });
   }
 
   try {
-    const authHeader = req.headers.get('Authorization');
+    // 2. Auth Check
+    const authHeader = req.headers.authorization;
     if (!authHeader) {
-      return new Response(JSON.stringify({ error: 'Missing Authorization Header' }), { status: 401 });
+      return res.status(401).json({ error: 'Missing Authorization Header' });
     }
 
     const token = authHeader.replace('Bearer ', '');
     
-    // Server-Side: We access process.env directly. 
     const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
     const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
 
     if (!supabaseUrl || !supabaseKey) {
         console.error("Server Config Error: Missing Supabase Keys");
-        return new Response(JSON.stringify({ error: 'Server Misconfiguration: Database keys missing' }), { status: 500 });
+        return res.status(500).json({ error: 'Server Misconfiguration: Database keys missing' });
     }
 
     const supabase = createClient(supabaseUrl, supabaseKey);
 
     const { data: { user }, error: authError } = await supabase.auth.getUser(token);
     if (authError || !user) {
-      return new Response(JSON.stringify({ error: 'Unauthorized: Invalid Session' }), { status: 401 });
+      return res.status(401).json({ error: 'Unauthorized: Invalid Session' });
     }
 
-    // PRIORITY: GOOGLE_API_KEY (Server Standard) > VITE_API_KEY (Legacy)
+    // 3. AI Setup
     const apiKey = process.env.GOOGLE_API_KEY || process.env.VITE_API_KEY;
     
     if (!apiKey) {
       console.error("Missing GOOGLE_API_KEY in server environment variables.");
-      return new Response(JSON.stringify({ error: 'Server Config Error: Missing AI Key' }), { status: 500 });
+      return res.status(500).json({ error: 'Server Config Error: Missing AI Key' });
     }
     
     const ai = new GoogleGenAI({ apiKey });
 
-    // Parse Body
-    const bodyText = await req.text();
-    if (!bodyText) {
-        return new Response(JSON.stringify({ error: "Empty request body" }), { status: 400 });
-    }
-    const { action, ...payload } = JSON.parse(bodyText);
+    // 4. Parse Body (Vercel parses JSON body automatically in req.body)
+    const { action, ...payload } = req.body;
     
+    if (!action) {
+        return res.status(400).json({ error: "Missing 'action' in request body" });
+    }
+
     let result: any;
 
     switch (action) {
@@ -100,7 +101,7 @@ export default async function handler(req: Request) {
         });
         result = {
           text: response.text || "Processing...",
-          toolCalls: response.functionCalls?.map(fc => ({ name: fc.name, args: fc.args }))
+          toolCalls: response.functionCalls?.map((fc: any) => ({ name: fc.name, args: fc.args }))
         };
         break;
       }
@@ -296,16 +297,13 @@ export default async function handler(req: Request) {
       }
 
       default:
-        return new Response(JSON.stringify({ error: 'Unknown Action' }), { status: 400 });
+        return res.status(400).json({ error: 'Unknown Action' });
     }
 
-    return new Response(JSON.stringify(result), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return res.status(200).json(result);
 
   } catch (error: any) {
     console.error("AI Proxy Error:", error);
-    return new Response(JSON.stringify({ error: error.message || 'Internal Server Error' }), { status: 500 });
+    return res.status(500).json({ error: error.message || 'Internal Server Error' });
   }
 }

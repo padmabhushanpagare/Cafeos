@@ -31,13 +31,16 @@ async function callAgent(action: string, payload: any) {
         // Handle HTML responses (e.g. 404 pages in Vite dev mode or Vercel misconfig)
         const contentType = response.headers.get("content-type");
         if (contentType && contentType.indexOf("application/json") === -1) {
-            // Log the HTML body to console to help debug
             const text = await response.text();
             console.error("AI Service Error: Received HTML instead of JSON.", text.slice(0, 200));
             throw new Error("AI Endpoint Unavailable. Please check server logs and vercel.json rewrites.");
         }
 
         if (!response.ok) {
+            // Specific handling for Rate Limit / Quota
+            if (response.status === 429) {
+                throw new Error("⚠️ AI Quota Exceeded. The free tier limit has been reached. Please try again in a few minutes.");
+            }
             const err = await response.json();
             throw new Error(err.error || `AI Service Error: ${response.statusText}`);
         }
@@ -45,7 +48,7 @@ async function callAgent(action: string, payload: any) {
         return response.json();
     } catch (e: any) {
         console.error("AI Agent Call Failed:", e);
-        throw new Error(e.message || "AI Service unavailable at this moment.");
+        throw e; // Re-throw to let callers handle specific messages
     }
 }
 
@@ -54,8 +57,7 @@ export const generateMenuDescription = async (itemName: string, ingredients: str
       const res = await callAgent('menu_description', { itemName, ingredients });
       return res.text || "Description unavailable.";
   } catch (e: any) {
-      console.error("AI Error:", e);
-      return "Description unavailable.";
+      return e.message || "Description unavailable.";
   }
 };
 
@@ -83,8 +85,8 @@ export const generateBusinessInsights = async (stats: any): Promise<string> => {
     try {
         const res = await callAgent('business_insights', { stats });
         return res.text || "Insights currently unavailable.";
-    } catch (e) {
-        return "AI Service Unavailable.";
+    } catch (e: any) {
+        return e.message || "AI Service Unavailable.";
     }
 };
 
@@ -103,7 +105,8 @@ export const runManagerAgent = async (query: string, context: any): Promise<any>
         const res = await callAgent('manager_agent', { message: query, context });
         return res;
     } catch (e: any) {
-        return { text: `Error: ${e.message}` };
+        // Return error text to be displayed in chat
+        throw e; 
     }
 };
 
@@ -133,6 +136,6 @@ export const parseMenuImage = async (base64Image: string): Promise<Partial<MenuI
       return res;
   } catch (error: any) {
       console.error("Menu Parse Critical Failure:", error);
-      throw new Error(error.message || "Failed to process image");
+      throw error;
   }
 };

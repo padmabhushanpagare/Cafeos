@@ -130,8 +130,8 @@ export const AIAssistant: React.FC = () => {
             if (finalContent === "Executing your command...") finalContent = "Done. I've updated the system for you.";
         }
         setMessages(prev => [...prev, { role: 'assistant', content: finalContent, action: actionResult || undefined }]);
-    } catch (e) {
-        setMessages(prev => [...prev, { role: 'assistant', content: "Sorry, I encountered an error processing that request." }]);
+    } catch (e: any) {
+        setMessages(prev => [...prev, { role: 'assistant', content: e.message || "Sorry, I encountered an error processing that request." }]);
     } finally { setLoading(false); }
   };
 

@@ -6,7 +6,8 @@ import { createClient } from "@supabase/supabase-js";
 // We use the standard (req, res) signature for maximum compatibility.
 
 // --- CONFIGURATION ---
-const TEXT_MODEL = 'gemini-2.0-flash';
+// Updated to latest efficient model
+const TEXT_MODEL = 'gemini-3-flash-preview';
 const IMAGE_GEN_MODEL = 'imagen-3.0-generate-001';
 
 // --- SHARED TOOL DEFINITIONS ---
@@ -316,6 +317,11 @@ export default async function handler(req: any, res: any) {
 
   } catch (error: any) {
     console.error("AI Proxy Error:", error);
-    return res.status(500).json({ error: error.message || 'Internal Server Error' });
+    // Explicitly handle 429 Quota Exceeded to pass the status code correctly
+    if (error.message?.includes('429') || error.status === 429 || error.code === 429) {
+        return res.status(429).json({ error: 'AI Quota Exceeded. Please try again later.' });
+    }
+    const status = error.status || 500;
+    return res.status(status).json({ error: error.message || 'Internal Server Error' });
   }
 }

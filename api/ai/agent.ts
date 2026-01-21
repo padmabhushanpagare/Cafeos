@@ -2,9 +2,8 @@
 import { GoogleGenAI, Type, FunctionDeclaration } from "@google/genai";
 import { createClient } from "@supabase/supabase-js";
 
-export const config = {
-  runtime: 'edge',
-};
+// SWITCH TO NODE.JS RUNTIME (More robust for Google SDK than Edge)
+// export const config = { runtime: 'edge' }; 
 
 // --- SHARED TOOL DEFINITIONS ---
 const TOOLS: FunctionDeclaration[] = [
@@ -51,11 +50,11 @@ export default async function handler(req: Request) {
     const token = authHeader.replace('Bearer ', '');
     
     // Server-Side: We access process.env directly. 
-    // VITE_ prefix variables are also often available in Vercel if set in project settings.
     const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
     const supabaseKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_ANON_KEY;
 
     if (!supabaseUrl || !supabaseKey) {
+        console.error("Server Config Error: Missing Supabase Keys");
         return new Response(JSON.stringify({ error: 'Server Misconfiguration: Database keys missing' }), { status: 500 });
     }
 
@@ -76,7 +75,13 @@ export default async function handler(req: Request) {
     
     const ai = new GoogleGenAI({ apiKey });
 
-    const { action, ...payload } = await req.json();
+    // Parse Body
+    const bodyText = await req.text();
+    if (!bodyText) {
+        return new Response(JSON.stringify({ error: "Empty request body" }), { status: 400 });
+    }
+    const { action, ...payload } = JSON.parse(bodyText);
+    
     let result: any;
 
     switch (action) {

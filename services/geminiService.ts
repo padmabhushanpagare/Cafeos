@@ -28,10 +28,13 @@ async function callAgent(action: string, payload: any) {
             body: JSON.stringify({ action, ...payload })
         });
 
-        // Handle HTML responses (e.g. 404 pages in Vite dev mode)
+        // Handle HTML responses (e.g. 404 pages in Vite dev mode or Vercel misconfig)
         const contentType = response.headers.get("content-type");
         if (contentType && contentType.indexOf("application/json") === -1) {
-            throw new Error("AI Endpoint Not Found. (If running locally, ensure backend is configured)");
+            // Log the HTML body to console to help debug
+            const text = await response.text();
+            console.error("AI Service Error: Received HTML instead of JSON.", text.slice(0, 200));
+            throw new Error("AI Endpoint Unavailable. Please check server logs and vercel.json rewrites.");
         }
 
         if (!response.ok) {
@@ -42,7 +45,6 @@ async function callAgent(action: string, payload: any) {
         return response.json();
     } catch (e: any) {
         console.error("AI Agent Call Failed:", e);
-        // Throw a user-friendly error
         throw new Error(e.message || "AI Service unavailable at this moment.");
     }
 }

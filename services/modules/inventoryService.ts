@@ -147,34 +147,77 @@ export const deductInventoryForItems = async (items: OrderItem[], tenantId: Tena
         const { data: currentInventory } = await supabase.from('inventory').select('*').eq('tenant_id', tenantId);
         
         if (currentInventory) {
-            const updates: Promise<any>[] = [];
+            // Map to aggregate changes per inventory item ID
+            const inventoryUpdates = new Map<string, { newQty: number, deduction: number, name: string }>();
             const logs: any[] = [];
             const timestamp = new Date().toISOString();
-            const processRecipe = (recipe: any[], qtyMultiplier: number) => {
-                recipe.forEach(ing => {
-                    const invItem = currentInventory.find((i: any) => i.id === ing.inventoryItemId);
-                    if (invItem) {
-                        const deduction = ing.quantity * qtyMultiplier;
-                        const newQty = Math.max(0, invItem.quantity - deduction);
-                        updates.push(supabase.from('inventory').update({ quantity: newQty }).eq('id', invItem.id));
-                        logs.push({ tenant_id: tenantId, item_name: invItem.name, qty: deduction, type: 'out', user_name: 'System (Sales)', timestamp: timestamp });
-                        invItem.quantity = newQty;
+
+            // Helper to accumulate changes
+            const applyDeduction = (invId: string, qty: number) => {
+                const invItem = currentInventory.find((i: any) => i.id === invId);
+                if (invItem) {
+                    // Start from current DB value or already modified value in this batch
+                    let currentQty = invItem.quantity;
+                    if (inventoryUpdates.has(invId)) {
+                        currentQty = inventoryUpdates.get(invId)!.newQty;
                     }
-                });
+
+                    const newQty = Math.max(0, currentQty - qty);
+                    
+                    inventoryUpdates.set(invId, { 
+                        newQty, 
+                        deduction: (inventoryUpdates.get(invId)?.deduction || 0) + qty,
+                        name: invItem.name 
+                    });
+                }
             };
+
+            // Process all items and aggregate
             items.forEach(orderItem => {
-                if (orderItem.recipe) processRecipe(orderItem.recipe, orderItem.quantity);
-                if (orderItem.modifiers) orderItem.modifiers.forEach(mod => { if (mod.recipe) processRecipe(mod.recipe, orderItem.quantity); });
+                // Ensure quantity defaults to 1 if missing (safeguard)
+                const itemQty = orderItem.quantity || 1;
+                
+                if (orderItem.recipe) {
+                    orderItem.recipe.forEach(ing => applyDeduction(ing.inventoryItemId, ing.quantity * itemQty));
+                }
+                if (orderItem.modifiers) {
+                    orderItem.modifiers.forEach(mod => {
+                        if (mod.recipe) {
+                            mod.recipe.forEach(ing => applyDeduction(ing.inventoryItemId, ing.quantity * itemQty));
+                        }
+                    });
+                }
             });
+
+            // Execute batched updates (One update per inventory item)
+            const updatePromises: Promise<any>[] = [];
             
-            // Execute updates, ignoring errors in offline mode (handled by individual calls if needed, but Promise.all might reject)
-            if (updates.length > 0) await Promise.all(updates.map(p => p.catch(e => e)));
-            if (logs.length > 0) await supabase.from('inventory_logs').insert(logs).catch(e => {});
+            for (const [invId, data] of inventoryUpdates.entries()) {
+                updatePromises.push(
+                    supabase.from('inventory').update({ quantity: data.newQty }).eq('id', invId)
+                );
+                
+                logs.push({ 
+                    tenant_id: tenantId, 
+                    item_name: data.name, 
+                    qty: data.deduction, 
+                    type: 'out', 
+                    user_name: 'System (Sales)', 
+                    timestamp: timestamp 
+                });
+            }
+            
+            if (updatePromises.length > 0) {
+                await Promise.all(updatePromises.map(p => p.catch(e => console.error("Inventory update failed", e))));
+            }
+            
+            if (logs.length > 0) {
+                await supabase.from('inventory_logs').insert(logs).catch(e => console.error("Log insert failed", e));
+            }
             
             Cache.remove(INV_CACHE_KEY(tenantId));
         }
     } catch (e) {
-        // Silently ignore inventory deduction errors in offline/demo mode to prevent order flow blocking
         console.warn("Inventory deduction skipped:", e);
     }
 };
@@ -183,28 +226,69 @@ export const restoreInventory = async (items: OrderItem[], tenantId: TenantId): 
     if (!items || items.length === 0) return;
     try {
         const { data: currentInventory } = await supabase.from('inventory').select('*').eq('tenant_id', tenantId);
-        if (!currentInventory) return;
-        const updates: Promise<any>[] = [];
-        const logs: any[] = [];
-        const timestamp = new Date().toISOString();
-        const processRecipeRestoration = (recipe: any[], qtyMultiplier: number) => {
-            recipe.forEach(ing => {
-                const invItem = currentInventory.find((i: any) => i.id === ing.inventoryItemId);
+        
+        if (currentInventory) {
+            const inventoryUpdates = new Map<string, { newQty: number, restoration: number, name: string }>();
+            const logs: any[] = [];
+            const timestamp = new Date().toISOString();
+
+            const applyRestoration = (invId: string, qty: number) => {
+                const invItem = currentInventory.find((i: any) => i.id === invId);
                 if (invItem) {
-                    const restoreAmount = Number(ing.quantity) * Number(qtyMultiplier);
-                    const restoredQty = Number(invItem.quantity) + restoreAmount;
-                    updates.push(supabase.from('inventory').update({ quantity: restoredQty }).eq('id', invItem.id));
-                    logs.push({ tenant_id: tenantId, item_name: invItem.name, qty: restoreAmount, type: 'in', user_name: 'System (Restock)', timestamp: timestamp });
+                    let currentQty = invItem.quantity;
+                    if (inventoryUpdates.has(invId)) {
+                        currentQty = inventoryUpdates.get(invId)!.newQty;
+                    }
+
+                    const newQty = currentQty + qty;
+                    
+                    inventoryUpdates.set(invId, { 
+                        newQty, 
+                        restoration: (inventoryUpdates.get(invId)?.restoration || 0) + qty,
+                        name: invItem.name 
+                    });
+                }
+            };
+
+            items.forEach(orderItem => {
+                const itemQty = orderItem.quantity || 1;
+                if (orderItem.recipe) {
+                    orderItem.recipe.forEach(ing => applyRestoration(ing.inventoryItemId, ing.quantity * itemQty));
+                }
+                if (orderItem.modifiers) {
+                    orderItem.modifiers.forEach(mod => {
+                        if (mod.recipe) {
+                            mod.recipe.forEach(ing => applyRestoration(ing.inventoryItemId, ing.quantity * itemQty));
+                        }
+                    });
                 }
             });
-        };
-        items.forEach(orderItem => {
-             if (orderItem.recipe) processRecipeRestoration(orderItem.recipe, orderItem.quantity);
-             if (orderItem.modifiers) orderItem.modifiers.forEach(mod => { if (mod.recipe) processRecipeRestoration(mod.recipe, orderItem.quantity); });
-        });
-        if (updates.length > 0) await Promise.all(updates.map(p => p.catch(e => e)));
-        if (logs.length > 0) await supabase.from('inventory_logs').insert(logs).catch(e => {});
-        Cache.remove(INV_CACHE_KEY(tenantId));
+
+            const updatePromises: Promise<any>[] = [];
+            
+            for (const [invId, data] of inventoryUpdates.entries()) {
+                updatePromises.push(
+                    supabase.from('inventory').update({ quantity: data.newQty }).eq('id', invId)
+                );
+                
+                logs.push({ 
+                    tenant_id: tenantId, 
+                    item_name: data.name, 
+                    qty: data.restoration, 
+                    type: 'in', 
+                    user_name: 'System (Restock)', 
+                    timestamp: timestamp 
+                });
+            }
+
+            if (updatePromises.length > 0) {
+                await Promise.all(updatePromises.map(p => p.catch(e => console.error("Inventory restore failed", e))));
+            }
+            if (logs.length > 0) {
+                await supabase.from('inventory_logs').insert(logs).catch(e => console.error("Log insert failed", e));
+            }
+            Cache.remove(INV_CACHE_KEY(tenantId));
+        }
     } catch (e) {
         console.warn("Inventory restoration skipped:", e);
     }

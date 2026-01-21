@@ -198,10 +198,9 @@ export const createOrder = async (
         }
 
         // --- CRITICAL: INVENTORY DEDUCTION ---
-        // We perform this asynchronously to not block the UI return, but it MUST happen
-        // We pass the *original* items (with IDs) because sanitized items might have null IDs
-        // which would break the recipe lookup.
-        deductInventoryForItems(items as OrderItem[], tenantId)
+        // We use sanitizedItems because it guarantees the 'quantity' field is present and defaulted to 1 if missing.
+        // The original items array might be MenuItem[] where quantity is optional/missing.
+        deductInventoryForItems(sanitizedItems, tenantId)
             .then(() => console.log("Inventory Deducted"))
             .catch(err => console.error("Inventory Deduction Failed:", err));
 

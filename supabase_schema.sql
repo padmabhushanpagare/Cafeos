@@ -15,7 +15,7 @@ create table if not exists public.tenants (
 create table if not exists public.employees (
   id uuid default uuid_generate_v4() primary key,
   tenant_id uuid references public.tenants(id) on delete cascade,
-  user_id uuid references auth.users(id) on delete cascade, -- Links to Supabase Auth
+  user_id uuid references auth.users(id) on delete cascade,
   name text not null,
   role text not null check (role in ('owner', 'manager', 'staff', 'kitchen', 'counter')),
   pin text,
@@ -64,7 +64,7 @@ create table if not exists public.item_recipes (
 
 -- 6. Customers
 create table if not exists public.customers (
-  id text primary key, -- Phone number or UUID
+  id text primary key,
   tenant_id uuid references public.tenants(id) on delete cascade not null,
   name text,
   phone text,
@@ -168,7 +168,7 @@ create table if not exists public.table_layouts (
   updated_at timestamp with time zone default timezone('utc'::text, now())
 );
 
--- RLS (Row Level Security)
+-- RLS
 alter table public.tenants enable row level security;
 alter table public.employees enable row level security;
 alter table public.menu_items enable row level security;
@@ -183,72 +183,55 @@ alter table public.time_entries enable row level security;
 alter table public.item_recipes enable row level security;
 alter table public.table_layouts enable row level security;
 
--- Policy Helper Function
+-- Policies
 create or replace function public.get_current_tenant_id()
 returns uuid as $$
   select tenant_id from public.employees where user_id = auth.uid() limit 1;
 $$ language sql security definer;
 
--- Create Policies (Drop first to avoid conflicts if re-running)
+-- Apply Tenant Isolation (Drop first to avoid conflicts)
 drop policy if exists "Tenant Isolation" on public.menu_items;
-create policy "Tenant Isolation" on public.menu_items
-  using (tenant_id = get_current_tenant_id())
-  with check (tenant_id = get_current_tenant_id());
+create policy "Tenant Isolation" on public.menu_items using (tenant_id = get_current_tenant_id()) with check (tenant_id = get_current_tenant_id());
 
 drop policy if exists "Tenant Isolation" on public.inventory;
-create policy "Tenant Isolation" on public.inventory
-  using (tenant_id = get_current_tenant_id())
-  with check (tenant_id = get_current_tenant_id());
+create policy "Tenant Isolation" on public.inventory using (tenant_id = get_current_tenant_id()) with check (tenant_id = get_current_tenant_id());
 
 drop policy if exists "Tenant Isolation" on public.orders;
-create policy "Tenant Isolation" on public.orders
-  using (tenant_id = get_current_tenant_id())
-  with check (tenant_id = get_current_tenant_id());
+create policy "Tenant Isolation" on public.orders using (tenant_id = get_current_tenant_id()) with check (tenant_id = get_current_tenant_id());
 
 drop policy if exists "Tenant Isolation" on public.customers;
-create policy "Tenant Isolation" on public.customers
-  using (tenant_id = get_current_tenant_id())
-  with check (tenant_id = get_current_tenant_id());
+create policy "Tenant Isolation" on public.customers using (tenant_id = get_current_tenant_id()) with check (tenant_id = get_current_tenant_id());
 
 drop policy if exists "Tenant Isolation" on public.employees;
-create policy "Tenant Isolation" on public.employees
-  using (tenant_id = get_current_tenant_id())
-  with check (tenant_id = get_current_tenant_id());
+create policy "Tenant Isolation" on public.employees using (tenant_id = get_current_tenant_id()) with check (tenant_id = get_current_tenant_id());
 
 drop policy if exists "Tenant Isolation" on public.inventory_logs;
-create policy "Tenant Isolation" on public.inventory_logs
-  using (tenant_id = get_current_tenant_id())
-  with check (tenant_id = get_current_tenant_id());
+create policy "Tenant Isolation" on public.inventory_logs using (tenant_id = get_current_tenant_id()) with check (tenant_id = get_current_tenant_id());
 
 drop policy if exists "Tenant Isolation" on public.shifts;
-create policy "Tenant Isolation" on public.shifts
-  using (tenant_id = get_current_tenant_id())
-  with check (tenant_id = get_current_tenant_id());
+create policy "Tenant Isolation" on public.shifts using (tenant_id = get_current_tenant_id()) with check (tenant_id = get_current_tenant_id());
 
 drop policy if exists "Tenant Isolation" on public.expenses;
-create policy "Tenant Isolation" on public.expenses
-  using (tenant_id = get_current_tenant_id())
-  with check (tenant_id = get_current_tenant_id());
+create policy "Tenant Isolation" on public.expenses using (tenant_id = get_current_tenant_id()) with check (tenant_id = get_current_tenant_id());
 
 drop policy if exists "Tenant Isolation" on public.reservations;
-create policy "Tenant Isolation" on public.reservations
-  using (tenant_id = get_current_tenant_id())
-  with check (tenant_id = get_current_tenant_id());
+create policy "Tenant Isolation" on public.reservations using (tenant_id = get_current_tenant_id()) with check (tenant_id = get_current_tenant_id());
 
 drop policy if exists "Tenant Isolation" on public.time_entries;
-create policy "Tenant Isolation" on public.time_entries
-  using (tenant_id = get_current_tenant_id())
-  with check (tenant_id = get_current_tenant_id());
+create policy "Tenant Isolation" on public.time_entries using (tenant_id = get_current_tenant_id()) with check (tenant_id = get_current_tenant_id());
 
 drop policy if exists "Tenant Isolation" on public.item_recipes;
-create policy "Tenant Isolation" on public.item_recipes
-  using (tenant_id = get_current_tenant_id())
-  with check (tenant_id = get_current_tenant_id());
+create policy "Tenant Isolation" on public.item_recipes using (tenant_id = get_current_tenant_id()) with check (tenant_id = get_current_tenant_id());
 
 drop policy if exists "Tenant Isolation" on public.table_layouts;
-create policy "Tenant Isolation" on public.table_layouts
-  using (tenant_id = get_current_tenant_id())
-  with check (tenant_id = get_current_tenant_id());
+create policy "Tenant Isolation" on public.table_layouts using (tenant_id = get_current_tenant_id()) with check (tenant_id = get_current_tenant_id());
+
+-- Allow new users to insert their own tenant (via trigger/function, but nice to have policy for robustness)
+drop policy if exists "Enable insert for authenticated users only" on public.tenants;
+create policy "Enable insert for authenticated users only" on public.tenants for insert to authenticated with check (true);
+
+drop policy if exists "Enable read for own tenant" on public.tenants;
+create policy "Enable read for own tenant" on public.tenants for select using (id = get_current_tenant_id());
 
 -- TRIGGER: Handle New User Signup
 create or replace function public.handle_new_user()
@@ -275,11 +258,48 @@ begin
 end;
 $$ language plpgsql security definer;
 
--- Recreate trigger
+-- Attach trigger
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
+
+-- RPC: Repair/Initialize Profile (Self-Healing)
+create or replace function public.initialize_user_profile(
+  p_name text,
+  p_workspace_name text,
+  p_role text
+)
+returns jsonb as $$
+declare
+  current_user_id uuid;
+  new_tenant_id uuid;
+begin
+  current_user_id := auth.uid();
+  
+  -- Check if employee already exists
+  if exists (select 1 from public.employees where user_id = current_user_id) then
+    return jsonb_build_object('status', 'exists');
+  end if;
+
+  -- Create Tenant
+  insert into public.tenants (name)
+  values (coalesce(p_workspace_name, 'My Cafe'))
+  returning id into new_tenant_id;
+
+  -- Create Employee
+  insert into public.employees (tenant_id, user_id, name, role, pin)
+  values (
+    new_tenant_id,
+    current_user_id,
+    coalesce(p_name, 'Owner'),
+    coalesce(p_role, 'owner'),
+    '1234'
+  );
+
+  return jsonb_build_object('status', 'created', 'tenant_id', new_tenant_id);
+end;
+$$ language plpgsql security definer;
 
 -- RPC: Place Order (Transactional)
 create or replace function place_order(
@@ -309,7 +329,7 @@ begin
 end;
 $$ language plpgsql security definer;
 
--- RPC: Weekly Sales
+-- RPC: Weekly Sales Analytics
 create or replace function get_weekly_sales(p_tenant_id uuid)
 returns table (day text, revenue numeric) as $$
 begin

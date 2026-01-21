@@ -1,7 +1,7 @@
 
 import React, { useState } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
-import { ArrowRight, Loader2, Mail, Lock, User, ShieldCheck, AlertCircle, Wand2, CheckCircle2, Command, Coffee, RefreshCw, LogOut, Trash2, UserCircle } from 'lucide-react';
+import { ArrowRight, Loader2, Mail, Lock, User, ShieldCheck, AlertCircle, Wand2, CheckCircle2, Command, Coffee, RefreshCw, LogOut, Trash2, UserCircle, Wrench } from 'lucide-react';
 import { UserRole } from '../types.ts';
 
 export const Login: React.FC = () => {
@@ -10,6 +10,7 @@ export const Login: React.FC = () => {
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [verificationSent, setVerificationSent] = useState(false);
+  const [isFixing, setIsFixing] = useState(false);
   
   // Form State
   const [email, setEmail] = useState('');
@@ -115,8 +116,20 @@ export const Login: React.FC = () => {
                           onClick={() => window.location.reload()}
                           className="w-full py-3 bg-gray-900 text-white rounded-xl font-bold hover:bg-black transition-colors shadow-lg flex items-center justify-center gap-2"
                       >
-                          <RefreshCw size={18} /> Retry
+                          <RefreshCw size={18} /> Retry Connection
                       </button>
+                      
+                      <button 
+                          onClick={() => {
+                              setIsFixing(true);
+                              window.location.reload(); 
+                          }}
+                          disabled={isFixing}
+                          className="w-full py-3 bg-blue-50 text-blue-700 border border-blue-100 rounded-xl font-bold hover:bg-blue-100 transition-colors flex items-center justify-center gap-2"
+                      >
+                          {isFixing ? <Loader2 className="animate-spin" size={18} /> : <Wrench size={18} />} Attempt Auto-Repair
+                      </button>
+
                       <button 
                           onClick={async () => { await logout(); }}
                           className="w-full py-3 bg-white text-gray-600 border border-gray-200 rounded-xl font-bold hover:bg-gray-50 transition-colors flex items-center justify-center gap-2"
@@ -130,6 +143,9 @@ export const Login: React.FC = () => {
                           <Trash2 size={18} /> Hard Reset App
                       </button>
                   </div>
+                  <p className="text-[10px] text-gray-400 mt-4">
+                      Tip: Ensure you have run the `supabase_schema.sql` script in your Supabase Dashboard SQL Editor.
+                  </p>
               </div>
           </div>
       );

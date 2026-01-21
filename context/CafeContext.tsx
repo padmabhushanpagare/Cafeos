@@ -200,7 +200,7 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
             // Fetch Employee Record with Retry Logic (Triggers can be slow)
             let emp = null;
             // Increased retry count and delay to allow slow DB triggers to finish
-            const maxRetries = 5; 
+            const maxRetries = 3; 
             
             for (let i = 0; i < maxRetries; i++) {
                 console.log(`[INIT] Fetching employee profile... Attempt ${i + 1}/${maxRetries}`);
@@ -218,12 +218,38 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
                 
                 if (error) console.warn(`[INIT] Fetch attempt ${i + 1} failed:`, error.message);
                 
-                // Wait 2s before retry (increased from 1s)
-                if (i < maxRetries - 1) await new Promise(res => setTimeout(res, 2000));
+                // Wait 1s before retry
+                if (i < maxRetries - 1) await new Promise(res => setTimeout(res, 1000));
+            }
+
+            // SELF-HEALING: If employee still missing, try to initialize profile via RPC
+            if (!emp) {
+                console.warn("[INIT] Employee record missing after retries. Attempting self-healing via RPC...");
+                const { name, workspaceName, role } = session.user.user_metadata || {};
+                
+                // Call the new repair function
+                const { error: repairError } = await supabase.rpc('initialize_user_profile', {
+                    p_name: name || 'User',
+                    p_workspace_name: workspaceName || 'My Cafe',
+                    p_role: role || 'owner'
+                });
+
+                if (!repairError) {
+                    console.log("[INIT] Self-healing RPC successful. Refetching...");
+                    // Try fetching one last time
+                    const { data: retryData } = await supabase
+                        .from('employees')
+                        .select('*')
+                        .eq('user_id', session.user.id)
+                        .single();
+                    if (retryData) emp = retryData;
+                } else {
+                    console.error("[INIT] Self-healing failed:", repairError);
+                }
             }
 
             if (!emp) {
-                console.error("[INIT] CRITICAL: Auth exists but Employee record missing after retries.");
+                console.error("[INIT] CRITICAL: Auth exists but Employee record missing.");
                 setSetupError("Account created, but setup is incomplete. The database trigger failed to create your profile. Please contact support.");
                 setIsLoading(false);
                 return;

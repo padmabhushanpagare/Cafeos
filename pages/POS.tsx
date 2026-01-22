@@ -461,37 +461,49 @@ export const POS: React.FC = () => {
                   
                   {/* Generic Outlet Switcher */}
                   {hasSubOutlets && (
-                      <div className="flex bg-gray-100/80 backdrop-blur-sm p-1.5 rounded-2xl shadow-inner border border-gray-200/50 shrink-0 overflow-x-auto gap-1 items-center">
+                      <div className="flex items-center p-1 bg-white border border-gray-200 rounded-xl shadow-sm shrink-0 overflow-hidden">
                           {/* Main / All Toggle */}
                           <button 
                             onClick={() => setActiveOutletId('main')} 
-                            className={`relative px-5 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 ease-out whitespace-nowrap overflow-hidden group ${activeOutletId === 'main' ? 'bg-white text-gray-900 shadow-md ring-1 ring-black/5 scale-100' : 'text-gray-500 hover:bg-white/50 hover:text-gray-700'}`}
+                            className={`
+                                relative px-4 py-2 rounded-lg text-sm font-bold transition-all duration-300 ease-out whitespace-nowrap flex items-center gap-2
+                                ${activeOutletId === 'main' 
+                                    ? 'bg-gray-900 text-white shadow-md ring-1 ring-black/5 translate-y-0' 
+                                    : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
+                                }
+                            `}
                           >
-                              <span className="relative z-10 flex items-center gap-2">
-                                <Store size={16} className={activeOutletId === 'main' ? 'text-indigo-600' : 'opacity-50'} /> 
-                                Main
-                              </span>
-                              {activeOutletId === 'main' && <span className="absolute inset-0 bg-gradient-to-tr from-gray-50 to-white opacity-50"></span>}
+                              <Store size={16} className={activeOutletId === 'main' ? 'text-indigo-300' : 'opacity-50'} /> 
+                              <span>Main Kitchen</span>
                           </button>
 
-                          {/* Divider */}
-                          <div className="w-px h-6 bg-gray-300 mx-1 shrink-0 opacity-50"></div>
+                          {/* Subtle Divider */}
+                          <div className="w-px h-5 bg-gray-200 mx-2"></div>
 
-                          {currentTenant?.subOutlets?.map(outlet => {
-                              const outletTheme = THEME_STYLES[outlet.themeColor as keyof typeof THEME_STYLES] || THEME_STYLES.orange;
-                              const isActive = activeOutletId === outlet.id;
-                              
-                              return (
-                                  <button 
-                                    key={outlet.id} 
-                                    onClick={() => setActiveOutletId(outlet.id)} 
-                                    className={`relative px-5 py-2.5 rounded-xl text-sm font-bold transition-all duration-300 ease-out whitespace-nowrap overflow-hidden ${isActive ? `${outletTheme.bg} text-white shadow-lg ${outletTheme.shadow} scale-100` : 'text-gray-500 hover:bg-white/50 hover:text-gray-700'}`}
-                                  >
-                                      <span className="relative z-10">{outlet.name}</span>
-                                      {isActive && <span className="absolute inset-0 bg-white/20"></span>}
-                                  </button>
-                              );
-                          })}
+                          {/* Sub Outlets */}
+                          <div className="flex items-center gap-1">
+                              {currentTenant?.subOutlets?.map(outlet => {
+                                  const outletTheme = THEME_STYLES[outlet.themeColor as keyof typeof THEME_STYLES] || THEME_STYLES.orange;
+                                  const isActive = activeOutletId === outlet.id;
+                                  
+                                  return (
+                                      <button 
+                                        key={outlet.id} 
+                                        onClick={() => setActiveOutletId(outlet.id)} 
+                                        className={`
+                                            relative px-4 py-2 rounded-lg text-sm font-bold transition-all duration-300 ease-out whitespace-nowrap flex items-center gap-2
+                                            ${isActive 
+                                                ? `${outletTheme.bg} text-white shadow-md ring-1 ring-white/20` 
+                                                : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
+                                            }
+                                        `}
+                                      >
+                                          {isActive && <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
+                                          <span>{outlet.name}</span>
+                                      </button>
+                                  );
+                              })}
+                          </div>
                       </div>
                   )}
               </div>

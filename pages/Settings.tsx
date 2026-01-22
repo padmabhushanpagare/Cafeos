@@ -116,7 +116,7 @@ export const Settings: React.FC = () => {
   };
 
   // --- SUB-OUTLET HANDLERS ---
-  const availableCategories = Array.from(new Set(menu.map(m => m.category as string)));
+  const availableCategories: string[] = Array.from(new Set(menu.map(m => m.category as string)));
 
   const handleSaveOutlet = async () => {
       if (!editingOutlet.name) {

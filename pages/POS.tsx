@@ -474,7 +474,7 @@ export const POS: React.FC = () => {
                             `}
                           >
                               <Store size={16} className={activeOutletId === 'main' ? 'text-indigo-300' : 'opacity-50'} /> 
-                              <span>Main Kitchen</span>
+                              <span>{currentTenant?.name || 'Main'}</span>
                           </button>
 
                           {/* Subtle Divider */}

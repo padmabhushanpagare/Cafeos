@@ -33,6 +33,14 @@ export const MenuManager: React.FC = () => {
       localStorage.setItem('verve_menu_outlet', activeOutletId);
   }, [activeOutletId]);
 
+  // Safety: If activeOutletId is not found in tenant config (e.g. after refresh if config lost), revert to main
+  useEffect(() => {
+      if (currentTenant && activeOutletId !== 'main') {
+          const exists = currentTenant.subOutlets?.find(o => o.id === activeOutletId);
+          if (!exists) setActiveOutletId('main');
+      }
+  }, [currentTenant, activeOutletId]);
+
   // Item Form State
   const [editingItem, setEditingItem] = useState<Partial<MenuItem> | undefined>(undefined);
   

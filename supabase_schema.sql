@@ -245,6 +245,10 @@ create policy "Enable insert for authenticated users only" on public.tenants for
 drop policy if exists "Enable read for own tenant" on public.tenants;
 create policy "Enable read for own tenant" on public.tenants for select using (id = get_current_tenant_id());
 
+-- NEW: Allow users to update their own tenant (Required for saving Sub-Outlets config)
+drop policy if exists "Enable update for own tenant" on public.tenants;
+create policy "Enable update for own tenant" on public.tenants for update using (id = get_current_tenant_id()) with check (id = get_current_tenant_id());
+
 -- ==========================================
 -- TRIGGERS & FUNCTIONS
 -- ==========================================

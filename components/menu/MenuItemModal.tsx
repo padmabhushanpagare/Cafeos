@@ -193,13 +193,17 @@ export const MenuItemModal: React.FC<MenuItemModalProps> = ({ isOpen, onClose, i
                                             <option value="tea">Tea</option>
                                             <option value="pastry">Pastry</option>
                                             <option value="food">Food (General)</option>
+                                            <option value="chinese">Chinese</option>
                                             <option value="pizza">Pizza</option>
                                             <option value="burger">Burger</option>
-                                            <option value="beverage">Beverage</option>
-                                            <option value="meal-box">Meal Box (Thali)</option>
-                                            <option value="chinese">Chinese</option>
                                             <option value="chaat">Chaat</option>
+                                            <option value="sandwich">Sandwich</option>
+                                            <option value="south-indian">South Indian</option>
+                                            <option value="meal-box">Meal Box (Thali)</option>
+                                            <option value="dessert">Dessert</option>
+                                            <option value="beverage">Beverage</option>
                                             <option value="tobacco">Tobacco</option>
+                                            <option value="other">Other</option>
                                         </select>
                                     </div>
                                 </div>

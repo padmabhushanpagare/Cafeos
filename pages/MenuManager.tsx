@@ -4,9 +4,17 @@ import { useCafe } from '../context/CafeContext.tsx';
 import { generateDailySpecial, parseMenuImage } from '../services/geminiService.ts';
 import { supabase } from '../services/supabase.ts';
 import { PageLayout } from '../components/PageLayout.tsx';
-import { Sparkles, Plus, Trash2, Wand2, X, Image as ImageIcon, Search, ChefHat, ArrowRight, Edit3, CheckCircle2, ScanLine, Loader2, Upload, Calculator, Copy, Layers, List, Link, MoreVertical, TrendingUp, AlertCircle, Save } from 'lucide-react';
+import { Sparkles, Plus, Trash2, Wand2, X, Image as ImageIcon, Search, ChefHat, ArrowRight, Edit3, CheckCircle2, ScanLine, Loader2, Upload, Calculator, Copy, Layers, List, Link, MoreVertical, TrendingUp, AlertCircle, Save, Store, UtensilsCrossed } from 'lucide-react';
 import { MenuItem, ModifierGroup, ModifierOption } from '../types.ts';
 import { MenuItemModal } from '../components/menu/MenuItemModal.tsx';
+
+const THEME_STYLES = {
+    emerald: { text: 'text-emerald-600', bg: 'bg-emerald-600', shadow: 'shadow-emerald-500/30', gradient: 'from-emerald-600 to-emerald-500', border: 'border-emerald-200' },
+    rose: { text: 'text-rose-600', bg: 'bg-rose-600', shadow: 'shadow-rose-500/30', gradient: 'from-rose-600 to-rose-500', border: 'border-rose-200' },
+    orange: { text: 'text-orange-600', bg: 'bg-orange-600', shadow: 'shadow-orange-500/30', gradient: 'from-orange-600 to-orange-500', border: 'border-orange-200' },
+    blue: { text: 'text-blue-600', bg: 'bg-blue-600', shadow: 'shadow-blue-500/30', gradient: 'from-blue-600 to-blue-500', border: 'border-blue-200' },
+    indigo: { text: 'text-indigo-600', bg: 'bg-indigo-600', shadow: 'shadow-indigo-500/30', gradient: 'from-indigo-600 to-indigo-500', border: 'border-indigo-200' }
+};
 
 export const MenuManager: React.FC = () => {
   const { menu, inventory, addMenuItem, editMenuItem, removeMenuItem, currentTenant, showToast, refreshData } = useCafe();
@@ -16,9 +24,22 @@ export const MenuManager: React.FC = () => {
   const [scannedItems, setScannedItems] = useState<Partial<MenuItem>[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   
+  // Outlet State
+  const [activeOutletId, setActiveOutletId] = useState<string>('main');
+
   // Item Form State
   const [editingItem, setEditingItem] = useState<Partial<MenuItem> | undefined>(undefined);
   
+  // --- FILTER LOGIC ---
+  const activeOutlet = useMemo(() => {
+      return currentTenant?.subOutlets?.find(o => o.id === activeOutletId);
+  }, [currentTenant, activeOutletId]);
+
+  const filteredMenu = useMemo(() => {
+      if (!activeOutlet) return menu; // Main = All Items
+      return menu.filter(item => activeOutlet.categories.includes(item.category));
+  }, [menu, activeOutlet]);
+
   const handleGenerateSpecial = async () => { 
       showToast("Generating Special...", "info");
       const special = await generateDailySpecial(); 
@@ -26,7 +47,7 @@ export const MenuManager: React.FC = () => {
           name: special.name, 
           description: special.description, 
           price: special.price, 
-          category: 'coffee', 
+          category: activeOutlet?.categories[0] as any || 'coffee', // Default to first category of active outlet if exists
           image: `https://picsum.photos/200/200?random=${Math.random()}`, 
           recipe: [], 
           modifierGroups: [] 
@@ -114,10 +135,65 @@ export const MenuManager: React.FC = () => {
   };
 
   const actions = (
-      <div className="flex gap-2 w-full md:w-auto">
+      <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+        {/* OUTLET SWITCHER */}
+        {currentTenant?.subOutlets && currentTenant.subOutlets.length > 0 && (
+            <div className="flex items-center p-1 bg-white border border-gray-200 rounded-xl shadow-sm shrink-0 overflow-hidden mr-2">
+                <button 
+                    onClick={() => setActiveOutletId('main')} 
+                    className={`
+                        relative px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-300 ease-out whitespace-nowrap flex items-center gap-2
+                        ${activeOutletId === 'main' 
+                            ? 'bg-gray-900 text-white shadow-md ring-1 ring-black/5 translate-y-0' 
+                            : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
+                        }
+                    `}
+                >
+                    <Store size={14} className={activeOutletId === 'main' ? 'text-indigo-300' : 'opacity-50'} /> 
+                    <span>{currentTenant?.name || 'Main'}</span>
+                </button>
+
+                <div className="w-px h-4 bg-gray-200 mx-1"></div>
+
+                <div className="flex items-center gap-1">
+                    {currentTenant.subOutlets.map(outlet => {
+                        const outletTheme = THEME_STYLES[outlet.themeColor as keyof typeof THEME_STYLES] || THEME_STYLES.orange;
+                        const isActive = activeOutletId === outlet.id;
+                        
+                        return (
+                            <button 
+                                key={outlet.id} 
+                                onClick={() => setActiveOutletId(outlet.id)} 
+                                className={`
+                                    relative px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-300 ease-out whitespace-nowrap flex items-center gap-2
+                                    ${isActive 
+                                        ? `${outletTheme.bg} text-white shadow-md ring-1 ring-white/20` 
+                                        : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
+                                    }
+                                `}
+                            >
+                                {isActive && <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
+                                <span>{outlet.name}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+        )}
+
         <button onClick={() => setIsScanModalOpen(true)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl hover:bg-gray-50 transition-all shadow-sm font-medium text-xs md:text-sm whitespace-nowrap"><ScanLine size={16} /> <span className="hidden sm:inline">Scan Menu</span></button>
         <button onClick={handleGenerateSpecial} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-xl hover:shadow-lg hover:shadow-purple-500/20 transition-all font-medium text-xs md:text-sm whitespace-nowrap"><Wand2 size={16} /> AI Special</button>
-        <button onClick={() => { setEditingItem(undefined); setIsModalOpen(true); }} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-gray-900 text-white rounded-xl hover:bg-black transition-all shadow-lg font-medium text-xs md:text-sm whitespace-nowrap"><Plus size={16} /> Add Item</button>
+        <button 
+            onClick={() => { 
+                // Default to first category of active outlet if filtered
+                const defaultCat = activeOutlet ? activeOutlet.categories[0] : 'coffee';
+                setEditingItem({ category: defaultCat as any }); 
+                setIsModalOpen(true); 
+            }} 
+            className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-gray-900 text-white rounded-xl hover:bg-black transition-all shadow-lg font-medium text-xs md:text-sm whitespace-nowrap"
+        >
+            <Plus size={16} /> Add Item
+        </button>
       </div>
   );
 
@@ -175,18 +251,31 @@ export const MenuManager: React.FC = () => {
       />
 
       {/* DESKTOP TABLE VIEW */}
-      <div className="hidden md:block bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
-        <table className="w-full text-left">
-            <thead className="bg-gray-50 border-b border-gray-200"><tr><th className="p-5 font-semibold text-gray-600 text-sm uppercase tracking-wider">Item</th><th className="p-5 font-semibold text-gray-600 text-sm uppercase tracking-wider">Category</th><th className="p-5 font-semibold text-gray-600 text-sm uppercase tracking-wider">Price</th><th className="p-5 font-semibold text-gray-600 text-sm uppercase tracking-wider">Config</th><th className="p-5 font-semibold text-gray-600 text-sm uppercase tracking-wider text-right">Actions</th></tr></thead>
-            <tbody className="divide-y divide-gray-100">
-              {menu.map(item => <tr key={item.id} className="hover:bg-gray-50 group transition-colors"><td className="p-5"><div className="flex items-center gap-4"><img src={item.image} className="w-12 h-12 rounded-lg object-cover bg-gray-200 shadow-sm" onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/200x200?text=No+Image'; }} /><div><div className="font-bold text-gray-900">{item.name}</div><div className="text-xs text-gray-500 max-w-[250px] truncate">{item.description}</div></div></div></td><td className="p-5"><span className="capitalize px-3 py-1 bg-gray-100 text-gray-600 rounded-full text-sm font-medium">{item.category}</span></td><td className="p-5 font-bold text-gray-900">₹{item.price.toFixed(0)}</td><td className="p-5"><div className="flex gap-2">{item.recipe && item.recipe.length > 0 && <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-bold bg-blue-50 text-blue-700 border border-blue-100"><ChefHat size={12} /></span>}{item.modifierGroups && item.modifierGroups.length > 0 && <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-bold bg-orange-50 text-orange-700 border border-orange-100"><List size={12} /></span>}</div></td><td className="p-5 text-right"><div className="flex items-center justify-end gap-2"><button onClick={() => { setEditingItem({...item, id: undefined, name: `${item.name} (Copy)`}); setIsModalOpen(true); }} className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-all"><Copy size={18} /></button><button onClick={() => { setEditingItem({...item}); setIsModalOpen(true); }} className="p-2 text-gray-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-all"><Edit3 size={18} /></button><button onClick={() => removeMenuItem(item.id)} className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"><Trash2 size={18} /></button></div></td></tr>)}
-            </tbody>
-        </table>
+      <div className="hidden md:block bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden min-h-[400px]">
+        {filteredMenu.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-64 text-gray-400">
+                <UtensilsCrossed size={48} className="opacity-20 mb-2" />
+                <p className="font-medium">No items found for this outlet.</p>
+                {activeOutletId !== 'main' && <p className="text-xs mt-1">Switch to Main Kitchen to see all items.</p>}
+            </div>
+        ) : (
+            <table className="w-full text-left">
+                <thead className="bg-gray-50 border-b border-gray-200"><tr><th className="p-5 font-semibold text-gray-600 text-sm uppercase tracking-wider">Item</th><th className="p-5 font-semibold text-gray-600 text-sm uppercase tracking-wider">Category</th><th className="p-5 font-semibold text-gray-600 text-sm uppercase tracking-wider">Price</th><th className="p-5 font-semibold text-gray-600 text-sm uppercase tracking-wider">Config</th><th className="p-5 font-semibold text-gray-600 text-sm uppercase tracking-wider text-right">Actions</th></tr></thead>
+                <tbody className="divide-y divide-gray-100">
+                {filteredMenu.map(item => <tr key={item.id} className="hover:bg-gray-50 group transition-colors"><td className="p-5"><div className="flex items-center gap-4"><img src={item.image} className="w-12 h-12 rounded-lg object-cover bg-gray-200 shadow-sm" onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/200x200?text=No+Image'; }} /><div><div className="font-bold text-gray-900">{item.name}</div><div className="text-xs text-gray-500 max-w-[250px] truncate">{item.description}</div></div></div></td><td className="p-5"><span className="capitalize px-3 py-1 bg-gray-100 text-gray-600 rounded-full text-sm font-medium">{item.category}</span></td><td className="p-5 font-bold text-gray-900">₹{item.price.toFixed(0)}</td><td className="p-5"><div className="flex gap-2">{item.recipe && item.recipe.length > 0 && <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-bold bg-blue-50 text-blue-700 border border-blue-100"><ChefHat size={12} /></span>}{item.modifierGroups && item.modifierGroups.length > 0 && <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded text-xs font-bold bg-orange-50 text-orange-700 border border-orange-100"><List size={12} /></span>}</div></td><td className="p-5 text-right"><div className="flex items-center justify-end gap-2"><button onClick={() => { setEditingItem({...item, id: undefined, name: `${item.name} (Copy)`}); setIsModalOpen(true); }} className="p-2 text-gray-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-all"><Copy size={18} /></button><button onClick={() => { setEditingItem({...item}); setIsModalOpen(true); }} className="p-2 text-gray-400 hover:text-blue-500 hover:bg-blue-50 rounded-lg transition-all"><Edit3 size={18} /></button><button onClick={() => removeMenuItem(item.id)} className="p-2 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-all"><Trash2 size={18} /></button></div></td></tr>)}
+                </tbody>
+            </table>
+        )}
       </div>
 
       {/* MOBILE CARD VIEW */}
       <div className="md:hidden grid grid-cols-1 gap-4 pb-20">
-          {menu.map(item => (
+          {filteredMenu.length === 0 && (
+              <div className="text-center py-12 text-gray-400">
+                  <p>No items found.</p>
+              </div>
+          )}
+          {filteredMenu.map(item => (
               <div key={item.id} className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col gap-4">
                   <div className="flex gap-4">
                       <img src={item.image} className="w-16 h-16 rounded-xl object-cover bg-gray-100" onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/200x200?text=No+Image'; }} />

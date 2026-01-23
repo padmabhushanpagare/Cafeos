@@ -1,5 +1,5 @@
 
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { generateDailySpecial, parseMenuImage } from '../services/geminiService.ts';
 import { supabase } from '../services/supabase.ts';
@@ -24,8 +24,14 @@ export const MenuManager: React.FC = () => {
   const [scannedItems, setScannedItems] = useState<Partial<MenuItem>[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   
-  // Outlet State
-  const [activeOutletId, setActiveOutletId] = useState<string>('main');
+  // Outlet State initialized from local storage
+  const [activeOutletId, setActiveOutletId] = useState<string>(() => {
+      return localStorage.getItem('verve_menu_outlet') || 'main';
+  });
+
+  useEffect(() => {
+      localStorage.setItem('verve_menu_outlet', activeOutletId);
+  }, [activeOutletId]);
 
   // Item Form State
   const [editingItem, setEditingItem] = useState<Partial<MenuItem> | undefined>(undefined);

@@ -182,7 +182,26 @@ export const MenuItemModal: React.FC<MenuItemModalProps> = ({ isOpen, onClose, i
                                         <div><label className="block text-sm font-bold text-gray-700 mb-1.5">Item Name</label><input className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500" value={item.name} onChange={e => setItem({...item, name: e.target.value})} /></div>
                                         <div><label className="block text-sm font-bold text-gray-700 mb-1.5">Selling Price (₹)</label><input type="number" className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500" value={item.price} onChange={e => setItem({...item, price: parseFloat(e.target.value)})} /></div>
                                     </div>
-                                    <div><label className="block text-sm font-bold text-gray-700 mb-1.5">Category</label><select className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500" value={item.category || 'coffee'} onChange={e => setItem({...item, category: e.target.value as any})}><option value="coffee">Coffee</option><option value="tea">Tea</option><option value="pastry">Pastry</option><option value="food">Food</option><option value="pizza">Pizza</option><option value="burger">Burger</option><option value="beverage">Beverage</option></select></div>
+                                    <div>
+                                        <label className="block text-sm font-bold text-gray-700 mb-1.5">Category</label>
+                                        <select 
+                                            className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500 capitalize" 
+                                            value={item.category || 'coffee'} 
+                                            onChange={e => setItem({...item, category: e.target.value as any})}
+                                        >
+                                            <option value="coffee">Coffee</option>
+                                            <option value="tea">Tea</option>
+                                            <option value="pastry">Pastry</option>
+                                            <option value="food">Food (General)</option>
+                                            <option value="pizza">Pizza</option>
+                                            <option value="burger">Burger</option>
+                                            <option value="beverage">Beverage</option>
+                                            <option value="meal-box">Meal Box (Thali)</option>
+                                            <option value="chinese">Chinese</option>
+                                            <option value="chaat">Chaat</option>
+                                            <option value="tobacco">Tobacco</option>
+                                        </select>
+                                    </div>
                                 </div>
                             </div>
                             <div>

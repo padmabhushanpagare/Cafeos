@@ -312,14 +312,16 @@ export const CafeProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (user) {
           let tenant = authService.getTenantDetails(user.tenantId);
           
-          // If using the default fallback name, try to fetch the real name from DB
-          if (tenant.name === 'My Workspace') {
-              try {
-                  const realTenant = await api.getTenant(user.tenantId);
-                  if (realTenant) tenant = realTenant;
-              } catch(e) {
-                  // Keep fallback if fetch fails
+          // ALWAYS fetch the real tenant from DB to ensure 'subOutlets' config is hydrated.
+          // authService.getTenantDetails returns a static object which might not have the latest config.
+          try {
+              const realTenant = await api.getTenant(user.tenantId);
+              if (realTenant) {
+                  // Merge DB data into tenant object
+                  tenant = realTenant;
               }
+          } catch(e) {
+              console.warn("[INIT] Failed to sync tenant config from DB, using fallback:", e);
           }
 
           setCurrentUser(user);

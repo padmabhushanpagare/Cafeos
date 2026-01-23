@@ -38,14 +38,28 @@ export const MenuItemModal: React.FC<MenuItemModalProps> = ({ isOpen, onClose, i
     const itemImageInputRef = useRef<HTMLInputElement>(null);
 
     useEffect(() => {
-        if (isOpen && initialItem) {
-            setItem({ 
-                ...initialItem, 
-                recipe: initialItem.recipe || [], 
-                modifierGroups: initialItem.modifierGroups || [] 
-            });
-        } else if (isOpen) {
-            setItem({ name: '', description: '', price: 0, category: 'coffee', image: 'https://picsum.photos/200/200', recipe: [], modifierGroups: [], inStock: true });
+        if (isOpen) {
+            if (initialItem && initialItem.id) {
+                // Editing existing item: Use provided data fully
+                setItem({ 
+                    ...initialItem, 
+                    recipe: initialItem.recipe || [], 
+                    modifierGroups: initialItem.modifierGroups || [] 
+                });
+            } else {
+                // Creating new item: Use defaults mixed with provided overrides (e.g. category)
+                setItem({ 
+                    name: '', 
+                    description: '', 
+                    price: 0, 
+                    category: 'coffee', 
+                    image: 'https://picsum.photos/200/200', 
+                    recipe: [], 
+                    modifierGroups: [], 
+                    inStock: true,
+                    ...initialItem // Overrides like category if passed
+                });
+            }
         }
         setActiveTab('details');
     }, [isOpen, initialItem]);
@@ -168,7 +182,7 @@ export const MenuItemModal: React.FC<MenuItemModalProps> = ({ isOpen, onClose, i
                                         <div><label className="block text-sm font-bold text-gray-700 mb-1.5">Item Name</label><input className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500" value={item.name} onChange={e => setItem({...item, name: e.target.value})} /></div>
                                         <div><label className="block text-sm font-bold text-gray-700 mb-1.5">Selling Price (₹)</label><input type="number" className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500" value={item.price} onChange={e => setItem({...item, price: parseFloat(e.target.value)})} /></div>
                                     </div>
-                                    <div><label className="block text-sm font-bold text-gray-700 mb-1.5">Category</label><select className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500" value={item.category} onChange={e => setItem({...item, category: e.target.value as any})}><option value="coffee">Coffee</option><option value="tea">Tea</option><option value="pastry">Pastry</option><option value="food">Food</option><option value="pizza">Pizza</option><option value="burger">Burger</option><option value="beverage">Beverage</option></select></div>
+                                    <div><label className="block text-sm font-bold text-gray-700 mb-1.5">Category</label><select className="w-full p-2.5 bg-gray-50 border border-gray-200 rounded-lg outline-none focus:ring-2 focus:ring-indigo-500" value={item.category || 'coffee'} onChange={e => setItem({...item, category: e.target.value as any})}><option value="coffee">Coffee</option><option value="tea">Tea</option><option value="pastry">Pastry</option><option value="food">Food</option><option value="pizza">Pizza</option><option value="burger">Burger</option><option value="beverage">Beverage</option></select></div>
                                 </div>
                             </div>
                             <div>

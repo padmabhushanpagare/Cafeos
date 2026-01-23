@@ -47,7 +47,7 @@ export const MenuManager: React.FC = () => {
           name: special.name, 
           description: special.description, 
           price: special.price, 
-          category: activeOutlet?.categories[0] as any || 'coffee', // Default to first category of active outlet if exists
+          category: (activeOutlet?.categories?.[0] || 'coffee') as any, // Default to first category of active outlet if exists
           image: `https://picsum.photos/200/200?random=${Math.random()}`, 
           recipe: [], 
           modifierGroups: [] 
@@ -185,8 +185,8 @@ export const MenuManager: React.FC = () => {
         <button onClick={handleGenerateSpecial} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-xl hover:shadow-lg hover:shadow-purple-500/20 transition-all font-medium text-xs md:text-sm whitespace-nowrap"><Wand2 size={16} /> AI Special</button>
         <button 
             onClick={() => { 
-                // Default to first category of active outlet if filtered
-                const defaultCat = activeOutlet ? activeOutlet.categories[0] : 'coffee';
+                // Fix: Safely derive default category to prevent 'undefined' error
+                const defaultCat = (activeOutlet && activeOutlet.categories.length > 0) ? activeOutlet.categories[0] : 'coffee';
                 setEditingItem({ category: defaultCat as any }); 
                 setIsModalOpen(true); 
             }} 

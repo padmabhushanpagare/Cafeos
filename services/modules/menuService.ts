@@ -42,6 +42,7 @@ export const getMenu = async (tenantId: TenantId): Promise<MenuItem[]> => {
 const mapDbMenuItem = (m: any, recipes: any[]): MenuItem => ({
     id: m.id,
     tenantId: m.tenant_id,
+    outletId: m.outlet_id, // Map database outlet_id to local property
     name: m.name,
     description: m.description,
     price: m.price,
@@ -69,6 +70,7 @@ export const addMenuItem = async (item: MenuItem): Promise<MenuItem> => {
     const dbItem = { 
         id: newId,
         tenant_id: item.tenantId, 
+        outlet_id: item.outletId || null, // Allow linking to specific outlet
         name: item.name, 
         description: item.description, 
         price: item.price, 
@@ -140,7 +142,8 @@ export const updateMenuItem = async (item: MenuItem): Promise<MenuItem> => {
         category: item.category, 
         image: item.image, 
         in_stock: item.inStock, 
-        modifier_groups: item.modifierGroups || [] 
+        modifier_groups: item.modifierGroups || [],
+        outlet_id: item.outletId || null
     };
     
     const { data, error } = await supabase.from('menu_items').update(dbItem).eq('id', item.id).select().single();

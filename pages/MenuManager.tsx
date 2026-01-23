@@ -50,8 +50,10 @@ export const MenuManager: React.FC = () => {
   }, [currentTenant, activeOutletId]);
 
   const filteredMenu = useMemo(() => {
-      if (!activeOutlet) return menu; // Main = All Items
-      return menu.filter(item => activeOutlet.categories.includes(item.category));
+      // Shared Menu Model: Show ALL items regardless of outlet selection
+      // We can optionally filter if we want "Outlet Specific" items in the future, 
+      // but for now, the menu is shared.
+      return menu; 
   }, [menu, activeOutlet]);
 
   const handleGenerateSpecial = async () => { 
@@ -61,7 +63,8 @@ export const MenuManager: React.FC = () => {
           name: special.name, 
           description: special.description, 
           price: special.price, 
-          category: (activeOutlet?.categories?.[0] || 'coffee') as any, // Default to first category of active outlet if exists
+          category: (activeOutlet?.categories?.[0] || 'coffee') as any, 
+          outletId: null, // Default to Global
           image: `https://picsum.photos/200/200?random=${Math.random()}`, 
           recipe: [], 
           modifierGroups: [] 
@@ -83,7 +86,12 @@ export const MenuManager: React.FC = () => {
               const items = await parseMenuImage(base64);
               if (!items || items.length === 0) throw new Error("AI could not identify any menu items.");
 
-              setScannedItems(items.map(i => ({ ...i, inStock: true, image: 'https://placehold.co/200x200?text=Menu+Scan' })));
+              setScannedItems(items.map(i => ({ 
+                  ...i, 
+                  inStock: true, 
+                  image: 'https://placehold.co/200x200?text=Menu+Scan',
+                  outletId: null // Default to Global
+              })));
               showToast(`Successfully recognized ${items.length} items!`, 'success');
           } catch (error: any) {
               showToast(error.message || "Unknown scanning error", 'error');
@@ -102,6 +110,7 @@ export const MenuManager: React.FC = () => {
           const dbItems = scannedItems.map(item => ({
               id: crypto.randomUUID(),
               tenant_id: currentTenant.id,
+              outlet_id: null, // Default to Global
               name: item.name || 'Unknown Item',
               description: item.description || '',
               price: Number(item.price) || 0,
@@ -133,7 +142,10 @@ export const MenuManager: React.FC = () => {
           image: item.image, 
           recipe: item.recipe, 
           modifierGroups: item.modifierGroups,
-          tenantId: currentTenant.id
+          tenantId: currentTenant.id,
+          // SHARED MENU: Always default to NULL (Global) for creating items
+          // unless specific override logic is added later.
+          outletId: item.outletId || null
       }; 
       
       try {
@@ -150,58 +162,12 @@ export const MenuManager: React.FC = () => {
 
   const actions = (
       <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-        {/* OUTLET SWITCHER */}
-        {currentTenant?.subOutlets && currentTenant.subOutlets.length > 0 && (
-            <div className="flex items-center p-1 bg-white border border-gray-200 rounded-xl shadow-sm shrink-0 overflow-hidden mr-2">
-                <button 
-                    onClick={() => setActiveOutletId('main')} 
-                    className={`
-                        relative px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-300 ease-out whitespace-nowrap flex items-center gap-2
-                        ${activeOutletId === 'main' 
-                            ? 'bg-gray-900 text-white shadow-md ring-1 ring-black/5 translate-y-0' 
-                            : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
-                        }
-                    `}
-                >
-                    <Store size={14} className={activeOutletId === 'main' ? 'text-indigo-300' : 'opacity-50'} /> 
-                    <span>{currentTenant?.name || 'Main'}</span>
-                </button>
-
-                <div className="w-px h-4 bg-gray-200 mx-1"></div>
-
-                <div className="flex items-center gap-1">
-                    {currentTenant.subOutlets.map(outlet => {
-                        const outletTheme = THEME_STYLES[outlet.themeColor as keyof typeof THEME_STYLES] || THEME_STYLES.orange;
-                        const isActive = activeOutletId === outlet.id;
-                        
-                        return (
-                            <button 
-                                key={outlet.id} 
-                                onClick={() => setActiveOutletId(outlet.id)} 
-                                className={`
-                                    relative px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-300 ease-out whitespace-nowrap flex items-center gap-2
-                                    ${isActive 
-                                        ? `${outletTheme.bg} text-white shadow-md ring-1 ring-white/20` 
-                                        : 'text-gray-500 hover:bg-gray-50 hover:text-gray-900'
-                                    }
-                                `}
-                            >
-                                {isActive && <div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />}
-                                <span>{outlet.name}</span>
-                            </button>
-                        );
-                    })}
-                </div>
-            </div>
-        )}
-
         <button onClick={() => setIsScanModalOpen(true)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl hover:bg-gray-50 transition-all shadow-sm font-medium text-xs md:text-sm whitespace-nowrap"><ScanLine size={16} /> <span className="hidden sm:inline">Scan Menu</span></button>
         <button onClick={handleGenerateSpecial} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-xl hover:shadow-lg hover:shadow-purple-500/20 transition-all font-medium text-xs md:text-sm whitespace-nowrap"><Wand2 size={16} /> AI Special</button>
         <button 
             onClick={() => { 
-                // Fix: Safely derive default category to prevent 'undefined' error
                 const defaultCat = (activeOutlet && activeOutlet.categories.length > 0) ? activeOutlet.categories[0] : 'coffee';
-                setEditingItem({ category: defaultCat as any }); 
+                setEditingItem({ category: defaultCat as any, outletId: null }); // Create as Global
                 setIsModalOpen(true); 
             }} 
             className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-gray-900 text-white rounded-xl hover:bg-black transition-all shadow-lg font-medium text-xs md:text-sm whitespace-nowrap"
@@ -269,8 +235,8 @@ export const MenuManager: React.FC = () => {
         {filteredMenu.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-64 text-gray-400">
                 <UtensilsCrossed size={48} className="opacity-20 mb-2" />
-                <p className="font-medium">No items found for this outlet.</p>
-                {activeOutletId !== 'main' && <p className="text-xs mt-1">Switch to Main Kitchen to see all items.</p>}
+                <p className="font-medium">No items in the menu.</p>
+                <p className="text-xs mt-1">Add items to get started.</p>
             </div>
         ) : (
             <table className="w-full text-left">

@@ -253,19 +253,32 @@ export const usePOS = () => {
     } finally { setIsSubmitting(false); }
   };
 
-  // Generic Category Filtering
-  const categoriesToShow = activeOutlet ? activeOutlet.categories : null;
+  // FILTER MENU BY OUTLET ID (SHARED MENU LOGIC)
+  const filteredMenu = useMemo(() => {
+      // If "Main" is selected, show EVERYTHING (standard practice for owner)
+      if (activeOutletId === 'main') return menu;
 
-  const filteredMenu = useMemo(() => menu.filter(item => {
-      if (categoriesToShow && !categoriesToShow.includes(item.category)) return false;
-      if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
-      return item.name.toLowerCase().includes(searchTerm.toLowerCase());
-  }), [menu, categoriesToShow, selectedCategory, searchTerm]);
+      // For specific outlets, show:
+      // 1. Items assigned SPECIFICALLY to this outlet
+      // 2. GLOBAL items (outletId is null/undefined)
+      return menu.filter(item => 
+          item.outletId === activeOutletId || 
+          !item.outletId
+      );
+  }, [menu, activeOutletId]);
 
-  const availableCategories = Array.from(new Set(menu.filter(i => categoriesToShow ? categoriesToShow.includes(i.category) : true).map(i => i.category)));
+  const finalMenu = useMemo(() => {
+      return filteredMenu.filter(item => {
+          if (selectedCategory !== 'all' && item.category !== selectedCategory) return false;
+          return item.name.toLowerCase().includes(searchTerm.toLowerCase());
+      });
+  }, [filteredMenu, selectedCategory, searchTerm]);
+
+  // Derive categories from the filtered menu to avoid showing empty categories
+  const availableCategories = Array.from(new Set(filteredMenu.map(i => i.category)));
 
   return {
-    cart, menu: filteredMenu, categories: availableCategories,
+    cart, menu: finalMenu, categories: availableCategories,
     customers, currentTenant, hasSubOutlets, activeOutletId, activeOutlet, lastPlacedOrder, upsellRecommendations, loadingUpsell, currentTotal,
     selectedCategory, searchTerm, customizingItem, showSuccessModal, showPaymentModal, showTableModal, editingCartIndex,
     activeVoiceField, selectedCustomer, guestName, paymentMethod, customQuantity, itemNote, selectedModifiers,

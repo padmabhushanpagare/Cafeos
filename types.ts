@@ -60,6 +60,7 @@ export interface ModifierGroup {
 export interface MenuItem {
   id: string;
   tenantId: TenantId;
+  outletId?: string; // NEW: Link to specific outlet (null if global)
   name: string;
   description: string;
   price: number;

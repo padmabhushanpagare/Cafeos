@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { MenuItem, InventoryItem, ModifierGroup, ModifierOption } from '../../types.ts';
 import { generateMenuDescription } from '../../services/geminiService.ts';
 import { supabase } from '../../services/supabase.ts';
-import { X, ChefHat, List, Sparkles, Plus, Trash2, Link, AlertCircle, Save, Loader2, Image as ImageIcon, Search } from 'lucide-react';
+import { X, ChefHat, List, Sparkles, Plus, Trash2, Link, AlertCircle, Save, Loader2, Image as ImageIcon, Search, Globe, Lock } from 'lucide-react';
 
 interface MenuItemModalProps {
     isOpen: boolean;
@@ -153,6 +153,18 @@ export const MenuItemModal: React.FC<MenuItemModalProps> = ({ isOpen, onClose, i
 
     const filteredInventory = inventory.filter(i => i.name.toLowerCase().includes(recipeSearch.toLowerCase()));
 
+    const isGlobal = !item.outletId; // Null means global
+
+    const toggleGlobal = () => {
+        if (isGlobal) {
+            // Making it strict: If currently global (null), switch to whatever the initial context was, or default to 'main'
+            setItem(prev => ({ ...prev, outletId: 'main' }));
+        } else {
+            // Making it global: Set to null
+            setItem(prev => ({ ...prev, outletId: null }));
+        }
+    };
+
     if (!isOpen) return null;
 
     return (
@@ -172,6 +184,25 @@ export const MenuItemModal: React.FC<MenuItemModalProps> = ({ isOpen, onClose, i
                 <div className="flex-1 overflow-y-auto p-6 md:p-8">
                     {activeTab === 'details' && (
                         <div className="space-y-6">
+                            {/* VISIBILITY TOGGLE */}
+                            <div className="bg-blue-50 p-4 rounded-xl border border-blue-100 flex items-center justify-between">
+                                <div className="flex items-center gap-3">
+                                    <div className={`p-2 rounded-lg ${isGlobal ? 'bg-blue-100 text-blue-600' : 'bg-gray-200 text-gray-500'}`}>
+                                        {isGlobal ? <Globe size={20} /> : <Lock size={20} />}
+                                    </div>
+                                    <div>
+                                        <p className="text-sm font-bold text-blue-900">{isGlobal ? 'Global Item' : 'Outlet Specific'}</p>
+                                        <p className="text-xs text-blue-700">{isGlobal ? 'Visible in all outlets' : 'Visible only in current outlet'}</p>
+                                    </div>
+                                </div>
+                                <button 
+                                    onClick={toggleGlobal}
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors ${isGlobal ? 'bg-white border-blue-200 text-blue-700 hover:bg-blue-50' : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'}`}
+                                >
+                                    {isGlobal ? 'Make Specific' : 'Make Global'}
+                                </button>
+                            </div>
+
                             <div className="flex flex-col md:flex-row gap-6">
                                 <div className="w-full md:w-32 h-32 bg-gray-100 rounded-xl flex-shrink-0 flex items-center justify-center border-2 border-dashed border-gray-300 relative overflow-hidden group cursor-pointer hover:border-purple-400 hover:bg-purple-50 transition-all" onClick={() => itemImageInputRef.current?.click()}>
                                     {item.image ? <img src={item.image} className="w-full h-full object-cover" /> : <ImageIcon className="text-gray-400" />}

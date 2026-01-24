@@ -253,18 +253,17 @@ export const usePOS = () => {
     } finally { setIsSubmitting(false); }
   };
 
-  // FILTER MENU BY OUTLET ID (SHARED MENU LOGIC)
+  // FILTER MENU BY OUTLET ID (STRICT MODE)
   const filteredMenu = useMemo(() => {
-      // If "Main" is selected, show EVERYTHING (standard practice for owner)
-      if (activeOutletId === 'main') return menu;
-
-      // For specific outlets, show:
-      // 1. Items assigned SPECIFICALLY to this outlet
-      // 2. GLOBAL items (outletId is null/undefined)
-      return menu.filter(item => 
-          item.outletId === activeOutletId || 
-          !item.outletId
-      );
+      // Logic:
+      // 1. activeOutletId is 'main' -> Show items where outletId is 'main' OR outletId is null (Global)
+      // 2. activeOutletId is 'uuid' -> Show items where outletId is 'uuid' OR outletId is null (Global)
+      
+      if (activeOutletId === 'main') {
+          return menu.filter(item => item.outletId === 'main' || !item.outletId);
+      } else {
+          return menu.filter(item => item.outletId === activeOutletId || !item.outletId);
+      }
   }, [menu, activeOutletId]);
 
   const finalMenu = useMemo(() => {

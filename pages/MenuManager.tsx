@@ -4,7 +4,7 @@ import { useCafe } from '../context/CafeContext.tsx';
 import { generateDailySpecial, parseMenuImage } from '../services/geminiService.ts';
 import { supabase } from '../services/supabase.ts';
 import { PageLayout } from '../components/PageLayout.tsx';
-import { Sparkles, Plus, Trash2, Wand2, X, Image as ImageIcon, Search, ChefHat, ArrowRight, Edit3, CheckCircle2, ScanLine, Loader2, Upload, Calculator, Copy, Layers, List, Link, MoreVertical, TrendingUp, AlertCircle, Save, Store, UtensilsCrossed, Tag } from 'lucide-react';
+import { Sparkles, Plus, Trash2, Wand2, X, Image as ImageIcon, Search, ChefHat, ArrowRight, Edit3, CheckCircle2, ScanLine, Loader2, Upload, Calculator, Copy, Layers, List, Link, MoreVertical, TrendingUp, AlertCircle, Save, Store, UtensilsCrossed, Tag, Globe } from 'lucide-react';
 import { MenuItem, ModifierGroup, ModifierOption } from '../types.ts';
 import { MenuItemModal } from '../components/menu/MenuItemModal.tsx';
 
@@ -50,11 +50,13 @@ export const MenuManager: React.FC = () => {
   }, [currentTenant, activeOutletId]);
 
   const filteredMenu = useMemo(() => {
-      // Main View: Show EVERYTHING (Global + All Outlets)
-      if (activeOutletId === 'main') return menu;
+      // Main Tab: Show items explicitly for 'main' OR Global items (null)
+      if (activeOutletId === 'main') {
+          return menu.filter(item => item.outletId === 'main' || !item.outletId);
+      }
       
-      // Outlet View: Show ONLY items explicitly assigned to this outlet
-      // This allows focused management of that outlet's unique items
+      // Outlet Tab: Show ONLY items explicitly assigned to this outlet
+      // We do NOT show global items here to keep the list clean for editing
       return menu.filter(item => item.outletId === activeOutletId);
   }, [menu, activeOutletId]);
 
@@ -66,7 +68,7 @@ export const MenuManager: React.FC = () => {
           description: special.description, 
           price: special.price, 
           category: (activeOutlet?.categories?.[0] || 'coffee') as any, 
-          outletId: activeOutletId === 'main' ? null : activeOutletId, // Context-aware assignment
+          outletId: activeOutletId, // Auto-assign to current context ('main' or uuid)
           image: `https://picsum.photos/200/200?random=${Math.random()}`, 
           recipe: [], 
           modifierGroups: [] 
@@ -92,7 +94,7 @@ export const MenuManager: React.FC = () => {
                   ...i, 
                   inStock: true, 
                   image: 'https://placehold.co/200x200?text=Menu+Scan',
-                  outletId: activeOutletId === 'main' ? null : activeOutletId // Auto-assign to current context
+                  outletId: activeOutletId // Auto-assign to current context
               })));
               showToast(`Successfully recognized ${items.length} items!`, 'success');
           } catch (error: any) {
@@ -112,7 +114,7 @@ export const MenuManager: React.FC = () => {
           const dbItems = scannedItems.map(item => ({
               id: crypto.randomUUID(),
               tenant_id: currentTenant.id,
-              outlet_id: item.outletId || null,
+              outlet_id: item.outletId || 'main', // Default to 'main' if undefined, never null for scanned unless explicit
               name: item.name || 'Unknown Item',
               description: item.description || '',
               price: Number(item.price) || 0,
@@ -145,9 +147,10 @@ export const MenuManager: React.FC = () => {
           recipe: item.recipe, 
           modifierGroups: item.modifierGroups,
           tenantId: currentTenant.id,
-          // IMPORTANT: Respect the outletId if it was set (e.g. from state), otherwise fallback to null (Global)
-          // If editing an existing item, preserve its outletId.
-          outletId: item.outletId || null
+          // Explicit outlet ID handling. 
+          // If user set to Global (null) in modal, respect it.
+          // Otherwise use the value from state (which might be 'main' or uuid)
+          outletId: item.outletId 
       }; 
       
       try {
@@ -214,10 +217,8 @@ export const MenuManager: React.FC = () => {
         <button 
             onClick={() => { 
                 const defaultCat = (activeOutlet && activeOutlet.categories.length > 0) ? activeOutlet.categories[0] : 'coffee';
-                // Context-Aware Creation: If on Outlet Tab, assign to Outlet. If on Main, assign to Global (null).
-                const targetOutletId = activeOutletId === 'main' ? null : activeOutletId;
-                
-                setEditingItem({ category: defaultCat as any, outletId: targetOutletId }); 
+                // Assign to current outlet context ('main' or uuid). User can toggle Global in modal.
+                setEditingItem({ category: defaultCat as any, outletId: activeOutletId }); 
                 setIsModalOpen(true); 
             }} 
             className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-gray-900 text-white rounded-xl hover:bg-black transition-all shadow-lg font-medium text-xs md:text-sm whitespace-nowrap"
@@ -229,7 +230,7 @@ export const MenuManager: React.FC = () => {
 
   // Helper to find outlet details for a given item (for Main view badges)
   const getItemOutlet = (itemOutletId?: string) => {
-      if (!itemOutletId) return null;
+      if (!itemOutletId || itemOutletId === 'main') return null;
       return currentTenant?.subOutlets?.find(o => o.id === itemOutletId);
   };
 
@@ -301,6 +302,7 @@ export const MenuManager: React.FC = () => {
                 {filteredMenu.map(item => {
                     const itemOutlet = getItemOutlet(item.outletId);
                     const outletTheme = itemOutlet ? THEME_STYLES[itemOutlet.themeColor as keyof typeof THEME_STYLES] : null;
+                    const isGlobal = !item.outletId;
                     
                     return (
                     <tr key={item.id} className="hover:bg-gray-50 group transition-colors">
@@ -316,9 +318,9 @@ export const MenuManager: React.FC = () => {
                                                 {itemOutlet.name}
                                             </span>
                                         )}
-                                        {activeOutletId === 'main' && !itemOutlet && (
-                                            <span className="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase bg-gray-100 text-gray-500 border border-gray-200">
-                                                Global
+                                        {activeOutletId === 'main' && isGlobal && (
+                                            <span className="text-[9px] px-1.5 py-0.5 rounded font-bold uppercase bg-blue-50 text-blue-600 border border-blue-100 flex items-center gap-1">
+                                                <Globe size={8} /> Global
                                             </span>
                                         )}
                                     </div>

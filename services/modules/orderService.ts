@@ -1,3 +1,4 @@
+
 import { Order, OrderItem, MenuItem, PaymentMethod, OrderType, OrderSource, TenantId } from '../../types.ts';
 import { supabase } from '../supabase.ts';
 import { restoreInventory, deductInventoryForItems } from './inventoryService.ts'; 
@@ -199,6 +200,20 @@ export const createOrder = async (
             throw new Error('Order placed, but no ID was returned from the database.'); 
         }
 
+        // --- UPDATE ORDER WITH EXTRA FIELDS ---
+        // Since place_order_v2 RPC might not accept discount/tendered params yet, we do a quick update
+        // This is safe because the order is created.
+        if (discount || tendered !== undefined || change !== undefined) {
+             await supabase.from('orders').update({
+                 discount: discount,
+                 tendered_amount: tendered,
+                 change: change,
+                 customer_id: customerId,
+                 points_earned: pointsEarned,
+                 points_redeemed: pointsRedeemed
+             }).eq('id', rawId);
+        }
+
         // --- CRITICAL: INVENTORY DEDUCTION ---
         // Awaiting this ensures we catch errors and log them.
         try {
@@ -210,12 +225,6 @@ export const createOrder = async (
 
         // --- POST-PROCESSING: CUSTOMER CRM UPDATE ---
         if (customerId) {
-            await supabase.from('orders').update({
-                customer_id: customerId,
-                points_earned: pointsEarned,
-                points_redeemed: pointsRedeemed
-            }).eq('id', rawId);
-
             const { data: cust } = await supabase.from('customers').select('total_visits, total_spent, loyalty_points').eq('id', customerId).single();
             
             if (cust) {

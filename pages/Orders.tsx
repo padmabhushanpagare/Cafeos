@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useCafe } from '../context/CafeContext';
 import { PageLayout } from '../components/PageLayout';
-import { Search, Circle, CheckCircle2, Check, Printer, Filter, LayoutGrid, Bike, ShoppingBag, XCircle, Trash2, RotateCcw, AlertOctagon, Loader2, ArrowUpRight, FileText, Coffee, UtensilsCrossed, ArrowDown, User, Globe, Zap } from 'lucide-react';
+import { Search, Circle, CheckCircle2, Check, Printer, Filter, LayoutGrid, Bike, ShoppingBag, XCircle, Trash2, RotateCcw, AlertOctagon, Loader2, ArrowUpRight, FileText, Coffee, UtensilsCrossed, ArrowDown, User, Globe, ChevronDown, ChevronUp } from 'lucide-react';
 import { Order, OrderSource } from '../types';
 import { PinPad } from '../components/PinPad';
 import { api } from '../services/api';
@@ -18,6 +18,7 @@ export const Orders: React.FC = () => {
   const [isSearching, setIsSearching] = useState(false);
   const [showPin, setShowPin] = useState(false);
   const [secureAction, setSecureAction] = useState<{ type: 'refund' | 'cancel' | 'delete', id: string } | null>(null);
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   
   // Custom Toast state
   const [toast, setToast] = useState<{msg: string, type: 'success' | 'error'} | null>(null);
@@ -164,6 +165,11 @@ export const Orders: React.FC = () => {
       }
   }
 
+  const toggleExpand = (e: React.MouseEvent, id: string) => {
+      e.stopPropagation();
+      setExpandedOrderId(expandedOrderId === id ? null : id);
+  }
+
   const actions = (
       <div className="flex bg-gray-200 p-1 rounded-xl">
         <button onClick={() => setActiveTab('active')} className={`px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'active' ? 'bg-white shadow text-gray-900' : 'text-gray-500 hover:text-gray-700'}`}>Live Orders ({activeCount})</button>
@@ -211,9 +217,11 @@ export const Orders: React.FC = () => {
                   headerClass = 'bg-green-50';
               }
 
+              const isExpanded = expandedOrderId === order.id;
+
               return (
-              <div key={order.id} className={`rounded-2xl border ${borderClass} shadow-sm hover:shadow-md transition-shadow flex flex-col overflow-hidden h-full relative ${bgClass}`}>
-                  <div className={`p-5 border-b border-gray-100 flex justify-between items-start ${headerClass}`}>
+              <div key={order.id} className={`rounded-2xl border ${borderClass} shadow-sm hover:shadow-md transition-all flex flex-col overflow-hidden h-full relative ${bgClass}`}>
+                  <div className={`p-5 border-b border-gray-100 flex justify-between items-start cursor-pointer ${headerClass}`} onClick={(e) => toggleExpand(e, order.id)}>
                       <div>
                           <div className="flex items-center gap-2 mb-1.5">
                               <span className="font-mono font-black text-gray-900 text-lg">#{order.id.slice(0, 4).toUpperCase()}</span>
@@ -227,34 +235,45 @@ export const Orders: React.FC = () => {
                       <div className="text-right">
                           <div className={`font-black text-2xl ${accentText}`}>₹{Math.round(order.total)}</div>
                           <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wide bg-white px-2 py-0.5 rounded border border-gray-200 inline-block">{order.paymentMethod}</div>
+                          {isExpanded ? <ChevronUp size={16} className="ml-auto mt-1 text-gray-400" /> : <ChevronDown size={16} className="ml-auto mt-1 text-gray-400" />}
                       </div>
                   </div>
 
-                  <div className="p-5 flex-1 overflow-y-auto max-h-60 bg-white">
-                      {order.customerName && order.customerName !== 'Guest' && (
-                          <div className="mb-3 pb-3 border-b border-dashed border-gray-100 flex items-center gap-2 text-sm font-bold text-gray-700">
-                              <User size={14} className="text-gray-400" /> {order.customerName}
-                          </div>
-                      )}
-                      <ul className="space-y-3">
-                          {order.items.map((item, idx) => (
-                              <li key={idx} className="flex gap-3 text-sm">
-                                  <div className="font-bold text-gray-900 w-5 pt-0.5">{item.quantity}x</div>
-                                  <div className="flex-1">
-                                      <span className="text-gray-800 font-medium">{item.name}</span>
-                                      {item.modifiers && item.modifiers.length > 0 && (
-                                          <div className="text-xs text-gray-500 mt-0.5 flex flex-wrap gap-1">
-                                              {item.modifiers.map((m, i) => <span key={i} className="bg-gray-100 px-1.5 rounded">{m.name}</span>)}
-                                          </div>
-                                      )}
-                                      {item.notes && <div className="text-[10px] text-red-600 mt-1 font-medium italic">"{item.notes}"</div>}
-                                  </div>
-                              </li>
-                          ))}
-                      </ul>
+                  {/* Expandable Content Area */}
+                  <div className={`transition-all duration-300 ease-in-out ${isExpanded ? 'max-h-[500px] opacity-100' : 'max-h-0 opacity-0'}`}>
+                      <div className="p-5 bg-white border-b border-gray-100">
+                          {order.customerName && order.customerName !== 'Guest' && (
+                              <div className="mb-3 pb-3 border-b border-dashed border-gray-100 flex items-center gap-2 text-sm font-bold text-gray-700">
+                                  <User size={14} className="text-gray-400" /> {order.customerName}
+                              </div>
+                          )}
+                          <ul className="space-y-3">
+                              {order.items.map((item, idx) => (
+                                  <li key={idx} className="flex gap-3 text-sm">
+                                      <div className="font-bold text-gray-900 w-5 pt-0.5">{item.quantity}x</div>
+                                      <div className="flex-1">
+                                          <span className="text-gray-800 font-medium">{item.name}</span>
+                                          {item.modifiers && item.modifiers.length > 0 && (
+                                              <div className="text-xs text-gray-500 mt-0.5 flex flex-wrap gap-1">
+                                                  {item.modifiers.map((m, i) => <span key={i} className="bg-gray-100 px-1.5 rounded">{m.name}</span>)}
+                                              </div>
+                                          )}
+                                          {item.notes && <div className="text-[10px] text-red-600 mt-1 font-medium italic">"{item.notes}"</div>}
+                                      </div>
+                                      <span className="font-bold text-gray-600">₹{Math.round((item.price + (item.modifiers?.reduce((s,m)=>s+m.price, 0) || 0)) * item.quantity)}</span>
+                                  </li>
+                              ))}
+                          </ul>
+                          {order.discount && (
+                              <div className="mt-4 pt-3 border-t border-dashed border-gray-200 flex justify-between text-sm text-green-600 font-bold">
+                                  <span>Discount ({order.discount.reason || 'Applied'})</span>
+                                  <span>-₹{order.discount.type === 'percent' ? Math.round(order.total / (1 - order.discount.value/100) * (order.discount.value/100)) : order.discount.value}</span>
+                              </div>
+                          )}
+                      </div>
                   </div>
 
-                  <div className="p-4 bg-gray-50 border-t border-gray-100 flex flex-col gap-3">
+                  <div className="p-4 bg-gray-50 border-t border-gray-100 flex flex-col gap-3 mt-auto">
                       <div className="flex items-center justify-between">{getStatusBadge(order.status)}</div>
                       <div className="grid grid-cols-4 gap-2">
                           <button onClick={(e) => handlePrint(e, order, 'bill')} className="p-2 bg-white border border-gray-200 text-gray-700 hover:text-blue-600 hover:border-blue-200 rounded-lg transition-all flex items-center justify-center shadow-sm" title="Reprint Bill"><FileText size={16} /></button>

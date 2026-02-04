@@ -108,7 +108,7 @@ export interface Order {
   orderType: OrderType;
   orderSource?: OrderSource;
   tableId?: string;
-  discount?: { type: 'percent' | 'fixed', value: number };
+  discount?: { type: 'percent' | 'fixed', value: number, reason?: string };
   pointsEarned?: number;
   pointsRedeemed?: number;
 }

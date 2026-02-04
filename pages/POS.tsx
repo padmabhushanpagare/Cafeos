@@ -9,6 +9,7 @@ import { ShiftManager } from '../components/ShiftManager.tsx';
 import { useCafe } from '../context/CafeContext.tsx';
 import { VoiceInput } from '../components/common/VoiceInput.tsx';
 import { PinPad } from '../components/PinPad.tsx';
+import { CompletedOrdersLog } from '../components/CompletedOrdersLog.tsx';
 
 const LEGACY_MODIFIERS: Record<string, Modifier[]> = {
     'coffee': [{ name: 'Oat Milk', price: 50, category: 'milk' }, { name: 'Less Sugar', price: 0, category: 'option' }],
@@ -46,7 +47,7 @@ export const POS: React.FC = () => {
     orderType, orderSource, selectedCustomer, guestName, isSubmitting, taxEnabled,
     setSelectedCategory, setSearchTerm, setActiveOutletId, setCustomizingItem, setShowSuccessModal, setShowPaymentModal, setShowTableModal, setEditingCartIndex, setPaymentMethod, setCustomizingQuantity, setItemNote, setSelectedModifiers, setActiveVoiceField, setTenderedAmount, setChangeDue, setSelectedTable, setDiscount, setOrderType, setOrderSource, setSelectedCustomer, setGuestName, setTaxEnabled,
     confirmAddToCart, finalizeCheckout, checkStockStatus, calculateItemTotal, getAvailableStock,
-    removeFromCart, initiateCheckout,
+    removeFromCart, initiateCheckout, updateQuantity,
     customers, initiateAddToCart, addToCartDirect
   } = pos;
 
@@ -391,7 +392,11 @@ export const POS: React.FC = () => {
                             <span className="font-bold text-gray-900">₹{calculateItemTotal(item)}</span>
                         </div>
                         <div className="flex items-center justify-between mt-2">
-                            <div className="flex items-center gap-3 bg-gray-50 rounded-lg p-1"><span className="text-sm font-bold w-6 text-center">{item.quantity}</span></div>
+                            <div className="flex items-center gap-3 bg-gray-50 rounded-lg p-1">
+                                <button onClick={() => updateQuantity(idx, item.quantity - 1)} className="w-6 h-6 flex items-center justify-center text-gray-500 hover:text-red-500 transition-colors"><Minus size={12} /></button>
+                                <span className="text-sm font-bold w-6 text-center">{item.quantity}</span>
+                                <button onClick={() => updateQuantity(idx, item.quantity + 1)} className="w-6 h-6 flex items-center justify-center text-gray-500 hover:text-green-600 transition-colors"><Plus size={12} /></button>
+                            </div>
                             <div className="flex gap-2">
                                 <button onClick={() => handleEditCartItem(idx)} className="p-1.5 text-gray-400 hover:text-blue-600"><Edit3 size={14} /></button>
                                 <button onClick={() => removeFromCart(idx)} className="p-1.5 text-gray-400 hover:text-red-500"><X size={14} /></button>
@@ -427,10 +432,10 @@ export const POS: React.FC = () => {
       </div>
 
       {/* Main Grid */}
-      <div className="flex-1 mr-0 md:mr-96 p-6 h-full overflow-y-auto pb-32">
+      <div className="flex-1 mr-0 md:mr-96 flex flex-col h-full">
           {/* Header */}
-          <div className="sticky top-0 z-30 pt-2 glass space-y-4 mb-6 -mx-6 px-6 pb-4">
-              <div className="flex flex-col md:flex-row gap-4 items-center pt-2">
+          <div className="pt-6 px-6 pb-2 bg-gray-50/50 backdrop-blur-sm z-30 space-y-4">
+              <div className="flex flex-col md:flex-row gap-4 items-center">
                   <div className="relative flex-1 group w-full">
                       <Search className={`absolute left-4 top-3.5 transition-colors ${isListening ? 'text-red-500' : 'text-gray-400'}`} size={20} />
                       <input 
@@ -513,18 +518,29 @@ export const POS: React.FC = () => {
                   {categories.map(cat => (<button key={cat} onClick={() => setSelectedCategory(cat)} className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all border capitalize flex items-center gap-2 ${selectedCategory === cat ? `${theme.bg} text-white shadow-md` : 'bg-white text-gray-600 hover:bg-gray-50'}`}>{CATEGORY_ICONS[cat as string] || null} {cat}</button>))}
               </div>
           </div>
-          <div key={activeOutletId} className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 animate-fade-in">
-              {menu.map(item => {
-                  const { inStock, reason } = checkStockStatus(item, 1);
-                  return (
-                  <div key={item.id} onClick={() => inStock ? initiateAddToCart(item) : showToast(reason, 'error')} className={`bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden group transition-all duration-300 ${inStock ? 'cursor-pointer hover:shadow-xl hover:scale-[1.02]' : 'cursor-not-allowed opacity-75 grayscale-[0.2]'}`}>
-                      <div className="relative h-40 overflow-hidden bg-gray-100">
-                          <img src={item.image} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/400'; }} />
-                          {!inStock && <div className="absolute inset-0 bg-white/60 backdrop-blur-[2px] flex items-center justify-center z-10"><span className="bg-red-500 text-white px-3 py-1 rounded-full text-xs font-bold shadow-lg uppercase">SOLD OUT</span></div>}
-                      </div>
-                      <div className="p-4"><div className="flex justify-between items-start mb-2"><h3 className="font-bold text-gray-900 leading-tight group-hover:text-indigo-600 transition-colors line-clamp-2">{item.name}</h3><span className="font-black text-gray-900 whitespace-nowrap ml-2">₹{item.price}</span></div></div>
+          
+          <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
+              {/* Product Grid */}
+              <div className="flex-1 overflow-y-auto p-6 pt-2 pb-32 md:pb-6">
+                  <div key={activeOutletId} className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 animate-fade-in">
+                      {menu.map(item => {
+                          const { inStock, reason } = checkStockStatus(item, 1);
+                          return (
+                          <div key={item.id} onClick={() => inStock ? initiateAddToCart(item) : showToast(reason, 'error')} className={`bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden group transition-all duration-300 ${inStock ? 'cursor-pointer hover:shadow-xl hover:scale-[1.02]' : 'cursor-not-allowed opacity-75 grayscale-[0.2]'}`}>
+                              <div className="relative h-32 overflow-hidden bg-gray-100">
+                                  <img src={item.image} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/400'; }} />
+                                  {!inStock && <div className="absolute inset-0 bg-white/60 backdrop-blur-[2px] flex items-center justify-center z-10"><span className="bg-red-500 text-white px-3 py-1 rounded-full text-xs font-bold shadow-lg uppercase">SOLD OUT</span></div>}
+                              </div>
+                              <div className="p-4"><div className="flex justify-between items-start mb-2"><h3 className="font-bold text-gray-900 leading-tight group-hover:text-indigo-600 transition-colors line-clamp-2 text-sm">{item.name}</h3><span className="font-black text-gray-900 whitespace-nowrap ml-2">₹{item.price}</span></div></div>
+                          </div>
+                      )})}
                   </div>
-              )})}
+              </div>
+
+              {/* Today's Log Sidebar (Desktop Only) */}
+              <div className="hidden lg:block w-72 p-6 pt-2 border-l border-gray-200 bg-gray-50/50">
+                  <CompletedOrdersLog />
+              </div>
           </div>
       </div>
 
@@ -630,13 +646,12 @@ export const POS: React.FC = () => {
         </div>
       )}
 
-      {/* PAYMENT MODAL (SAME AS BEFORE) */}
+      {/* PAYMENT MODAL */}
       {showPaymentModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95">
-                {/* ... */}
                 <div className="p-6 border-b border-gray-100 flex justify-between items-center bg-gray-50">
-                    <h3 className="text-xl font-bold text-gray-900">Payment</h3>
+                    <h3 className="text-xl font-bold text-gray-900">Finalize Payment</h3>
                     <button onClick={() => setShowPaymentModal(false)} className="p-2 hover:bg-gray-200 rounded-full"><X size={20} /></button>
                 </div>
                 <div className="p-8">
@@ -661,14 +676,14 @@ export const POS: React.FC = () => {
                     </div>
 
                     {paymentMethod === 'cash' && (
-                        <div className="space-y-4 mb-6">
+                        <div className="space-y-4 mb-6 animate-slide-up">
                             <div className="relative">
                                 <span className="absolute left-4 top-3.5 text-gray-400 font-bold">₹</span>
                                 <input 
                                     type="number" 
                                     autoFocus
                                     className="w-full pl-10 pr-4 py-3 bg-gray-50 border-2 border-gray-200 rounded-xl focus:border-indigo-500 outline-none font-bold text-lg"
-                                    placeholder="Tendered Amount"
+                                    placeholder="Amount Received"
                                     value={tenderedAmount || ''}
                                     onChange={e => {
                                         const val = parseFloat(e.target.value);

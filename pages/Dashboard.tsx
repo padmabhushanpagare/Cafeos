@@ -1,39 +1,70 @@
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { api } from '../services/api.ts';
 import { generateBusinessInsights } from '../services/geminiService.ts';
 import { PageLayout } from '../components/PageLayout.tsx';
-import { ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, Tooltip, XAxis, YAxis } from 'recharts';
-import { Wallet, DollarSign, ShoppingBag, Activity, PieChart as PieChartIcon, Sparkles, X, Globe, Clock, Package, Bike } from 'lucide-react';
+import { ResponsiveContainer, PieChart, Pie, Cell, BarChart, Bar, Tooltip, XAxis, YAxis, Legend } from 'recharts';
+import { Wallet, DollarSign, ShoppingBag, Activity, PieChart as PieChartIcon, Sparkles, X, Globe, Package, Bike, Download, ShoppingCart, TrendingUp, Loader2, CreditCard } from 'lucide-react';
 import { DashboardMetrics } from '../services/modules/analyticsService.ts';
-import { AppView } from '../types.ts';
 import { StatsCard } from '../components/dashboard/StatsCard.tsx';
 import { RevenueChart } from '../components/dashboard/RevenueChart.tsx';
+import { Order, InventoryItem } from '../types.ts';
 
 export const Dashboard: React.FC = () => {
-  const { currentTenant, inventory, setView } = useCafe();
+  const { currentTenant, inventory, taxEnabled } = useCafe();
+  
+  // State
+  const [dateRange, setDateRange] = useState<'today' | 'week' | 'month'>('today');
+  const [activeTab, setActiveTab] = useState<'sales' | 'product'>('sales');
+  const [loading, setLoading] = useState(true);
+  
+  // Metrics & Data
+  const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
+  const [reportData, setReportData] = useState<{ orders: Order[], inventory: InventoryItem[] }>({ orders: [], inventory: [] });
+  
+  // AI Insights
   const [showAiInsights, setShowAiInsights] = useState(false);
   const [aiReport, setAiReport] = useState('');
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
-  const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
-  const [loadingMetrics, setLoadingMetrics] = useState(true);
-  const [timeRange, setTimeRange] = useState<'today' | 'week' | 'month'>('today');
 
   useEffect(() => {
       if (currentTenant) {
-          setLoadingMetrics(true);
-          api.getDashboardMetrics(currentTenant.id, timeRange)
-             .then(data => setMetrics(data))
-             .catch(err => {
-                 console.error("Failed to load dashboard metrics", err);
-                 // Fallback to empty metrics so UI renders instead of getting stuck on Skeleton
-                 setMetrics({ revenue: 0, ordersCount: 0, avgTicket: 0, topItems: [], weeklySales: [], categorySplit: [], sourceSplit: [], typeSplit: [] });
-             })
-             .finally(() => setLoadingMetrics(false));
-      }
-  }, [currentTenant, timeRange]);
+          setLoading(true);
+          
+          // Calculate start/end dates for report data fetch
+          let start = new Date();
+          let end = new Date();
+          end.setHours(23, 59, 59, 999);
 
+          if (dateRange === 'today') {
+              start.setHours(0, 0, 0, 0);
+          } else if (dateRange === 'week') {
+              start.setDate(end.getDate() - 7);
+              start.setHours(0, 0, 0, 0);
+          } else if (dateRange === 'month') {
+              start.setDate(1); // 1st of month
+              start.setHours(0, 0, 0, 0);
+          }
+
+          Promise.all([
+              api.getDashboardMetrics(currentTenant.id, dateRange),
+              api.getRawReportData(currentTenant.id, start, end)
+          ])
+          .then(([metricsData, rawData]) => {
+              setMetrics(metricsData);
+              setReportData(rawData);
+          })
+          .catch(err => {
+              console.error("Failed to load analytics", err);
+              // Fallback
+              setMetrics({ revenue: 0, ordersCount: 0, avgTicket: 0, topItems: [], weeklySales: [], categorySplit: [], sourceSplit: [], typeSplit: [] });
+          })
+          .finally(() => setLoading(false));
+      }
+  }, [currentTenant, dateRange]);
+
+  // --- AI Logic ---
   const handleGenerateReport = async () => {
     setShowAiInsights(true);
     if (!aiReport && metrics) {
@@ -44,68 +75,137 @@ export const Dashboard: React.FC = () => {
     }
   };
 
+  // --- Export Logic ---
+  const handleExport = () => {
+      let csvContent = "data:text/csv;charset=utf-8,";
+      
+      if (activeTab === 'sales') {
+          csvContent += "Date,Order ID,Customer,Payment Method,Total,Status\n";
+          reportData.orders.forEach(o => {
+              const row = [
+                  new Date(o.timestamp).toLocaleDateString(),
+                  o.id,
+                  o.customerName || 'Guest',
+                  o.paymentMethod,
+                  o.total.toFixed(2),
+                  o.status
+              ].join(",");
+              csvContent += row + "\n";
+          });
+      } else if (activeTab === 'product') {
+          csvContent += "Item Name,Category,Quantity Sold,Revenue\n";
+          productMix.forEach(([name, data]) => {
+              const row = [name, data.category, data.qty, data.revenue.toFixed(2)].join(",");
+              csvContent += row + "\n";
+          });
+      }
+
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      link.setAttribute("download", `verve_${activeTab}_${new Date().toISOString().slice(0,10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+  };
+
+  // --- Derived Data ---
+  const salesSummary = useMemo(() => {
+      const summary = {
+          cash: 0,
+          upi: 0,
+          card: 0,
+          tax: 0,
+      };
+      
+      reportData.orders.forEach(o => {
+          if (o.status === 'cancelled' || o.status === 'refunded') return;
+          if (o.paymentMethod === 'cash') summary.cash += o.total;
+          if (o.paymentMethod === 'upi') summary.upi += o.total;
+          if (o.paymentMethod === 'card') summary.card += o.total;
+          
+          if (taxEnabled) {
+            summary.tax += o.total - (o.total / 1.05); 
+          }
+      });
+      return summary;
+  }, [reportData.orders, taxEnabled]);
+
+  const productMix = useMemo(() => {
+      const mix: Record<string, { qty: number, revenue: number, category: string }> = {};
+      reportData.orders.forEach(o => {
+          if (o.status === 'cancelled' || o.status === 'refunded') return;
+          o.items.forEach(item => {
+              if (!mix[item.name]) mix[item.name] = { qty: 0, revenue: 0, category: item.category };
+              mix[item.name].qty += item.quantity;
+              mix[item.name].revenue += (item.price * item.quantity);
+          });
+      });
+      return Object.entries(mix).sort((a,b) => b[1].qty - a[1].qty);
+  }, [reportData.orders]);
+
+  const inventoryValue = useMemo(() => {
+      const source = inventory.length > 0 ? inventory : reportData.inventory;
+      return source.reduce((sum, item) => sum + (item.quantity * item.costPerUnit), 0);
+  }, [inventory, reportData.inventory]);
+
+  const paymentData = [
+      { name: 'Cash', value: salesSummary.cash, color: '#10b981' },
+      { name: 'UPI', value: salesSummary.upi, color: '#3b82f6' },
+      { name: 'Card', value: salesSummary.card, color: '#8b5cf6' }
+  ].filter(d => d.value > 0);
+
+  // Visuals
   const isEmerald = currentTenant?.themeColor === 'emerald';
   const accentColor = isEmerald ? '#10b981' : '#f97316'; 
   const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#94a3b8'];
   const SOURCE_COLORS = { direct: '#10b981', zomato: '#ef4444', swiggy: '#f97316', magicpin: '#8b5cf6' };
-  const lowStockItems = inventory.filter(i => i.quantity <= i.threshold);
-
-  const actions = (
-      <div className="flex gap-2">
-         <div className="flex bg-white rounded-xl shadow-sm border border-gray-100 p-1">
-             {(['today', 'week', 'month'] as const).map(range => (
-                 <button key={range} onClick={() => setTimeRange(range)} className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize transition-all ${timeRange === range ? 'bg-gray-900 text-white shadow' : 'text-gray-500 hover:bg-gray-50'}`}>{range}</button>
-             ))}
-         </div>
-         <button onClick={handleGenerateReport} disabled={!metrics} className="flex items-center gap-2 bg-purple-100 hover:bg-purple-200 text-purple-700 px-4 py-2 rounded-xl transition-colors text-sm font-bold shadow-sm"><Sparkles size={16} /> AI Insights</button>
-      </div>
-  );
-
+  
   const CustomTooltip = ({ active, payload, label }: any) => {
     if (active && payload && payload.length) {
       return (
         <div className="bg-gray-900 text-white p-3 rounded-xl shadow-xl text-xs z-50">
           <p className="font-bold mb-1 capitalize">{label}</p>
-          {payload.map((p: any, idx: number) => <p key={idx} style={{ color: p.color }}>{p.name}: <span className="font-mono font-bold">{typeof p.value === 'number' && p.value > 1000 ? `₹${p.value.toLocaleString()}` : p.value}</span></p>)}
+          {payload.map((p: any, idx: number) => (
+            <p key={idx} style={{ color: p.color }}>
+              {p.name}: <span className="font-mono font-bold">₹{p.value.toLocaleString()}</span>
+            </p>
+          ))}
         </div>
       );
     }
     return null;
   };
 
-  if (loadingMetrics || !metrics) {
-      return (
-        <PageLayout title="Business Overview" actions={actions} className="bg-gray-50/50">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
-                {[1,2,3,4].map(i => <div key={i} className="bg-white p-6 rounded-2xl shadow-sm border border-gray-100 animate-pulse h-32"></div>)}
-            </div>
-            <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
-                <div className="xl:col-span-2 bg-white p-8 rounded-3xl h-[400px] animate-pulse"></div>
-                <div className="space-y-6">
-                    <div className="bg-white p-6 rounded-3xl h-[200px] animate-pulse"></div>
-                    <div className="bg-white p-6 rounded-3xl h-[200px] animate-pulse"></div>
-                </div>
-            </div>
-        </PageLayout>
-      );
-  }
+  const actions = (
+      <div className="flex gap-2">
+         <div className="flex bg-white rounded-xl shadow-sm border border-gray-100 p-1">
+             {(['today', 'week', 'month'] as const).map(range => (
+                 <button key={range} onClick={() => setDateRange(range)} className={`px-3 py-1.5 rounded-lg text-xs font-bold capitalize transition-all ${dateRange === range ? 'bg-gray-900 text-white shadow' : 'text-gray-500 hover:bg-gray-50'}`}>{range}</button>
+             ))}
+         </div>
+         <button onClick={handleGenerateReport} disabled={!metrics} className="flex items-center gap-2 bg-purple-100 hover:bg-purple-200 text-purple-700 px-4 py-2 rounded-xl transition-colors text-sm font-bold shadow-sm"><Sparkles size={16} /> Insights</button>
+         <button onClick={handleExport} className="flex items-center gap-2 bg-green-100 hover:bg-green-200 text-green-700 px-4 py-2 rounded-xl transition-colors text-sm font-bold shadow-sm"><Download size={16} /> Export</button>
+      </div>
+  );
 
   return (
-    <PageLayout title="Business Overview" subtitle="Real-time Financial Analytics" actions={actions} className="bg-gray-50/50">
+    <PageLayout title="Analytics" subtitle="Performance & Sales Data" actions={actions} className="bg-gray-50/50">
       
-      {/* AI INSIGHTS MODAL */}
+      {/* AI Modal */}
       {showAiInsights && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
               <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-lg w-full animate-in zoom-in-95 relative overflow-hidden">
                   <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-purple-500 to-indigo-500"></div>
-                  <div className="flex justify-between items-start mb-6"><div className="flex items-center gap-3"><div className="p-3 bg-purple-50 rounded-2xl text-purple-600"><Sparkles size={24} /></div><div><h3 className="text-xl font-bold text-gray-900">AI Daily Brief</h3><p className="text-xs text-gray-500 font-medium">Generated by Gemini 2.5 Flash</p></div></div><button onClick={() => setShowAiInsights(false)} className="p-2 hover:bg-gray-100 rounded-full"><X size={20} /></button></div>
-                  {isGeneratingReport ? <div className="py-12 flex flex-col items-center text-center"><div className="w-12 h-12 border-4 border-purple-200 border-t-purple-600 rounded-full animate-spin mb-4"></div><p className="font-bold text-gray-800">Analyzing Financials...</p></div> : <div className="bg-purple-50/50 rounded-2xl p-6 border border-purple-100"><div className="prose prose-sm prose-purple font-medium text-gray-700 whitespace-pre-wrap leading-relaxed">{aiReport}</div></div>}
-                  <div className="mt-6 flex justify-end"><button onClick={() => setShowAiInsights(false)} className="px-6 py-2.5 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition-colors">Close Brief</button></div>
+                  <div className="flex justify-between items-start mb-6"><div className="flex items-center gap-3"><div className="p-3 bg-purple-50 rounded-2xl text-purple-600"><Sparkles size={24} /></div><div><h3 className="text-xl font-bold text-gray-900">AI Analysis</h3><p className="text-xs text-gray-500 font-medium">Generated by Gemini</p></div></div><button onClick={() => setShowAiInsights(false)} className="p-2 hover:bg-gray-100 rounded-full"><X size={20} /></button></div>
+                  {isGeneratingReport ? <div className="py-12 flex flex-col items-center text-center"><div className="w-12 h-12 border-4 border-purple-200 border-t-purple-600 rounded-full animate-spin mb-4"></div><p className="font-bold text-gray-800">Crunching Numbers...</p></div> : <div className="bg-purple-50/50 rounded-2xl p-6 border border-purple-100"><div className="prose prose-sm prose-purple font-medium text-gray-700 whitespace-pre-wrap leading-relaxed">{aiReport}</div></div>}
+                  <div className="mt-6 flex justify-end"><button onClick={() => setShowAiInsights(false)} className="px-6 py-2.5 bg-gray-900 text-white font-bold rounded-xl hover:bg-black transition-colors">Close</button></div>
               </div>
           </div>
       )}
 
-      {/* STAT CARDS */}
+      {/* Row 1: High Level Stats */}
+      {metrics && (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
         <StatsCard 
             label="Gross Revenue" 
@@ -135,59 +235,127 @@ export const Dashboard: React.FC = () => {
             delay={200}
         />
         <StatsCard 
-            label="Inventory Alerts" 
-            value={lowStockItems.length.toString()} 
-            sub="Items below threshold"
-            icon={Activity}
-            iconColor={lowStockItems.length > 0 ? 'text-red-600' : 'text-purple-600'}
-            iconBg={lowStockItems.length > 0 ? 'bg-red-50' : 'bg-purple-50'}
+            label="Asset Value" 
+            value={`₹${inventoryValue.toLocaleString('en-IN')}`} 
+            sub="Current stock value"
+            icon={Package}
+            iconColor="text-purple-600"
+            iconBg="bg-purple-50"
             delay={300}
         />
       </div>
+      )}
 
-      {/* CHARTS GRID */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
-        {/* REVENUE CHART */}
-        <div className="xl:col-span-2 space-y-8 animate-slide-up" style={{ animationDelay: '200ms' }}>
-            <RevenueChart data={metrics.weeklySales} accentColor={accentColor} />
-            
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 flex flex-col w-full">
-                    <h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2"><PieChartIcon size={18} className="text-gray-400" /> Category Split</h3><p className="text-xs text-gray-400 mb-6">Revenue distribution</p>
-                    <div className="flex items-center gap-4 w-full"><div className="h-[200px] flex-1 min-w-0 w-full">{metrics.categorySplit.length > 0 ? <ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={metrics.categorySplit} innerRadius={40} outerRadius={60} paddingAngle={5} dataKey="value">{metrics.categorySplit.map((entry, index) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}</Pie><Tooltip content={<CustomTooltip />} /></PieChart></ResponsiveContainer> : <div className="h-full flex items-center justify-center text-gray-400 text-sm">No data</div>}</div><div className="w-32 text-xs space-y-2 flex-shrink-0">{metrics.categorySplit.slice(0, 4).map((entry, i) => <div key={i} className="flex items-center justify-between"><div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full" style={{ backgroundColor: COLORS[i % COLORS.length] }}></div><span className="text-gray-600 truncate max-w-[60px] capitalize">{entry.name}</span></div><span className="font-bold">{(entry.value / Math.max(1, metrics.revenue) * 100).toFixed(0)}%</span></div>)}</div></div>
-                </div>
-                <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 flex flex-col w-full">
-                    <h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2"><Bike size={18} className="text-gray-400" /> Channel Mix</h3><p className="text-xs text-gray-400 mb-6">Sales by Source</p>
-                    <div className="h-[200px] w-full min-w-0">{metrics.sourceSplit.length > 0 ? <ResponsiveContainer width="100%" height="100%"><BarChart data={metrics.sourceSplit} layout="vertical" margin={{ top: 5, right: 30, left: 20, bottom: 5 }}><XAxis type="number" hide /><YAxis dataKey="name" type="category" width={60} tick={{fontSize: 10, fontWeight: 'bold', fill: '#6b7280'}} /><Tooltip cursor={{fill: '#f9fafb'}} content={<CustomTooltip />} /><Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={20}>{metrics.sourceSplit.map((entry, index) => <Cell key={`cell-${index}`} fill={(SOURCE_COLORS as any)[entry.name] || '#6366f1'} />)}</Bar></BarChart></ResponsiveContainer> : <div className="h-full flex items-center justify-center text-gray-400 text-sm">No data</div>}</div>
-                </div>
-            </div>
-        </div>
+      {/* Row 2: Tabs */}
+      <div className="flex border-b border-gray-200 mb-6 overflow-x-auto">
+          <button onClick={() => setActiveTab('sales')} className={`pb-3 px-4 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${activeTab === 'sales' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><TrendingUp size={16}/> Sales Performance</button>
+          <button onClick={() => setActiveTab('product')} className={`pb-3 px-4 text-sm font-bold border-b-2 transition-colors flex items-center gap-2 whitespace-nowrap ${activeTab === 'product' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}><ShoppingBag size={16}/> Product Mix</button>
+      </div>
 
-        {/* SIDEBAR WIDGETS */}
-        <div className="space-y-6 animate-slide-up" style={{ animationDelay: '300ms' }}>
-            <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 flex flex-col">
-                <h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2"><Globe size={18} className="text-gray-400" /> Top Performers</h3>
-                <p className="text-xs text-gray-400 mb-6">Highest quantity sold</p>
-                <div className="h-[200px] w-full min-w-0 overflow-y-auto pr-2">
-                    {metrics.topItems.length > 0 ? <ul className="space-y-3">{metrics.topItems.map((item, idx) => <li key={idx} className="flex items-center justify-between text-sm"><div className="flex items-center gap-3"><span className="w-5 h-5 bg-gray-100 rounded-full flex items-center justify-center text-[10px] font-bold text-gray-600">{idx + 1}</span><span className="font-medium text-gray-700 truncate max-w-[120px]" title={item.name}>{item.name}</span></div><div className="text-right"><span className="font-bold text-gray-900 block">{item.quantity} sold</span><span className="text-[10px] text-gray-400">₹{item.revenue}</span></div></li>)}</ul> : <div className="h-full flex items-center justify-center text-gray-400 text-sm">No sales yet</div>}
-                </div>
-            </div>
-            
-            <div className={`p-6 rounded-3xl border ${lowStockItems.length > 0 ? 'bg-red-50 border-red-100' : 'bg-white border-gray-100'}`}>
-                <h3 className={`font-bold text-lg mb-4 flex items-center gap-2 ${lowStockItems.length > 0 ? 'text-red-800' : 'text-gray-800'}`}><Activity size={20} /> Action Items</h3>
-                <div className="space-y-3">
-                    {lowStockItems.slice(0, 4).map(item => (
-                        <div key={item.id} onClick={() => setView(AppView.INVENTORY)} className="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-200/50 shadow-sm cursor-pointer hover:border-red-200 transition-colors group">
-                            <div className="flex items-center gap-3">
-                                <div className="p-2 bg-orange-50 text-orange-500 rounded-lg group-hover:bg-red-50 group-hover:text-red-500 transition-colors"><Package size={16} /></div>
-                                <div><p className="text-sm font-bold text-gray-800">{item.name}</p><p className="text-xs text-orange-600 font-semibold group-hover:text-red-600">{Number(item.quantity).toFixed(1)} {item.unit} left</p></div>
-                            </div>
-                        </div>
-                    ))}
-                    {lowStockItems.length === 0 && <div className="text-center py-6 text-gray-400"><div className="bg-green-50 text-green-600 w-12 h-12 rounded-full flex items-center justify-center mx-auto mb-2"><Activity size={24} /></div><p className="text-sm font-medium text-gray-600">Operations Optimal</p></div>}
-                </div>
-            </div>
-        </div>
+      {/* Row 3: Content */}
+      <div className="animate-fade-in min-h-[400px]">
+          {loading && <div className="flex justify-center py-20"><Loader2 className="animate-spin text-indigo-600" size={32} /></div>}
+          
+          {!loading && activeTab === 'sales' && metrics && (
+              <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+                  {/* Revenue Chart */}
+                  <div className="xl:col-span-2 space-y-6">
+                      <RevenueChart data={metrics.weeklySales} accentColor={accentColor} />
+                      
+                      {/* Payment Method Pie Chart */}
+                      <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100">
+                          <h3 className="font-bold text-lg mb-4 text-gray-900 flex items-center gap-2">
+                              <CreditCard size={18} className="text-gray-400" /> Payment Methods
+                          </h3>
+                          <div className="flex flex-col md:flex-row items-center gap-8">
+                              <div className="h-[200px] w-full md:w-1/2 min-w-[200px]">
+                                  {paymentData.length > 0 ? (
+                                      <ResponsiveContainer width="100%" height="100%">
+                                          <PieChart>
+                                              <Pie 
+                                                  data={paymentData} 
+                                                  innerRadius={50} 
+                                                  outerRadius={70} 
+                                                  paddingAngle={5} 
+                                                  dataKey="value"
+                                              >
+                                                  {paymentData.map((entry, index) => (
+                                                      <Cell key={`cell-${index}`} fill={entry.color} />
+                                                  ))}
+                                              </Pie>
+                                              <Tooltip content={<CustomTooltip />} />
+                                              <Legend verticalAlign="bottom" height={36} />
+                                          </PieChart>
+                                      </ResponsiveContainer>
+                                  ) : (
+                                      <div className="h-full flex items-center justify-center text-gray-400 text-sm">No payment data</div>
+                                  )}
+                              </div>
+                              
+                              <div className="w-full md:w-1/2 space-y-3">
+                                  {paymentData.map((item) => (
+                                      <div key={item.name} className="flex items-center justify-between p-3 rounded-xl bg-gray-50 border border-gray-100">
+                                          <div className="flex items-center gap-2">
+                                              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }}></div>
+                                              <span className="text-sm font-bold text-gray-700">{item.name}</span>
+                                          </div>
+                                          <span className="font-mono font-bold text-gray-900">₹{item.value.toLocaleString()}</span>
+                                      </div>
+                                  ))}
+                              </div>
+                          </div>
+                      </div>
+                  </div>
+
+                  {/* Sidebar Widgets */}
+                  <div className="space-y-6">
+                      <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 flex flex-col w-full">
+                          <h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2"><Bike size={18} className="text-gray-400" /> Channel Mix</h3><p className="text-xs text-gray-400 mb-6">Sales by Source</p>
+                          <div className="h-[200px] w-full min-w-0">{metrics.sourceSplit.length > 0 ? <ResponsiveContainer width="100%" height="100%"><BarChart data={metrics.sourceSplit} layout="vertical" margin={{ top: 5, right: 30, left: 20, bottom: 5 }}><XAxis type="number" hide /><YAxis dataKey="name" type="category" width={60} tick={{fontSize: 10, fontWeight: 'bold', fill: '#6b7280'}} /><Tooltip cursor={{fill: '#f9fafb'}} content={<CustomTooltip />} /><Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={20}>{metrics.sourceSplit.map((entry, index) => <Cell key={`cell-${index}`} fill={(SOURCE_COLORS as any)[entry.name] || '#6366f1'} />)}</Bar></BarChart></ResponsiveContainer> : <div className="h-full flex items-center justify-center text-gray-400 text-sm">No data</div>}</div>
+                      </div>
+                      
+                      <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100">
+                          <div className="flex items-center gap-3 mb-2"><div className="p-2 bg-emerald-100 text-emerald-700 rounded-lg"><Activity size={18} /></div><span className="text-sm font-bold text-gray-600">Tax Collected</span></div>
+                          <div className="text-3xl font-black text-gray-900">₹{salesSummary.tax.toFixed(0)}</div>
+                      </div>
+                  </div>
+              </div>
+          )}
+
+          {!loading && activeTab === 'product' && metrics && (
+              <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
+                  {/* Category Pie */}
+                  <div className="bg-white p-6 rounded-3xl shadow-sm border border-gray-100 flex flex-col w-full">
+                      <h3 className="font-bold text-gray-900 mb-1 flex items-center gap-2"><PieChartIcon size={18} className="text-gray-400" /> Category Breakdown</h3><p className="text-xs text-gray-400 mb-6">Revenue distribution</p>
+                      <div className="flex items-center gap-4 w-full h-[300px]">{metrics.categorySplit.length > 0 ? <ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={metrics.categorySplit} innerRadius={60} outerRadius={80} paddingAngle={5} dataKey="value">{metrics.categorySplit.map((entry, index) => <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />)}</Pie><Tooltip content={<CustomTooltip />} /></PieChart></ResponsiveContainer> : <div className="h-full w-full flex items-center justify-center text-gray-400 text-sm">No data</div>}</div>
+                      <div className="grid grid-cols-2 gap-2 mt-4">
+                          {metrics.categorySplit.map((entry, i) => <div key={i} className="flex items-center justify-between text-xs"><div className="flex items-center gap-1.5"><div className="w-2 h-2 rounded-full" style={{ backgroundColor: COLORS[i % COLORS.length] }}></div><span className="text-gray-600 truncate capitalize">{entry.name}</span></div><span className="font-bold">{(entry.value / Math.max(1, metrics.revenue) * 100).toFixed(0)}%</span></div>)}
+                      </div>
+                  </div>
+
+                  {/* Tabular Data */}
+                  <div className="xl:col-span-2 bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden flex flex-col">
+                      <div className="p-6 border-b border-gray-100 bg-gray-50"><h3 className="font-bold text-gray-900 flex items-center gap-2"><ShoppingCart size={18} /> Detailed Product Mix</h3></div>
+                      <div className="flex-1 overflow-y-auto max-h-[500px]">
+                          <table className="w-full text-left">
+                              <thead className="bg-white border-b border-gray-100 sticky top-0">
+                                  <tr><th className="p-4 text-xs font-bold text-gray-500 uppercase">Item</th><th className="p-4 text-xs font-bold text-gray-500 uppercase">Category</th><th className="p-4 text-xs font-bold text-gray-500 uppercase text-right">Sold</th><th className="p-4 text-xs font-bold text-gray-500 uppercase text-right">Revenue</th></tr>
+                              </thead>
+                              <tbody className="divide-y divide-gray-100">
+                                  {productMix.map(([name, data]) => (
+                                      <tr key={name} className="hover:bg-gray-50 transition-colors">
+                                          <td className="p-4 font-bold text-gray-900">{name}</td>
+                                          <td className="p-4 text-sm text-gray-500 capitalize">{data.category}</td>
+                                          <td className="p-4 text-sm font-bold text-gray-900 text-right">{data.qty}</td>
+                                          <td className="p-4 text-sm font-mono text-gray-600 text-right">₹{data.revenue.toLocaleString()}</td>
+                                      </tr>
+                                  ))}
+                              </tbody>
+                          </table>
+                      </div>
+                  </div>
+              </div>
+          )}
       </div>
     </PageLayout>
   );

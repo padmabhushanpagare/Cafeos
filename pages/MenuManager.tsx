@@ -4,7 +4,7 @@ import { useCafe } from '../context/CafeContext.tsx';
 import { generateDailySpecial, parseMenuImage } from '../services/geminiService.ts';
 import { supabase } from '../services/supabase.ts';
 import { PageLayout } from '../components/PageLayout.tsx';
-import { Sparkles, Plus, Trash2, Wand2, X, Image as ImageIcon, Search, ChefHat, ArrowRight, Edit3, CheckCircle2, ScanLine, Loader2, Upload, Calculator, Copy, Layers, List, Link, MoreVertical, TrendingUp, AlertCircle, Save, Store, UtensilsCrossed, Tag, Globe } from 'lucide-react';
+import { Sparkles, Plus, Trash2, Wand2, X, Image as ImageIcon, Search, ChefHat, ArrowRight, Edit3, CheckCircle2, ScanLine, QrCode, Loader2, Upload, Calculator, Copy, Layers, List, Link, MoreVertical, TrendingUp, AlertCircle, Save, Store, UtensilsCrossed, Tag, Globe } from 'lucide-react';
 import { MenuItem, ModifierGroup, ModifierOption } from '../types.ts';
 import { MenuItemModal } from '../components/menu/MenuItemModal.tsx';
 
@@ -20,6 +20,7 @@ export const MenuManager: React.FC = () => {
   const { menu, inventory, addMenuItem, editMenuItem, removeMenuItem, currentTenant, showToast, refreshData } = useCafe();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
+  const [isGlobalQrModalOpen, setIsGlobalQrModalOpen] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const [scannedItems, setScannedItems] = useState<Partial<MenuItem>[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -212,6 +213,7 @@ export const MenuManager: React.FC = () => {
             </div>
         )}
 
+        <button onClick={() => setIsGlobalQrModalOpen(true)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl hover:bg-gray-50 transition-all shadow-sm font-medium text-xs md:text-sm whitespace-nowrap"><QrCode size={16} /> <span className="hidden sm:inline">Menu QR</span></button>
         <button onClick={() => setIsScanModalOpen(true)} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-gray-200 text-gray-700 rounded-xl hover:bg-gray-50 transition-all shadow-sm font-medium text-xs md:text-sm whitespace-nowrap"><ScanLine size={16} /> <span className="hidden sm:inline">Scan Menu</span></button>
         <button onClick={handleGenerateSpecial} className="flex-1 md:flex-none flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 text-white rounded-xl hover:shadow-lg hover:shadow-purple-500/20 transition-all font-medium text-xs md:text-sm whitespace-nowrap"><Wand2 size={16} /> AI Special</button>
         <button 
@@ -236,6 +238,41 @@ export const MenuManager: React.FC = () => {
 
   return (
     <PageLayout title="Menu Engineering" subtitle="Optimize catalog, pricing and margins" actions={actions}>
+      {/* GLOBAL MENU QR MODAL */}
+      {isGlobalQrModalOpen && currentTenant && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
+              <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden animate-in zoom-in-95">
+                  <div className="p-6 border-b border-gray-100 flex justify-between items-center">
+                      <h3 className="text-xl font-bold text-gray-900">Digital Menu QR</h3>
+                      <button onClick={() => setIsGlobalQrModalOpen(false)} className="p-2 hover:bg-gray-100 rounded-full"><X size={20} /></button>
+                  </div>
+                  <div className="p-8 flex flex-col items-center justify-center bg-gray-50" id="global-qr-print-area">
+                      <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 mb-4">
+                          <img 
+                            src={`https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(`${window.location.origin}/menu/${currentTenant?.id}`)}`}
+                            alt={`Digital Menu Local QR for ${currentTenant.name}`}
+                            className="w-full h-full object-contain mx-auto"
+                          />
+                      </div>
+                      <h2 className="text-2xl font-black text-gray-900 uppercase tracking-tight mb-1 text-center">Scan for Menu</h2>
+                      <p className="text-[10px] text-gray-400 mt-4 text-center">{currentTenant?.name}</p>
+                  </div>
+                  <div className="p-6 border-t border-gray-100 bg-white">
+                      <button onClick={() => {
+                          const printContent = document.getElementById('global-qr-print-area');
+                          if(printContent) {
+                              const win = window.open('', '', 'width=400,height=600');
+                              win?.document.write(`<html><head><title>Menu QR Code</title><style>body{font-family:sans-serif;text-align:center;padding:20px;}</style></head><body>${printContent.innerHTML}<script>setTimeout(() => window.print(), 500);</script></body></html>`);
+                              win?.document.close();
+                          }
+                      }} className="w-full py-3 bg-gray-900 text-white font-bold rounded-xl shadow-lg flex items-center justify-center gap-2 hover:bg-black transition-colors">
+                          <QrCode size={18} /> Print Signage
+                      </button>
+                  </div>
+              </div>
+          </div>
+      )}
+
       {/* SCAN MODAL */}
       {isScanModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">

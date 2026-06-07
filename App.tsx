@@ -82,13 +82,13 @@ const MainContent: React.FC = () => {
   const printMode = params.get('print') === 'order';
   const printOrderId = params.get('id');
 
-  // Public Menu Route: /menu/tenantId/tableId
+  // Public Menu Route: /menu/tenantId/[tableId]
   if (path.startsWith('/menu/')) {
       const parts = path.split('/');
       const tenantId = parts[2];
       const tableId = parts[3];
-      if (tenantId && tableId) {
-          return <TableMenu tenantId={tenantId} tableId={tableId} />;
+      if (tenantId) {
+          return <TableMenu tenantId={tenantId} tableId={tableId || 'Takeaway'} />;
       }
   }
 

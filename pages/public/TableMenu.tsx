@@ -105,7 +105,7 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
                 </div>
                 <h1 className="text-3xl font-black text-gray-900 mb-2">Order Placed!</h1>
                 <p className="text-gray-600 mb-8">
-                    Sit back and relax. Your food is on its way to <strong>Table {tableId}</strong>.
+                    {tableId === 'Takeaway' || tableId === 'Counter' ? 'Sit back and relax. We will call your order number when it is ready.' : `Sit back and relax. Your food is on its way to Table ${tableId}.`}
                 </p>
                 <div className="bg-white p-4 rounded-xl shadow-sm border border-green-100 w-full max-w-xs mb-8">
                     <p className="text-xs text-gray-400 uppercase tracking-wider font-bold">Order ID</p>
@@ -125,7 +125,7 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
                 <div>
                     <h1 className="font-bold text-gray-900 leading-none text-lg">{tenantName}</h1>
                     <p className="text-xs text-gray-500 mt-1 font-medium flex items-center gap-1">
-                        <UtensilsCrossed size={10} /> Table {tableId}
+                        <UtensilsCrossed size={10} /> {tableId === 'Takeaway' || tableId === 'Counter' ? tableId : `Table ${tableId}`}
                     </p>
                 </div>
                 <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center">

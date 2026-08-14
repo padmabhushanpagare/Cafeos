@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { useCafe } from '../context/CafeContext';
 import { api } from '../services/api';
 import { PageLayout } from '../components/PageLayout';
-import { Printer, Server, CloudUpload, Loader2, Download, ToggleLeft, ToggleRight, Percent, Receipt, Database, CheckCircle2, XCircle, AlertTriangle, PlayCircle, Usb, Plus, Store, Palette, Tag, Save, Trash2, Edit2, X } from 'lucide-react';
+import { Printer, Server, CloudUpload, Loader2, Download, ToggleLeft, ToggleRight, Percent, Receipt, Database, CheckCircle2, XCircle, AlertTriangle, PlayCircle, Usb, Plus, Store, Palette, Tag, Save, Trash2, Edit2, X, RefreshCw, AlertOctagon } from 'lucide-react';
 import { PinPad } from '../components/PinPad';
 import { supabase } from '../services/supabase';
 import { SubOutlet } from '../types';
+import { offlineSync } from '../services/offlineSync';
 
 export const Settings: React.FC = () => {
   const { currentTenant, seedDatabase, dbConnectionStatus, menu, inventory, customers, orders, taxEnabled, setTaxEnabled, receiptFooter, setReceiptFooter, usbPrinter, setUsbPrinter, updateSubOutlets, showToast } = useCafe();
@@ -30,9 +31,19 @@ export const Settings: React.FC = () => {
   const [editingOutlet, setEditingOutlet] = useState<Partial<SubOutlet>>({ name: '', categories: [], themeColor: 'orange' });
   const [savingOutlet, setSavingOutlet] = useState(false);
 
+  // Sync Recovery State
+  const [failedSyncQueue, setFailedSyncQueue] = useState<any[]>([]);
+
   useEffect(() => {
     localStorage.setItem('verve_printer_ip', printerIp);
   }, [printerIp]);
+
+  useEffect(() => {
+    const loadFailedQueue = () => setFailedSyncQueue(offlineSync.getFailedQueue());
+    loadFailedQueue();
+    window.addEventListener('verve-sync-update', loadFailedQueue);
+    return () => window.removeEventListener('verve-sync-update', loadFailedQueue);
+  }, []);
 
   const executeAuthorizedAction = () => {
       if (pendingAction && pendingAction.fn) {
@@ -370,6 +381,74 @@ export const Settings: React.FC = () => {
                               <div key={key} className={`flex items-center justify-between p-3 rounded-xl border ${passed ? 'bg-green-50 border-green-100' : 'bg-red-50 border-red-100'}`}>
                                   <span className={`text-xs font-bold ${passed ? 'text-green-800' : 'text-red-800'}`}>{key}</span>
                                   {passed ? <CheckCircle2 size={16} className="text-green-600" /> : <XCircle size={16} className="text-red-600" />}
+                              </div>
+                          ))}
+                      </div>
+                  )}
+              </div>
+
+              {/* Sync Status & Recovery Panel */}
+              <div className="bg-white p-6 rounded-2xl shadow-sm border border-gray-200">
+                  <div className="flex justify-between items-start mb-4">
+                      <div>
+                          <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2"><RefreshCw size={20} /> Sync Status & Recovery</h3>
+                          <p className="text-xs text-gray-500 mt-1">Manage orders that failed to sync to the cloud.</p>
+                      </div>
+                      {failedSyncQueue.length > 0 && (
+                          <button onClick={() => {
+                              if (confirm("Clear all failed sync records? They will be lost permanently.")) {
+                                  offlineSync.clearFailedQueue();
+                                  showToast("Failed sync queue cleared.", "success");
+                              }
+                          }} className="px-3 py-1.5 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors">
+                              <Trash2 size={14} /> Clear All
+                          </button>
+                      )}
+                  </div>
+                  
+                  {failedSyncQueue.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center p-6 bg-gray-50 rounded-xl border border-dashed border-gray-200 text-gray-400">
+                          <CheckCircle2 size={24} className="mb-2 text-green-400" />
+                          <p className="text-sm font-medium text-gray-500">All data is synced.</p>
+                          <p className="text-xs text-gray-400">No failed actions in the dead-letter queue.</p>
+                      </div>
+                  ) : (
+                      <div className="space-y-3">
+                          {failedSyncQueue.map(action => (
+                              <div key={action.id} className="p-4 bg-red-50 border border-red-100 rounded-xl flex flex-col gap-3">
+                                  <div className="flex justify-between items-start">
+                                      <div className="flex items-center gap-2">
+                                          <AlertOctagon size={16} className="text-red-500" />
+                                          <h4 className="font-bold text-gray-900 text-sm">Failed Order Sync</h4>
+                                      </div>
+                                      <span className="text-[10px] text-gray-500 font-medium">
+                                          {new Date(action.timestamp).toLocaleString()}
+                                      </span>
+                                  </div>
+                                  <div className="text-xs text-red-700 bg-red-100 p-2 rounded-lg font-mono break-all">
+                                      Error: {action.lastError || 'Unknown network/server error'}
+                                  </div>
+                                  <div className="flex justify-between items-center mt-2 pt-3 border-t border-red-200/50">
+                                      <p className="text-xs text-gray-600 font-medium">
+                                          Items: {action.payload?.items?.length || 0} | Total: ₹{action.payload?.tendered || 0}
+                                      </p>
+                                      <div className="flex gap-2">
+                                          <button onClick={() => {
+                                              offlineSync.retryFailedAction(action.id);
+                                              showToast("Action moved back to active sync queue.", "success");
+                                              offlineSync.processQueue(); // trigger immediate retry attempt
+                                          }} className="px-3 py-1.5 bg-white text-indigo-600 font-bold border border-gray-200 hover:border-indigo-200 hover:bg-indigo-50 rounded-lg text-xs flex items-center gap-1 shadow-sm transition-colors">
+                                              <RefreshCw size={12} /> Retry
+                                          </button>
+                                          <button onClick={() => {
+                                              if (confirm("Discard this action permanently?")) {
+                                                  offlineSync.removeFailedAction(action.id);
+                                              }
+                                          }} className="px-3 py-1.5 bg-white text-red-600 font-bold border border-gray-200 hover:border-red-200 hover:bg-red-50 rounded-lg text-xs flex items-center gap-1 shadow-sm transition-colors">
+                                              <Trash2 size={12} /> Discard
+                                          </button>
+                                      </div>
+                                  </div>
                               </div>
                           ))}
                       </div>

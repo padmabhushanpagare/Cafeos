@@ -66,18 +66,30 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
         if (cart.length === 0) return;
         setIsSubmitting(true);
         try {
-            const order = await api.createOrder(
-                tenantId,
-                cart,
-                guestName || `Guest (T${tableId})`,
-                'cash', // Default to Pay at Counter for now
-                'dine-in',
-                tableId,
-                undefined, // No Customer ID
-                'qr' // Order Source
-            );
-            if (order) {
-                setPlacedOrderId(order.id);
+            const response = await fetch('/api/orders/public', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    tenantId,
+                    items: cart,
+                    customerName: guestName || `Guest (T${tableId})`,
+                    tableId,
+                    orderType: 'dine-in',
+                    paymentMethod: 'cash'
+                })
+            });
+
+            if (!response.ok) {
+                const errData = await response.json();
+                throw new Error(errData.error || 'Failed to place order');
+            }
+
+            const data = await response.json();
+            
+            if (data.success) {
+                setPlacedOrderId(data.orderId);
                 setIsOrderPlaced(true);
                 setCart([]);
             }

@@ -31,6 +31,33 @@ export const offlineSync = {
         }
     },
 
+    clearFailedQueue: () => {
+        localStorage.removeItem(FAILED_STORAGE_KEY);
+        window.dispatchEvent(new Event('verve-sync-update'));
+    },
+
+    removeFailedAction: (id: string) => {
+        const queue = offlineSync.getFailedQueue();
+        const newQueue = queue.filter(a => a.id !== id);
+        localStorage.setItem(FAILED_STORAGE_KEY, JSON.stringify(newQueue));
+        window.dispatchEvent(new Event('verve-sync-update'));
+    },
+
+    retryFailedAction: (id: string) => {
+        const queue = offlineSync.getFailedQueue();
+        const action = queue.find(a => a.id === id);
+        if (action) {
+            action.retryCount = 0; // Reset retry count
+            action.lastError = undefined;
+            // Add back to active queue
+            const activeQueue = offlineSync.getQueue();
+            activeQueue.push(action);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(activeQueue));
+            // Remove from failed queue
+            offlineSync.removeFailedAction(id);
+        }
+    },
+
     addToQueue: (type: 'create_order', payload: any) => {
         const queue = offlineSync.getQueue();
         const action: QueuedAction = {

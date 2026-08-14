@@ -246,7 +246,7 @@ export const MenuManager: React.FC = () => {
                       <h3 className="text-xl font-bold text-gray-900">Digital Menu QR</h3>
                       <button onClick={() => setIsGlobalQrModalOpen(false)} className="p-2 hover:bg-gray-100 rounded-full"><X size={20} /></button>
                   </div>
-                  <div className="p-8 flex flex-col items-center justify-center bg-gray-50" id="global-qr-print-area">
+                  <div className="p-8 flex flex-col items-center justify-center bg-gray-50" id="qr-print-root">
                       <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 mb-4">
                           <img 
                             src={`https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(`${window.location.origin}/menu/${currentTenant?.id}`)}`}
@@ -259,12 +259,7 @@ export const MenuManager: React.FC = () => {
                   </div>
                   <div className="p-6 border-t border-gray-100 bg-white">
                       <button onClick={() => {
-                          const printContent = document.getElementById('global-qr-print-area');
-                          if(printContent) {
-                              const win = window.open('', '', 'width=400,height=600');
-                              win?.document.write(`<html><head><title>Menu QR Code</title><style>body{font-family:sans-serif;text-align:center;padding:20px;}</style></head><body>${printContent.innerHTML}<script>setTimeout(() => window.print(), 500);</script></body></html>`);
-                              win?.document.close();
-                          }
+                          window.print();
                       }} className="w-full py-3 bg-gray-900 text-white font-bold rounded-xl shadow-lg flex items-center justify-center gap-2 hover:bg-black transition-colors">
                           <QrCode size={18} /> Print Signage
                       </button>

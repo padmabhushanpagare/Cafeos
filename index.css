@@ -60,11 +60,12 @@
     visibility: hidden;
   }
 
-  #receipt-root, #receipt-root * {
+  #receipt-root, #receipt-root *,
+  #qr-print-root, #qr-print-root * {
     visibility: visible;
   }
 
-  #receipt-root {
+  #receipt-root, #qr-print-root {
     position: absolute;
     left: 0;
     top: 0;

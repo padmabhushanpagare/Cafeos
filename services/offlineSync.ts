@@ -2,6 +2,7 @@ import { logger } from '../utils/logger.ts';
 import { api } from './api.ts';
 
 const STORAGE_KEY = 'verve_offline_queue';
+const FAILED_STORAGE_KEY = 'verve_failed_queue';
 const MAX_RETRIES = 3;
 
 interface QueuedAction {
@@ -10,12 +11,21 @@ interface QueuedAction {
     payload: any;
     timestamp: number;
     retryCount: number;
+    lastError?: string;
 }
 
 export const offlineSync = {
     getQueue: (): QueuedAction[] => {
         try {
             return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        } catch {
+            return [];
+        }
+    },
+    
+    getFailedQueue: (): QueuedAction[] => {
+        try {
+            return JSON.parse(localStorage.getItem(FAILED_STORAGE_KEY) || '[]');
         } catch {
             return [];
         }
@@ -81,12 +91,15 @@ export const offlineSync = {
                 
                 // Poison Pill Protection
                 action.retryCount = (action.retryCount || 0) + 1;
+                action.lastError = e?.message || "Unknown error";
                 
                 if (action.retryCount <= MAX_RETRIES) {
                     remainingQueue.push(action); // Keep for retry
                 } else {
-                    logger.error("SYNC", `Dropping Poison Pill Action ${action.id} after ${MAX_RETRIES} attempts.`);
-                    // Ideally, save this to a separate "Dead Letter" log in DB if possible, or just local error log
+                    logger.error("SYNC", `Moving Poison Pill Action ${action.id} to Dead Letter Queue after ${MAX_RETRIES} attempts.`);
+                    const failedQueue = offlineSync.getFailedQueue();
+                    failedQueue.push(action);
+                    localStorage.setItem(FAILED_STORAGE_KEY, JSON.stringify(failedQueue));
                 }
                 hasChanges = true; // Queue structure changed (retry count updated or item dropped)
             }

@@ -33,7 +33,7 @@ export const PrintOrder: React.FC<PrintOrderProps> = ({ orderId }) => {
 
     if (loading) {
         return (
-            <div className="flex h-screen w-screen items-center justify-center bg-white">
+            <div className="flex h-\[100dvh\] w-screen items-center justify-center bg-white">
                 <div className="flex flex-col items-center">
                     <Loader2 className="animate-spin text-black mb-2" size={32} />
                     <p className="font-mono text-xs">LOADING RECEIPT...</p>
@@ -57,7 +57,7 @@ export const PrintOrder: React.FC<PrintOrderProps> = ({ orderId }) => {
     // For visual purposes, we follow the ReceiptTemplate logic
     
     return (
-        <div className="bg-white min-h-screen w-full">
+        <div className="bg-white min-h-\[100dvh\] w-full">
             <div className="mx-auto bg-white p-2 text-black font-mono text-[12px] leading-tight" style={{ width: '72mm' }}>
                 
                 {/* HEADER */}

@@ -253,7 +253,7 @@ export const POS: React.FC = () => {
   const activeCustomerObj = customers.find(c => c.id === selectedCustomer);
 
   return (
-    <div className="flex h-screen bg-gray-50/50 overflow-hidden relative font-sans">
+    <div className="flex h-\[100dvh\] bg-gray-50/50 overflow-hidden relative font-sans">
       {/* SHIFT MANAGER */}
       {showShiftModal && <ShiftManager onClose={() => setShowShiftModal(false)} />}
       
@@ -331,8 +331,16 @@ export const POS: React.FC = () => {
           </div>
       )}
 
+      {/* CART BACKDROP */}
+      {isMobileCartOpen && (
+          <div 
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm z-30 lg:hidden animate-fade-in"
+            onClick={() => setIsMobileCartOpen(false)}
+          />
+      )}
+
       {/* RIGHT SIDEBAR (CART) */}
-      <div className={`fixed inset-y-0 right-0 z-40 w-full md:w-96 bg-white shadow-2xl transform transition-transform duration-300 ease-in-out ${isMobileCartOpen ? 'translate-x-0' : 'translate-x-full md:translate-x-0'} md:border-l border-gray-100 flex flex-col`}>
+      <div className={`fixed inset-y-0 right-0 z-40 w-full sm:w-96 bg-white shadow-2xl transform transition-transform duration-300 ease-in-out ${isMobileCartOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'} lg:border-l border-gray-100 flex flex-col`}>
             <div className="p-6 border-b border-gray-100 bg-gray-50/50 flex justify-between items-center">
                 <div>
                     <h2 className="text-xl font-black text-gray-900 flex items-center gap-2"><ShoppingCart className={theme.text} /> Checkout</h2>
@@ -340,7 +348,7 @@ export const POS: React.FC = () => {
                         {brandName}
                     </p>
                 </div>
-                <button onClick={() => setIsMobileCartOpen(false)} className="md:hidden p-2 bg-gray-200 rounded-full"><X size={20} /></button>
+                <button onClick={() => setIsMobileCartOpen(false)} className="lg:hidden p-2 bg-gray-200 rounded-full"><X size={20} /></button>
             </div>
             
             {/* Customer Info */}
@@ -432,7 +440,7 @@ export const POS: React.FC = () => {
       </div>
 
       {/* Main Grid */}
-      <div className="flex-1 mr-0 md:mr-96 flex flex-col h-full">
+      <div className="flex-1 mr-0 lg:mr-96 flex flex-col h-full overflow-hidden min-h-0">
           {/* Header */}
           <div className="pt-4 md:pt-6 pr-6 pl-16 md:px-6 pb-2 bg-gray-50/50 backdrop-blur-sm z-30 space-y-4">
               <div className="flex flex-col md:flex-row gap-4 items-center">
@@ -512,14 +520,14 @@ export const POS: React.FC = () => {
                       </div>
                   )}
               </div>
-              <div className="flex gap-3 overflow-x-auto pb-1 scrollbar-hide">
+              <div className="flex gap-3 overflow-x-auto py-2 -my-2 scrollbar-hide">
                   <button onClick={() => setShowCustomItemModal(true)} className="md:hidden whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold bg-white text-gray-600 border flex items-center gap-2">Custom</button>
                   <button onClick={() => setSelectedCategory('all')} className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all border flex items-center gap-2 ${selectedCategory === 'all' ? `bg-gray-900 text-white shadow-md` : 'bg-white text-gray-600 hover:bg-gray-50'}`}>All Items</button>
                   {categories.map(cat => (<button key={cat} onClick={() => setSelectedCategory(cat)} className={`whitespace-nowrap px-5 py-2.5 rounded-full text-sm font-bold transition-all border capitalize flex items-center gap-2 ${selectedCategory === cat ? `${theme.bg} text-white shadow-md` : 'bg-white text-gray-600 hover:bg-gray-50'}`}>{CATEGORY_ICONS[cat as string] || null} {cat}</button>))}
               </div>
           </div>
           
-          <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
+          <div className="flex-1 flex flex-col lg:flex-row overflow-hidden min-h-0">
               {/* Product Grid */}
               <div className="flex-1 overflow-y-auto p-6 pt-2 pb-32 md:pb-6">
                   <div key={activeOutletId} className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 animate-fade-in">
@@ -549,7 +557,7 @@ export const POS: React.FC = () => {
 
       {/* MOBILE FLOATING CART BAR (SAME AS BEFORE) */}
       {!isMobileCartOpen && cart.length > 0 && (
-        <div className="md:hidden fixed bottom-6 left-6 right-6 z-30">
+        <div className="lg:hidden fixed bottom-6 left-6 right-6 z-30">
             <button 
                 onClick={() => setIsMobileCartOpen(true)}
                 className="w-full bg-gray-900/90 backdrop-blur-md text-white p-4 rounded-2xl shadow-2xl flex justify-between items-center animate-slide-up border border-white/10"

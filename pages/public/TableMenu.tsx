@@ -106,12 +106,12 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
     const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
     if (loading) {
-        return <div className="h-screen flex items-center justify-center bg-gray-50"><Loader2 className="animate-spin text-gray-400" /></div>;
+        return <div className="h-\[100dvh\] flex items-center justify-center bg-gray-50"><Loader2 className="animate-spin text-gray-400" /></div>;
     }
 
     if (isOrderPlaced) {
         return (
-            <div className="h-screen bg-green-50 flex flex-col items-center justify-center p-8 text-center animate-fade-in">
+            <div className="h-\[100dvh\] bg-green-50 flex flex-col items-center justify-center p-8 text-center animate-fade-in">
                 <div className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center text-green-600 mb-6 shadow-inner">
                     <CheckCircle2 size={48} />
                 </div>
@@ -131,7 +131,7 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
     }
 
     return (
-        <div className="h-screen bg-gray-50 flex flex-col font-sans overflow-hidden">
+        <div className="h-\[100dvh\] bg-gray-50 flex flex-col font-sans overflow-hidden">
             {/* Header */}
             <div className="bg-white px-6 py-4 shadow-sm border-b border-gray-100 z-10 flex justify-between items-center shrink-0">
                 <div>

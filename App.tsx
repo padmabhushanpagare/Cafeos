@@ -22,7 +22,7 @@ import { unlockAudio } from './utils/sound.ts';
 import { ProtectedRoute } from './components/ProtectedRoute.tsx';
 
 const LoadingScreen: React.FC<{ status: string }> = ({ status }) => (
-    <div className="h-screen w-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center font-sans">
+    <div className="h-\[100dvh\] w-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center font-sans">
         <div className="flex flex-col items-center w-full max-w-sm px-8">
             <div className="w-16 h-16 bg-white dark:bg-gray-800 rounded-2xl flex items-center justify-center shadow-xl shadow-indigo-100 dark:shadow-none mb-8 border border-indigo-50 dark:border-gray-700">
                 <Loader2 size={32} className="text-indigo-600 dark:text-indigo-400 animate-spin" />
@@ -140,7 +140,7 @@ const MainContent: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen bg-gray-50 dark:bg-black">
+    <div className="flex h-\[100dvh\] bg-gray-50 dark:bg-black">
       <Sidebar />
       <main className="flex-1 ml-0 md:ml-20 lg:ml-72 h-full relative overflow-hidden transition-all duration-300">
         {renderView()}

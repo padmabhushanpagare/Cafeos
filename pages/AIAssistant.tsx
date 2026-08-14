@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useCafe } from '../context/CafeContext.tsx';
 import { runManagerAgent } from '../services/geminiService.ts';
 import { PageLayout } from '../components/PageLayout.tsx';
+import ReactMarkdown from 'react-markdown';
 import { Send, User, Bot, Sparkles, TrendingUp, AlertTriangle, PenTool, CheckCircle2, Box, UtensilsCrossed, ArrowRight, Mic, MicOff, Users, DollarSign, Activity, Package, FileText, ChefHat, BarChart3 } from 'lucide-react';
 import { InventoryItem, MenuItem } from '../types.ts';
 
@@ -37,6 +38,8 @@ export const AIAssistant: React.FC = () => {
 
   const revenue = orders.filter(o => o.status !== 'cancelled' && o.status !== 'refunded').reduce((sum, o) => sum + o.total, 0);
   const activeOrdersCount = orders.filter(o => o.status === 'pending' || o.status === 'preparing' || o.status === 'ready').length;
+  const completedOrdersCount = orders.filter(o => o.status === 'completed' || o.status === 'delivered').length;
+  const totalValidOrders = orders.filter(o => o.status !== 'cancelled' && o.status !== 'refunded').length;
   const activeStaff = employees.filter(e => e.isClockedIn);
   const lowStockItems = inventory.filter(i => i.quantity <= i.threshold);
 
@@ -112,7 +115,7 @@ export const AIAssistant: React.FC = () => {
     setMessages(prev => [...prev, { role: 'user', content: text }]);
     setQuery('');
     setLoading(true);
-    const context = { inventory, menu, sales: { revenue, activeOrders: activeOrdersCount }, staff: activeStaff, lowStock: lowStockItems };
+    const context = { inventory, menu, sales: { revenue, activeOrders: activeOrdersCount, totalOrders: totalValidOrders }, staff: activeStaff, lowStock: lowStockItems };
     try {
         const response = await runManagerAgent(text, context);
         let finalContent = response.text;
@@ -135,10 +138,7 @@ export const AIAssistant: React.FC = () => {
     } finally { setLoading(false); }
   };
 
-  const renderText = (text: string) => {
-      const parts = text.split(/(\*\*.*?\*\*)/);
-      return parts.map((part, i) => part.startsWith('**') && part.endsWith('**') ? <strong key={i} className="font-bold text-indigo-900">{part.slice(2, -2)}</strong> : part);
-  };
+  // (renderText function removed)
 
   return (
     <PageLayout title="Verve Manager" subtitle="Context-Aware Autonomous Agent" noPadding>
@@ -209,7 +209,9 @@ export const AIAssistant: React.FC = () => {
                                 </div>
                                 <div className="flex flex-col gap-2 max-w-[85%] lg:max-w-[75%]">
                                     <div className={`p-5 rounded-2xl text-sm leading-relaxed shadow-sm whitespace-pre-wrap ${msg.role === 'user' ? 'bg-gray-900 text-white rounded-tr-none' : 'bg-white text-gray-800 rounded-tl-none border border-gray-100'}`}>
-                                        {renderText(msg.content)}
+                                        <div className="markdown-body">
+                                            <ReactMarkdown>{msg.content}</ReactMarkdown>
+                                        </div>
                                     </div>
                                     {msg.action && (
                                         <div className={`p-4 rounded-xl border flex items-start gap-3 animate-fade-in ${msg.action.type === 'success' ? 'bg-emerald-50 border-emerald-100 text-emerald-900' : 'bg-red-50 border-red-100 text-red-800'}`}>

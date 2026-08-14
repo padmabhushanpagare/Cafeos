@@ -160,8 +160,11 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {filteredItems.map(item => (
                         <div key={item.id} className="bg-white p-3 rounded-2xl border border-gray-100 shadow-sm flex gap-3">
-                            <div className="w-24 h-24 bg-gray-100 rounded-xl shrink-0 overflow-hidden relative">
-                                <img src={item.image || 'https://placehold.co/200'} className="w-full h-full object-cover" loading="lazy" />
+                            <div className="w-24 h-24 bg-gray-100 rounded-xl shrink-0 overflow-hidden relative flex items-center justify-center">
+                                <UtensilsCrossed className="absolute text-gray-300 w-8 h-8" strokeWidth={1} />
+                                {item.image && !item.image.includes('placehold.co') && (
+                                    <img src={item.image} className="absolute inset-0 w-full h-full object-cover z-10" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} loading="lazy" />
+                                )}
                             </div>
                             <div className="flex-1 flex flex-col">
                                 <h3 className="font-bold text-gray-900 text-sm line-clamp-1">{item.name}</h3>

@@ -340,7 +340,12 @@ export const MenuManager: React.FC = () => {
                     <tr key={item.id} className="hover:bg-gray-50 group transition-colors">
                         <td className="p-5">
                             <div className="flex items-center gap-4">
-                                <img src={item.image} className="w-12 h-12 rounded-lg object-cover bg-gray-200 shadow-sm" onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/200x200?text=No+Image'; }} />
+                              <div className="relative w-12 h-12 flex-shrink-0 bg-gray-100 rounded-lg flex items-center justify-center overflow-hidden border border-gray-200">
+                                  <UtensilsCrossed className="absolute text-gray-300 w-5 h-5" strokeWidth={1.5} />
+                                  {item.image && !item.image.includes('placehold.co') && (
+                                      <img src={item.image} className="absolute inset-0 w-full h-full object-cover z-10" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+                                  )}
+                              </div>
                                 <div>
                                     <div className="font-bold text-gray-900 flex items-center gap-2">
                                         {item.name}
@@ -394,7 +399,12 @@ export const MenuManager: React.FC = () => {
               return (
               <div key={item.id} className="bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col gap-4">
                   <div className="flex gap-4">
-                      <img src={item.image} className="w-16 h-16 rounded-xl object-cover bg-gray-100" onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/200x200?text=No+Image'; }} />
+                      <div className="relative w-16 h-16 flex-shrink-0 bg-gray-100 rounded-xl flex items-center justify-center overflow-hidden border border-gray-200">
+                          <UtensilsCrossed className="absolute text-gray-300 w-6 h-6" strokeWidth={1.5} />
+                          {item.image && !item.image.includes('placehold.co') && (
+                              <img src={item.image} className="absolute inset-0 w-full h-full object-cover z-10" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+                          )}
+                      </div>
                       <div className="flex-1">
                           <div className="flex justify-between items-start">
                               <h3 className="font-bold text-gray-900">{item.name}</h3>

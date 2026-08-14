@@ -527,9 +527,12 @@ export const POS: React.FC = () => {
                           const { inStock, reason } = checkStockStatus(item, 1);
                           return (
                           <div key={item.id} onClick={() => inStock ? initiateAddToCart(item) : showToast(reason, 'error')} className={`bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden group transition-all duration-300 ${inStock ? 'cursor-pointer hover:shadow-xl hover:scale-[1.02]' : 'cursor-not-allowed opacity-75 grayscale-[0.2]'}`}>
-                              <div className="relative h-32 overflow-hidden bg-gray-100">
-                                  <img src={item.image} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/400'; }} />
-                                  {!inStock && <div className="absolute inset-0 bg-white/60 backdrop-blur-[2px] flex items-center justify-center z-10"><span className="bg-red-500 text-white px-3 py-1 rounded-full text-xs font-bold shadow-lg uppercase">SOLD OUT</span></div>}
+                              <div className="relative h-32 overflow-hidden bg-gray-100 flex items-center justify-center">
+                                  <UtensilsCrossed className="absolute text-gray-300 w-12 h-12" strokeWidth={1} />
+                                  {item.image && !item.image.includes('placehold.co') && (
+                                      <img src={item.image} className="absolute inset-0 w-full h-full object-cover group-hover:scale-110 transition-transform duration-500 z-10" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+                                  )}
+                                  {!inStock && <div className="absolute inset-0 bg-white/60 backdrop-blur-[2px] flex items-center justify-center z-20"><span className="bg-red-500 text-white px-3 py-1 rounded-full text-xs font-bold shadow-lg uppercase">SOLD OUT</span></div>}
                               </div>
                               <div className="p-4"><div className="flex justify-between items-start mb-2"><h3 className="font-bold text-gray-900 leading-tight group-hover:text-indigo-600 transition-colors line-clamp-2 text-sm">{item.name}</h3><span className="font-black text-gray-900 whitespace-nowrap ml-2">₹{item.price}</span></div></div>
                           </div>
@@ -566,10 +569,13 @@ export const POS: React.FC = () => {
       {customizingItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in">
             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 flex flex-col max-h-[90vh]">
-                <div className="relative h-48 bg-gray-100">
-                    <img src={customizingItem.image || 'https://placehold.co/400'} className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).src = 'https://placehold.co/400'; }} />
-                    <button onClick={() => setCustomizingItem(null)} className="absolute top-4 right-4 p-2 bg-black/50 text-white rounded-full hover:bg-black/70 backdrop-blur-md"><X size={20} /></button>
-                    <div className="absolute bottom-0 left-0 w-full p-4 bg-gradient-to-t from-black/80 to-transparent">
+                <div className="relative h-48 bg-gray-100 flex items-center justify-center">
+                    <UtensilsCrossed className="absolute text-gray-300 w-16 h-16" strokeWidth={1} />
+                    {customizingItem.image && !customizingItem.image.includes('placehold.co') && (
+                        <img src={customizingItem.image} className="absolute inset-0 w-full h-full object-cover z-10" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+                    )}
+                    <button onClick={() => setCustomizingItem(null)} className="absolute top-4 right-4 p-2 bg-black/50 text-white rounded-full hover:bg-black/70 backdrop-blur-md z-30"><X size={20} /></button>
+                    <div className="absolute bottom-0 left-0 w-full p-4 bg-gradient-to-t from-black/80 to-transparent z-20">
                         <h3 className="text-2xl font-bold text-white">{customizingItem.name}</h3>
                         <p className="text-white/80 text-sm">{customizingItem.description}</p>
                     </div>

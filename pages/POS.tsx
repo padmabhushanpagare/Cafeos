@@ -434,7 +434,7 @@ export const POS: React.FC = () => {
       {/* Main Grid */}
       <div className="flex-1 mr-0 md:mr-96 flex flex-col h-full">
           {/* Header */}
-          <div className="pt-6 px-6 pb-2 bg-gray-50/50 backdrop-blur-sm z-30 space-y-4">
+          <div className="pt-4 md:pt-6 pr-6 pl-16 md:px-6 pb-2 bg-gray-50/50 backdrop-blur-sm z-30 space-y-4">
               <div className="flex flex-col md:flex-row gap-4 items-center">
                   <div className="relative flex-1 group w-full">
                       <Search className={`absolute left-4 top-3.5 transition-colors ${isListening ? 'text-red-500' : 'text-gray-400'}`} size={20} />

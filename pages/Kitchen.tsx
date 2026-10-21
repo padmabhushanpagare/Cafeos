@@ -233,7 +233,7 @@ export const Kitchen: React.FC = () => {
   };
 
   return (
-    <div className="p-4 pl-16 md:p-6 md:pl-6 h-\[100dvh\] overflow-y-auto bg-gray-100 flex flex-col relative">
+    <div className="p-4 pl-16 md:p-6 md:pl-6 h-[100dvh] overflow-y-auto bg-gray-100 flex flex-col relative">
       {newOrderAlert && (
           <div className="absolute top-6 left-1/2 -translate-x-1/2 z-50 bg-gray-900 text-white px-6 py-3 rounded-full shadow-2xl animate-bounce flex items-center gap-3 font-bold border-2 border-white pointer-events-none">
               <AlertCircle size={24} className="text-yellow-400" />

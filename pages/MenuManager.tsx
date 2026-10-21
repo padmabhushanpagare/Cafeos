@@ -249,7 +249,7 @@ export const MenuManager: React.FC = () => {
                   <div className="p-8 flex flex-col items-center justify-center bg-gray-50" id="qr-print-root">
                       <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-200 mb-4">
                           <img 
-                            src={`https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(`${window.location.origin}/menu/${currentTenant?.id}`)}`}
+                            src={`https://api.qrserver.com/v1/create-qr-code/?size=250x250&data=${encodeURIComponent(`${window.location.origin}/menu/${currentTenant?.id}/Takeaway`)}`}
                             alt={`Digital Menu Local QR for ${currentTenant.name}`}
                             className="w-full h-full object-contain mx-auto"
                           />

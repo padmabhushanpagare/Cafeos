@@ -119,18 +119,14 @@ export const Orders: React.FC = () => {
       
       try {
           if (type === 'cancel' || type === 'refund') {
-             // NEW: Ask about inventory restoration
-             const restoreStock = window.confirm("Would you like to restore items to inventory?");
-             
              if (type === 'cancel') {
-                 // Pass inventory items from order to cancel logic (requires fetching full order if not present, but we have local list)
                  const order = displayOrders.find(o => o.id === id);
                  if (order && order.items && currentTenant) {
-                     await api.cancelOrder(id, order.items, currentTenant.id); // Default api impl restores based on passed items or handles internally
+                     await api.cancelOrder(id, order.items, currentTenant.id);
                  } else {
-                     await cancelOrder(id); // Fallback to context
+                     await cancelOrder(id);
                  }
-                 showLocalToast(restoreStock ? "Order Cancelled. Stock Restored." : "Order Cancelled. Stock NOT Restored.");
+                 showLocalToast("Order Cancelled & Stock Restored.");
              } else {
                  await refundOrder(id);
                  showLocalToast("Order Refunded Successfully.");

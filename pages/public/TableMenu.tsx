@@ -1,8 +1,8 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { api } from '../../services/api';
-import { MenuItem, OrderItem } from '../../types';
-import { ShoppingBag, X, ChevronRight, Plus, Minus, User, UtensilsCrossed, CheckCircle2, Loader2, Coffee } from 'lucide-react';
+import { MenuItem, OrderItem, Order } from '../../types';
+import { ShoppingBag, X, ChevronRight, Plus, Minus, User, UtensilsCrossed, CheckCircle2, Loader2, Coffee, Clock, ChefHat, Bell, AlertCircle } from 'lucide-react';
 import { supabase } from '../../services/supabase';
 
 interface TableMenuProps {
@@ -19,8 +19,17 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
     const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
     const [isOrderPlaced, setIsOrderPlaced] = useState(false);
     const [placedOrderId, setPlacedOrderId] = useState<string>('');
+    const [placedOrderStatus, setPlacedOrderStatus] = useState<Order['status']>('pending');
+    const [placedOrderItems, setPlacedOrderItems] = useState<OrderItem[]>([]);
+    const [placedOrderTotal, setPlacedOrderTotal] = useState<number>(0);
     const [guestName, setGuestName] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [toastMessage, setToastMessage] = useState<{ text: string; type: 'error' | 'info' } | null>(null);
+
+    const showLocalToast = (text: string, type: 'error' | 'info' = 'error') => {
+        setToastMessage({ text, type });
+        setTimeout(() => setToastMessage(null), 4000);
+    };
 
     useEffect(() => {
         const init = async () => {
@@ -41,6 +50,46 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
         };
         init();
     }, [tenantId]);
+
+    // Real-time & Polling Order Status Tracker
+    useEffect(() => {
+        if (!placedOrderId) return;
+
+        const fetchOrderStatus = async () => {
+            try {
+                const res = await fetch(`/api/orders/public?orderId=${encodeURIComponent(placedOrderId)}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.success && data.order) {
+                        setPlacedOrderStatus(data.order.status);
+                    }
+                }
+            } catch (err) {
+                // Silent fallback if offline
+            }
+        };
+
+        fetchOrderStatus();
+        const pollInterval = setInterval(fetchOrderStatus, 4000);
+
+        const channel = supabase
+            .channel(`public-order-${placedOrderId}`)
+            .on(
+                'postgres_changes',
+                { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${placedOrderId}` },
+                (payload) => {
+                    if (payload.new && payload.new.status) {
+                        setPlacedOrderStatus(payload.new.status as Order['status']);
+                    }
+                }
+            )
+            .subscribe();
+
+        return () => {
+            clearInterval(pollInterval);
+            supabase.removeChannel(channel);
+        };
+    }, [placedOrderId]);
 
     const addToCart = (item: MenuItem) => {
         setCart(prev => {
@@ -66,6 +115,7 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
         if (cart.length === 0) return;
         setIsSubmitting(true);
         try {
+            const isTakeaway = tableId === 'Takeaway' || tableId === 'Counter';
             const response = await fetch('/api/orders/public', {
                 method: 'POST',
                 headers: {
@@ -74,9 +124,9 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
                 body: JSON.stringify({
                     tenantId,
                     items: cart,
-                    customerName: guestName || `Guest (T${tableId})`,
+                    customerName: guestName || (isTakeaway ? 'Guest (Takeaway)' : `Guest (T${tableId})`),
                     tableId,
-                    orderType: 'dine-in',
+                    orderType: isTakeaway ? 'takeaway' : 'dine-in',
                     paymentMethod: 'cash'
                 })
             });
@@ -90,11 +140,14 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
             
             if (data.success) {
                 setPlacedOrderId(data.orderId);
+                setPlacedOrderStatus('pending');
+                setPlacedOrderItems([...cart]);
+                setPlacedOrderTotal(data.total || cartTotal);
                 setIsOrderPlaced(true);
                 setCart([]);
             }
         } catch (e: any) {
-            alert("Order failed: " + e.message);
+            showLocalToast("Order failed: " + (e.message || "Please try again."), 'error');
         } finally {
             setIsSubmitting(false);
         }
@@ -106,32 +159,130 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
     const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
     if (loading) {
-        return <div className="h-\[100dvh\] flex items-center justify-center bg-gray-50"><Loader2 className="animate-spin text-gray-400" /></div>;
+        return <div className="h-[100dvh] flex items-center justify-center bg-gray-50"><Loader2 className="animate-spin text-gray-400" /></div>;
     }
 
     if (isOrderPlaced) {
+        const steps = [
+            { key: 'pending', label: 'Order Received', desc: 'Sent to kitchen queue', icon: Clock },
+            { key: 'preparing', label: 'Preparing', desc: 'Baristas & chefs are crafting your order', icon: ChefHat },
+            { key: 'ready', label: 'Ready!', desc: tableId === 'Takeaway' || tableId === 'Counter' ? 'Ready for pickup at the counter' : `Ready to be served at Table ${tableId}`, icon: Bell }
+        ];
+
+        const getStepIndex = (status: Order['status']) => {
+            if (status === 'pending') return 0;
+            if (status === 'preparing') return 1;
+            if (status === 'ready' || status === 'completed') return 2;
+            return -1;
+        };
+
+        const currentStepIdx = getStepIndex(placedOrderStatus);
+
         return (
-            <div className="h-\[100dvh\] bg-green-50 flex flex-col items-center justify-center p-8 text-center animate-fade-in">
-                <div className="w-24 h-24 bg-green-100 rounded-full flex items-center justify-center text-green-600 mb-6 shadow-inner">
-                    <CheckCircle2 size={48} />
+            <div className="h-[100dvh] bg-gray-50 flex flex-col items-center justify-between p-6 overflow-y-auto animate-fade-in font-sans">
+                <div className="w-full max-w-md my-auto py-4">
+                    <div className="bg-white rounded-3xl p-6 shadow-sm border border-gray-200 text-center mb-6">
+                        <div className={`w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4 shadow-inner transition-colors ${
+                            placedOrderStatus === 'cancelled' ? 'bg-red-100 text-red-600' :
+                            currentStepIdx === 2 ? 'bg-green-100 text-green-600' :
+                            currentStepIdx === 1 ? 'bg-amber-100 text-amber-600' : 'bg-indigo-50 text-indigo-600'
+                        }`}>
+                            {placedOrderStatus === 'cancelled' ? <AlertCircle size={40} /> :
+                             currentStepIdx === 2 ? <CheckCircle2 size={40} /> :
+                             currentStepIdx === 1 ? <ChefHat size={40} className="animate-bounce" /> : <Clock size={40} />}
+                        </div>
+
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider bg-gray-100 text-gray-600 mb-2">
+                            <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse" /> Live Order Tracker
+                        </div>
+
+                        <h1 className="text-2xl font-black text-gray-900 mb-1">
+                            {placedOrderStatus === 'cancelled' ? 'Order Cancelled' :
+                             placedOrderStatus === 'completed' ? 'Order Completed' :
+                             currentStepIdx === 2 ? 'Your Order is Ready!' :
+                             currentStepIdx === 1 ? 'Preparing Your Order' : 'Order Sent to Kitchen'}
+                        </h1>
+                        <p className="text-sm text-gray-500 mb-6">
+                            {tableId === 'Takeaway' || tableId === 'Counter' ? 'Takeaway / Counter Pickup' : `Dine-In • Table ${tableId}`}
+                        </p>
+
+                        <div className="bg-gray-50 p-4 rounded-2xl border border-gray-100 flex justify-between items-center mb-6">
+                            <div className="text-left">
+                                <p className="text-[10px] text-gray-400 uppercase tracking-wider font-bold">Order Number</p>
+                                <p className="text-2xl font-mono font-black text-gray-900">#{placedOrderId.slice(0, 4).toUpperCase()}</p>
+                            </div>
+                            <div className="text-right">
+                                <p className="text-[10px] text-gray-400 uppercase tracking-wider font-bold">Total Amount</p>
+                                <p className="text-xl font-black text-gray-900">₹{placedOrderTotal}</p>
+                            </div>
+                        </div>
+
+                        {/* Live Status Stepper */}
+                        {placedOrderStatus !== 'cancelled' && (
+                            <div className="text-left space-y-4 mb-6">
+                                {steps.map((step, idx) => {
+                                    const Icon = step.icon;
+                                    const isDone = currentStepIdx > idx || placedOrderStatus === 'completed';
+                                    const isCurrent = currentStepIdx === idx && placedOrderStatus !== 'completed';
+                                    return (
+                                        <div key={step.key} className={`flex items-start gap-4 p-3 rounded-2xl border transition-all ${
+                                            isCurrent ? 'bg-gray-900 text-white border-gray-900 shadow-md' :
+                                            isDone ? 'bg-green-50/60 border-green-100 text-gray-800' : 'bg-white border-gray-100 text-gray-400'
+                                        }`}>
+                                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                                                isCurrent ? 'bg-white/15 text-white' :
+                                                isDone ? 'bg-green-100 text-green-600' : 'bg-gray-100 text-gray-400'
+                                            }`}>
+                                                {isDone ? <CheckCircle2 size={20} /> : <Icon size={20} />}
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                                <div className="flex items-center justify-between">
+                                                    <p className={`font-bold text-sm ${isCurrent ? 'text-white' : isDone ? 'text-gray-900' : 'text-gray-400'}`}>{step.label}</p>
+                                                    {isCurrent && <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 bg-white/20 rounded-full">In Progress</span>}
+                                                </div>
+                                                <p className={`text-xs mt-0.5 ${isCurrent ? 'text-gray-300' : 'text-gray-500'}`}>{step.desc}</p>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+
+                        {placedOrderItems.length > 0 && (
+                            <div className="border-t border-gray-100 pt-4 text-left">
+                                <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Order Summary</p>
+                                <div className="space-y-1.5 max-h-32 overflow-y-auto pr-1">
+                                    {placedOrderItems.map((item, idx) => (
+                                        <div key={idx} className="flex justify-between text-xs text-gray-600">
+                                            <span><strong className="text-gray-900">{item.quantity}x</strong> {item.name}</span>
+                                            <span className="font-mono font-bold text-gray-900">₹{item.price * item.quantity}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    <button onClick={() => { setIsOrderPlaced(false); setIsCheckoutOpen(false); }} className="w-full py-4 bg-gray-900 text-white font-bold rounded-2xl shadow-lg hover:bg-black transition-colors">
+                        Order More Items
+                    </button>
                 </div>
-                <h1 className="text-3xl font-black text-gray-900 mb-2">Order Placed!</h1>
-                <p className="text-gray-600 mb-8">
-                    {tableId === 'Takeaway' || tableId === 'Counter' ? 'Sit back and relax. We will call your order number when it is ready.' : `Sit back and relax. Your food is on its way to Table ${tableId}.`}
-                </p>
-                <div className="bg-white p-4 rounded-xl shadow-sm border border-green-100 w-full max-w-xs mb-8">
-                    <p className="text-xs text-gray-400 uppercase tracking-wider font-bold">Order ID</p>
-                    <p className="text-xl font-mono font-black text-gray-800">#{placedOrderId.slice(0, 4).toUpperCase()}</p>
-                </div>
-                <button onClick={() => { setIsOrderPlaced(false); setIsCheckoutOpen(false); }} className="px-6 py-3 bg-white border border-gray-200 text-gray-900 font-bold rounded-xl shadow-sm hover:bg-gray-50 transition-colors">
-                    Order More Items
-                </button>
             </div>
         );
     }
 
     return (
-        <div className="h-\[100dvh\] bg-gray-50 flex flex-col font-sans overflow-hidden">
+        <div className="h-[100dvh] bg-gray-50 flex flex-col font-sans overflow-hidden">
+            {toastMessage && (
+                <div className="fixed top-4 left-4 right-4 z-[100] bg-red-600 text-white px-4 py-3 rounded-xl shadow-xl flex items-center justify-between gap-3 animate-slide-up text-sm font-bold">
+                    <div className="flex items-center gap-2">
+                        <AlertCircle size={18} className="shrink-0" />
+                        <span>{toastMessage.text}</span>
+                    </div>
+                    <button onClick={() => setToastMessage(null)} className="p-1 hover:bg-white/20 rounded-lg"><X size={16} /></button>
+                </div>
+            )}
+
             {/* Header */}
             <div className="bg-white px-6 py-4 shadow-sm border-b border-gray-100 z-10 flex justify-between items-center shrink-0">
                 <div>
@@ -140,8 +291,19 @@ export const TableMenu: React.FC<TableMenuProps> = ({ tenantId, tableId }) => {
                         <UtensilsCrossed size={10} /> {tableId === 'Takeaway' || tableId === 'Counter' ? tableId : `Table ${tableId}`}
                     </p>
                 </div>
-                <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center">
-                    <Coffee size={20} className="text-gray-400" />
+                <div className="flex items-center gap-2">
+                    {placedOrderId && (
+                        <button
+                            onClick={() => setIsOrderPlaced(true)}
+                            className="px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-100 rounded-full text-xs font-bold flex items-center gap-1.5 hover:bg-indigo-100 transition-colors"
+                        >
+                            <span className="w-2 h-2 rounded-full bg-indigo-600 animate-ping" />
+                            Order #{placedOrderId.slice(0, 4).toUpperCase()} ({placedOrderStatus})
+                        </button>
+                    )}
+                    <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center">
+                        <Coffee size={20} className="text-gray-400" />
+                    </div>
                 </div>
             </div>
 

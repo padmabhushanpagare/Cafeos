@@ -240,12 +240,7 @@ export const Tables: React.FC = () => {
   };
 
   const handlePrintQR = () => {
-      const printContent = document.getElementById('qr-print-area');
-      if(printContent) {
-          const win = window.open('', '', 'width=400,height=600');
-          win?.document.write(`<html><head><title>QR Code</title><style>body{font-family:sans-serif;text-align:center;padding:20px;}</style></head><body>${printContent.innerHTML}<script>window.print();</script></body></html>`);
-          win?.document.close();
-      }
+      window.print();
   };
 
   // --- RENDER HELPERS ---

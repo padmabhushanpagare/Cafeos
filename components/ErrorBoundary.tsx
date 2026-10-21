@@ -47,7 +47,7 @@ export class ErrorBoundary extends Component<Props, State> {
       const errorMessage = this.getErrorMessage(this.state.error);
 
       return (
-        <div className="min-h-\[100dvh\] bg-gray-50 flex items-center justify-center p-4">
+        <div className="min-h-[100dvh] bg-gray-50 flex items-center justify-center p-4">
           <div className="bg-white max-w-lg w-full rounded-2xl shadow-xl border border-gray-100 p-8 text-center">
             <div className="w-16 h-16 bg-red-50 text-red-500 rounded-full flex items-center justify-center mx-auto mb-6">
               <AlertTriangle size={32} />

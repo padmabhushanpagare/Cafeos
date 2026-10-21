@@ -225,14 +225,7 @@ export const POS: React.FC = () => {
           showToast("Error: No order available to print.", "error");
           return;
       }
-      
-      const url = `/?print=order&id=${lastPlacedOrder.id}`;
-      const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-      if (isMobile) {
-          window.open(url, '_blank');
-      } else {
-          window.open(url, 'Receipt', 'width=400,height=600,scrollbars=yes');
-      }
+      triggerPrint(lastPlacedOrder, 'bill');
   };
 
   // Determine Active Theme based on selected outlet configuration
@@ -253,7 +246,7 @@ export const POS: React.FC = () => {
   const activeCustomerObj = customers.find(c => c.id === selectedCustomer);
 
   return (
-    <div className="flex h-\[100dvh\] bg-gray-50/50 overflow-hidden relative font-sans">
+    <div className="flex h-[100dvh] bg-gray-50/50 overflow-hidden relative font-sans">
       {/* SHIFT MANAGER */}
       {showShiftModal && <ShiftManager onClose={() => setShowShiftModal(false)} />}
       

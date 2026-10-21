@@ -32,6 +32,7 @@ async function startServer() {
 
   // API Routes
   app.post('/api/ai/agent', wrapVercelHandler(aiAgentHandler));
+  app.get('/api/orders/public', wrapVercelHandler(publicOrdersHandler));
   app.post('/api/orders/public', wrapVercelHandler(publicOrdersHandler));
 
   // Vite middleware for development

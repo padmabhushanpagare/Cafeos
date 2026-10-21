@@ -33,6 +33,7 @@ export const Settings: React.FC = () => {
 
   // Sync Recovery State
   const [failedSyncQueue, setFailedSyncQueue] = useState<any[]>([]);
+  const [confirmClearAllSync, setConfirmClearAllSync] = useState(false);
 
   useEffect(() => {
     localStorage.setItem('verve_printer_ip', printerIp);
@@ -80,7 +81,8 @@ export const Settings: React.FC = () => {
           a.href = url;
           a.download = `verve_backup_${currentTenant.id}.json`;
           a.click();
-      } catch(e) { alert("Export failed."); } finally { setExporting(false); }
+          showToast("Backup exported successfully.", "success");
+      } catch(e) { showToast("Export failed.", "error"); } finally { setExporting(false); }
   }
 
   const handleConnectPrinter = async () => {
@@ -88,10 +90,11 @@ export const Settings: React.FC = () => {
           const device = await navigator.usb.requestDevice({ filters: [] }); // Empty filters to see all devices, or specific VendorID
           if (device) {
               setUsbPrinter(device);
+              showToast("USB Printer connected.", "success");
           }
       } catch (e) {
           console.error(e);
-          alert("Could not connect to USB device. Ensure you are on HTTPS and using Chrome.");
+          showToast("Could not connect to USB device. Ensure you are on HTTPS and using Chrome.", "error");
       }
   };
 
@@ -166,8 +169,6 @@ export const Settings: React.FC = () => {
   };
 
   const handleDeleteOutlet = async (id: string) => {
-      if (!confirm("Are you sure? This will remove the brand configuration.")) return;
-      
       const existingOutlets = currentTenant?.subOutlets || [];
       const newOutlets = existingOutlets.filter(o => o.id !== id);
       
@@ -396,12 +397,16 @@ export const Settings: React.FC = () => {
                       </div>
                       {failedSyncQueue.length > 0 && (
                           <button onClick={() => {
-                              if (confirm("Clear all failed sync records? They will be lost permanently.")) {
-                                  offlineSync.clearFailedQueue();
-                                  showToast("Failed sync queue cleared.", "success");
+                              if (!confirmClearAllSync) {
+                                  setConfirmClearAllSync(true);
+                                  setTimeout(() => setConfirmClearAllSync(false), 4000);
+                                  return;
                               }
-                          }} className="px-3 py-1.5 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors">
-                              <Trash2 size={14} /> Clear All
+                              offlineSync.clearFailedQueue();
+                              setConfirmClearAllSync(false);
+                              showToast("Failed sync queue cleared.", "success");
+                          }} className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 transition-colors ${confirmClearAllSync ? 'bg-red-600 text-white' : 'bg-red-50 text-red-600 hover:bg-red-100'}`}>
+                              <Trash2 size={14} /> {confirmClearAllSync ? 'Confirm Clear All?' : 'Clear All'}
                           </button>
                       )}
                   </div>
@@ -441,9 +446,8 @@ export const Settings: React.FC = () => {
                                               <RefreshCw size={12} /> Retry
                                           </button>
                                           <button onClick={() => {
-                                              if (confirm("Discard this action permanently?")) {
-                                                  offlineSync.removeFailedAction(action.id);
-                                              }
+                                              offlineSync.removeFailedAction(action.id);
+                                              showToast("Failed sync record discarded.", "info");
                                           }} className="px-3 py-1.5 bg-white text-red-600 font-bold border border-gray-200 hover:border-red-200 hover:bg-red-50 rounded-lg text-xs flex items-center gap-1 shadow-sm transition-colors">
                                               <Trash2 size={12} /> Discard
                                           </button>

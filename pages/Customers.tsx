@@ -7,7 +7,7 @@ import { Customer, Order, AppView } from '../types';
 import { api } from '../services/api';
 
 export const Customers: React.FC = () => {
-  const { customers, addCustomer, currentTenant, setView } = useCafe();
+  const { customers, addCustomer, currentTenant, setView, showToast } = useCafe();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [newCustomer, setNewCustomer] = useState({ name: '', phone: '' });
@@ -79,7 +79,7 @@ export const Customers: React.FC = () => {
       ref: React.MutableRefObject<any>
   ) => {
       if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-          alert("Voice recognition is not supported in this browser.");
+          showToast("Voice recognition is not supported in this browser.", "error");
           return;
       }
       

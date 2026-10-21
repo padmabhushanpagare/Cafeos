@@ -149,7 +149,7 @@ export const Inventory: React.FC = () => {
           const suggestions = await generateRestockSuggestion(inventory, salesHistory);
           setForecast(suggestions);
       } catch (e) { 
-          alert("Failed to generate forecast."); 
+          showToast("Failed to generate forecast.", "error"); 
       } finally { 
           setLoadingForecast(false); 
       }
@@ -164,7 +164,7 @@ export const Inventory: React.FC = () => {
           setModalType('in');
           setShowStockModal(true); 
       } else { 
-          alert("Item from suggestion not found in current inventory list."); 
+          showToast("Item from suggestion not found in current inventory list.", "error"); 
       }
   }
 

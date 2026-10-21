@@ -1,6 +1,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { Mic, MicOff } from 'lucide-react';
+import { useCafe } from '../../context/CafeContext';
 
 interface VoiceInputProps {
     value: string;
@@ -19,6 +20,7 @@ export const VoiceInput: React.FC<VoiceInputProps> = ({
     as = 'input',
     autoFocus = false
 }) => {
+    const { showToast } = useCafe();
     const [isListening, setIsListening] = useState(false);
     const recognitionRef = useRef<any>(null);
 
@@ -43,7 +45,7 @@ export const VoiceInput: React.FC<VoiceInputProps> = ({
         }
 
         if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
-            alert("Voice recognition is not supported in this browser.");
+            showToast("Voice recognition is not supported in this browser.", "error");
             return;
         }
 

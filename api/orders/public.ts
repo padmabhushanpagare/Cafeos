@@ -1,6 +1,43 @@
 import { createClient } from "@supabase/supabase-js";
 
 export default async function handler(req: any, res: any) {
+  const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+  // CRITICAL: We use the SERVICE_ROLE key here so we can securely read the actual menu prices
+  // and insert/read orders, bypassing RLS, because the customer is unauthenticated.
+  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+
+  if (!supabaseUrl || !supabaseServiceKey) {
+      console.error("Server Config Error: Missing Supabase Keys.");
+      return res.status(500).json({ error: 'Server Misconfiguration' });
+  }
+
+  const supabase = createClient(supabaseUrl, supabaseServiceKey);
+
+  if (req.method === 'GET') {
+    try {
+      const orderId = req.query?.orderId;
+      if (!orderId) {
+        return res.status(400).json({ error: 'Missing orderId parameter' });
+      }
+      const { data: order, error } = await supabase
+        .from('orders')
+        .select('id, order_number, status, total, table_id, order_type, timestamp, items')
+        .eq('id', orderId)
+        .single();
+
+      if (error || !order) {
+        return res.status(404).json({ error: 'Order not found' });
+      }
+
+      return res.status(200).json({
+        success: true,
+        order
+      });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Failed to fetch order status' });
+    }
+  }
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
@@ -11,18 +48,6 @@ export default async function handler(req: any, res: any) {
     if (!tenantId || !items || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'Invalid request payload' });
     }
-
-    const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
-    // CRITICAL: We use the SERVICE_ROLE key here so we can securely read the actual menu prices
-    // and insert into the orders table, bypassing RLS, because the customer is unauthenticated.
-    const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
-
-    if (!supabaseUrl || !supabaseServiceKey) {
-        console.error("Server Config Error: Missing Supabase Keys.");
-        return res.status(500).json({ error: 'Server Misconfiguration' });
-    }
-
-    const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
     // 1. Fetch the actual items from the database to calculate price securely
     const itemIds = items.map((i: any) => i.id).filter(Boolean);

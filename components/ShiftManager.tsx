@@ -17,6 +17,7 @@ export const ShiftManager: React.FC<ShiftManagerProps> = ({ onClose }) => {
     const [processing, setProcessing] = useState(false);
     const [closedShiftData, setClosedShiftData] = useState<Shift | null>(null);
     const [errorMsg, setErrorMsg] = useState<string | null>(null);
+    const [confirmZeroFloat, setConfirmZeroFloat] = useState(false);
     
     // Server-Side Stats State
     const [stats, setStats] = useState({ cashSales: 0, totalSales: 0, expectedCash: 0, orderCount: 0, totalExpenses: 0 });
@@ -37,7 +38,8 @@ export const ShiftManager: React.FC<ShiftManagerProps> = ({ onClose }) => {
         const amt = Number(floatAmount);
         if (isNaN(amt)) return;
         
-        if (amt === 0 && !confirm("Starting with zero cash in drawer. Are you sure?")) {
+        if (amt === 0 && !confirmZeroFloat) {
+            setConfirmZeroFloat(true);
             return;
         }
 
@@ -113,10 +115,19 @@ export const ShiftManager: React.FC<ShiftManagerProps> = ({ onClose }) => {
                                         className="w-full text-5xl font-black p-6 pl-12 bg-gray-50 border-2 border-gray-100 rounded-2xl focus:border-emerald-500 focus:bg-white outline-none transition-all text-center"
                                         placeholder="0"
                                         value={floatAmount}
-                                        onChange={e => setFloatAmount(e.target.value)}
+                                        onChange={e => { setFloatAmount(e.target.value); setConfirmZeroFloat(false); }}
                                     />
                                 </div>
                             </div>
+
+                            {confirmZeroFloat && (
+                                <div className="bg-amber-50 p-4 rounded-xl flex items-start gap-3 border border-amber-200 animate-fade-in">
+                                    <AlertTriangle size={20} className="text-amber-600 shrink-0 mt-0.5" />
+                                    <p className="text-xs text-amber-800 leading-relaxed font-bold">
+                                        Starting with ₹0 cash in drawer. Click the button below again to confirm.
+                                    </p>
+                                </div>
+                            )}
 
                             <div className="bg-emerald-50 p-4 rounded-xl flex items-start gap-3 border border-emerald-100">
                                 <Info size={20} className="text-emerald-600 shrink-0 mt-0.5" />
@@ -128,9 +139,9 @@ export const ShiftManager: React.FC<ShiftManagerProps> = ({ onClose }) => {
                             <button 
                                 type="submit" 
                                 disabled={processing} 
-                                className="w-full py-5 bg-emerald-600 text-white font-black text-xl rounded-2xl hover:bg-emerald-700 shadow-xl shadow-emerald-200 transition-all flex justify-center items-center gap-3 disabled:opacity-50"
+                                className={`w-full py-5 text-white font-black text-xl rounded-2xl shadow-xl transition-all flex justify-center items-center gap-3 disabled:opacity-50 ${confirmZeroFloat ? 'bg-amber-600 hover:bg-amber-700 shadow-amber-200' : 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-200'}`}
                             >
-                                {processing ? <Loader2 className="animate-spin" /> : 'OPEN DRAWER'}
+                                {processing ? <Loader2 className="animate-spin" /> : (confirmZeroFloat ? 'CONFIRM ₹0 & OPEN DRAWER' : 'OPEN DRAWER')}
                             </button>
                         </form>
                     )}
